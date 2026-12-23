@@ -113,6 +113,43 @@ try {
  const gapOut=await download('gap-repair.uxml');assert.equal(gapOut.doc.nodes.length,3);
  await load(repairTree,'new-source.json');const fresh=await download('new-source.uxml');assert.equal(fresh.doc.nodes.length,4);
  checks.push('nonzero gap explicitly selected after tolerance, changed selection invalidates preview, source load clears repair');
+ // Location-only recovery with independently selectable grouped station, SREF marker and tolerance cap.
+ const supportTree=[{type:'BRANCH',name:'/SUP/B1',children:[
+  {type:'PIPE',name:'Host',attributes:{TYPE:'PIPE',APOS:p(0,0),LPOS:p(1000,0)}},
+  {type:'SUPPORT',name:'PS1',attributes:{TYPE:'SUPPORT',POS:p(250,0.3),OWNER:'/SUP/B1',SUPPORT_KIND:'ANCHOR',REF:'=PS1'}},
+  {type:'SUPPORT',name:'PS1/SREF',attributes:{TYPE:'SUPPORT',POS:p(250.0002,0.3),OWNER:'/SUP/B1',NAME:'/PS1/SREF',REF:'=SREF'}},
+  {type:'SUPPORT',name:'PS2',attributes:{TYPE:'SUPPORT',POS:p(750,0.4),OWNER:'/SUP/B1',SUPPORT_KIND:'REST',REF:'=PS2'}}]}];
+ await load(supportTree,'support-recovery.json');await repair.click();
+ assert.equal(await dialog.locator('input[data-repair-id^="support:"]:checked').count(),0);
+ assert.equal(await dialog.locator('input[data-repair-id^="reference:"]:disabled').count(),1);
+ const supportTolerance=dialog.locator('[data-support-recovery-tolerance]');await supportTolerance.fill('0.6');await dialog.getByRole('button',{name:'Refresh candidates'}).click();
+ assert.match(await dialog.locator('[data-repair-result]').innerText(),/0–0.5/);
+ await supportTolerance.fill('0.5');await dialog.getByRole('button',{name:'Refresh candidates'}).click();
+ await dialog.locator('[data-repair-action="select-supportLocations"]').click();
+ await dialog.getByRole('button',{name:'Preview selected repairs'}).click();
+ assert.match(await dialog.locator('[data-repair-result]').innerText(),/unhosted support rows: 3 → 1/);
+ await page.screenshot({path:path.join(out,'3dv-support-recovery-preview.png')});
+ await dialog.getByRole('button',{name:'Apply repairs'}).click();
+ const recovered=await download('support-recovery.uxml');assert.equal(recovered.doc.nodes.length,4);assert.equal(recovered.doc.segments.length,3);
+ assert.equal(recovered.doc.nodes.filter(n=>n.meta.recoveredSupportLocation&&n.restraint==='FREE').length,2);
+ const recoveryAudit=await auditDownload('support-recovery-connectivity.json');assert.equal(recoveryAudit.repairReceipt.referenceMarkers.length,1);assert.equal(recoveryAudit.repairReceipt.actions.length,2);
+ assert.equal(recoveryAudit.summary.unattachedSupportRows,1);
+ checks.push('support location tolerance capped, independent opt-in, FREE only, SREF marker not split, actual UXML and QA receipt');
+ const protectedTree=[{type:'BRANCH',name:'/P/B1',children:[
+  {type:'PIPE',name:'Before',attributes:{TYPE:'PIPE',APOS:p(0,0),LPOS:p(100,0)}},
+  {type:'PIPE',name:'AUTO',attributes:{TYPE:'PIPE',APOS:p(100,0),LPOS:p(200,0),AUTO_GENERATED_PIPE:true}},
+  {type:'INST',name:'I',attributes:{TYPE:'INST',APOS:p(100,0),LPOS:p(200,0),REF:'=native2',OWNER:'/P/B1',ARRI:'1',LEAV:'2',ABORE:'100mm',LBORE:'100mm'}},
+  {type:'PIPE',name:'After',attributes:{TYPE:'PIPE',APOS:p(200,0),LPOS:p(300,0)}},
+  {type:'SUPPORT',name:'ATTA',attributes:{TYPE:'SUPPORT',POS:p(200,0),RAW_TYPE:'ATTA',SPRE:'/SPEC/ATTA-100',MTOC:'OFF',SPKBRK:'false',REF:'=atta2'}}]}];
+ await load(protectedTree,'protected-overlap.json');await repair.click();
+ assert.equal(await dialog.locator('input[data-repair-id^="overlap:"]:disabled').count(),1);
+ const protectedBox=dialog.locator('input[data-repair-id^="protected-overlap:"]');assert.equal(await protectedBox.isChecked(),false);assert.equal(await protectedBox.isDisabled(),false);
+ await protectedBox.check();await dialog.getByRole('button',{name:'Preview selected repairs'}).click();
+ assert.match(await dialog.locator('[data-repair-result]').innerText(),/overlaps: 1 → 0/);
+ await page.screenshot({path:path.join(out,'3dv-protected-overlap-preview.png')});
+ await dialog.getByRole('button',{name:'Apply repairs'}).click();const protectedOut=await download('protected-overlap.uxml');
+ assert.equal(protectedOut.doc.nodes.length,4);assert.equal(protectedOut.doc.segments.length,3);assert.equal(protectedOut.doc.nodes.filter(n=>n.restraint==='FREE'&&n.meta.sourceSupportRows?.length===1).length,1);
+ checks.push('protected FREE ATTA overlap separate opt-in; original support remains unchanged');
  if(target){
    const other=await context.newPage();other.setDefaultTimeout(90000);other.on('pageerror',error=>errors.push('target: '+error.message));
    await other.goto(target,{waitUntil:'domcontentloaded'});await other.locator('[data-module="3D Iso Draw"]').click({timeout:60000});await other.waitForSelector('#iso3d-svg',{timeout:60000});
@@ -122,6 +159,9 @@ try {
    await other.locator('[data-iso-uxml-file]').setInputFiles({name:'repaired.uxml',mimeType:'application/xml',buffer:Buffer.from(applied.raw)});
    await other.getByText('Imported UXML (3 nodes, 2 seg)',{exact:false}).waitFor({timeout:30000});
    await other.screenshot({path:path.join(out,'pipecd-import-repaired.png')});checks.push('actual PipeComponentData UI imported repaired UXML: 3 nodes, 2 segments');
+   await other.locator('[data-iso-uxml-file]').setInputFiles({name:'support-recovered.uxml',mimeType:'application/xml',buffer:Buffer.from(recovered.raw)});
+   await other.getByText('Imported UXML (4 nodes, 3 seg)',{exact:false}).waitFor({timeout:30000});
+   await other.screenshot({path:path.join(out,'pipecd-import-support-recovered.png')});checks.push('actual PipeComponentData UI imported recovered support locations: 4 nodes, 3 segments');
  }
  assert.deepEqual(errors,[]);assert.deepEqual(requests,[]);
  await fs.writeFile(path.join(out,'browser-receipt.json'),JSON.stringify({checks,errors,requestFailures:requests,targetUiVerified:Boolean(target)},null,2));console.log(JSON.stringify({checks,errors,requests,targetUiVerified:Boolean(target)},null,2));

@@ -189,3 +189,74 @@ test('real 276-branch reviewed repair: 46 exact joins, 50 eligible overlaps, 3 p
   assert.equal(g.header.topologyRepair.actions.length,96);assert.equal(result.audit.summary.status,'REVIEW_REQUIRED');
   console.log('real repaired export',JSON.stringify({nodes:d.nodes.length,segments:d.segments.length,connectivity:result.audit.summary,actions:g.header.topologyRepair.actions.length}));
 });
+
+test('reviewed support projection creates location only, marker not split, original source and lengths preserved',()=>{
+  const tree=[{type:'BRANCH',name:'/S/B1',children:[span('PIPE','P1',p(0,0),p(1000,0)),support('PS1',p(500,0.3),{SUPPORT_KIND:'ANCHOR',OWNER:'/S/B1',REF:'=support-1'}),support('PS1/SREF',p(500.0002,0.3),{NAME:'/PS1/SREF',OWNER:'/S/B1',REF:'=ref-1'})]}];
+  const m=stage(tree),original=JSON.stringify(m),base=buildJsonViewerUxml(m,'',{previewRepair:true}),plan=base.repairPlan;
+  assert.equal(plan.supportLocations.length,1);assert.equal(plan.supportReferences.length,1);assert.equal(plan.supportLocations[0].blocked,null);
+  assert.equal(plan.supportReferences[0].blocked,'SREF reference metadata only; no independent support or split.');
+  assert.equal(base.summary.connectivity.unattachedSupportRows,2);
+  const output=buildJsonViewerUxml(m,'',{repairSelection:[plan.supportLocations[0].id]});
+  assert.equal(output.summary.nodes,3);assert.equal(output.summary.segments,2);assert.equal(output.summary.supports,1);assert.equal(output.summary.appliedSupports,0);
+  const n=output.graph.anchors.find(n=>n.meta.recoveredSupportLocation);assert.deepEqual(n.point,[500,0,0]);assert.equal(n.restraint,'FREE');
+  assert.deepEqual(n.meta.sourceSupportRows[0].sourcePointMm,[500,0.3,0]);assert.equal(n.meta.sourceSupportRows[0].kind,'ANCHOR');assert.equal(n.meta.sourceSupportRows[0].rawAttributes.REF,'=support-1');
+  assert.equal(output.graph.header.topologyRepair.referenceMarkers.length,1);
+  assert.equal(output.audit.summary.unattachedSupportRows,1);assert.equal(output.audit.summary.connectedGroups,1);assert.equal(output.audit.summary.orphanAnchors,0);
+  assert.equal(output.graph.segments.every(s=>s.diameter===114.3&&s.thickness===6.02),true);
+  assert.equal(JSON.stringify(m),original);assert.equal(base.text,buildJsonViewerUxml(m).text);
+  assert.throws(()=>buildJsonViewerUxml(m,'',{repairSelection:[plan.supportReferences[0].id]}),/unavailable/);
+  assert.throws(()=>buildJsonViewerUxml(m,'',{supportToleranceMm:0.2,repairSelection:[plan.supportLocations[0].id]}),/unavailable/);
+  assert.throws(()=>buildJsonViewerUxml(m,'',{previewRepair:true,supportToleranceMm:0.6}),/0–0.5/);
+  if(importUxml){const d=importUxml(output.text);assert.equal(d.nodes.find(n=>n.meta.recoveredSupportLocation).restraint,'FREE');assert.equal(d.segments.length,2);}
+});
+test('location recovery rejects ambiguous host, conflicting station, offset above cap and protected endpoint',()=>{
+  const tree=[{type:'BRANCH',name:'/S/B1',children:[span('PIPE','P1',p(0,0),p(1000,0)),support('A',p(500,0.1)),support('B',p(500.007,0.1)),support('Far',p(900,0.6)),support('NearExisting',p(0.3,0.05)),support('EXACT',p(0,0),{SUPPORT_KIND:'ANCHOR'}),support('NearProtected',p(-0.1,0))]}];
+  const r=buildJsonViewerUxml(stage(tree),'',{previewRepair:true});const rows=r.repairPlan.supportLocations;
+  assert.equal(rows.filter(x=>/Conflicting locations/.test(x.blocked)).length,2);
+  assert.equal(rows.filter(x=>/Outside/.test(x.blocked)).length,1);
+  assert.equal(rows.filter(x=>/shorter/.test(x.blocked)).length,1);
+  assert.equal(rows.filter(x=>/Endpoint has protected/.test(x.blocked)).length,1);
+  assert.equal(rows.filter(x=>!x.blocked).length,0);
+  const amb=[{type:'BRANCH',name:'/L/B1',children:[span('PIPE','P1',p(0,0),p(1000,0)),span('PIPE','P2',p(0,0.4),p(1000,0.4)),support('Between',p(500,0.2))]}];
+  assert.match(buildJsonViewerUxml(stage(amb),'',{previewRepair:true}).repairPlan.supportLocations[0].blocked,/Multiple/);
+});
+test('protected FREE ATTA overlap requires strict explicit source facts and preserves support record',()=>{
+  const tree=[{type:'BRANCH',name:'/L/B1',children:[span('PIPE','A',p(0,0),p(100,0)),span('PIPE','AUTO',p(100,0),p(200,0),{AUTO_GENERATED_PIPE:true}),span('INST','I1',p(100,0),p(200,0),{ARRI:'1',LEAV:'2',REF:'=native1',OWNER:'/L/B1',ABORE:'100mm',LBORE:'100mm'}),span('PIPE','B',p(200,0),p(300,0)),support('Attachment',p(200,0),{RAW_TYPE:'ATTA',SPRE:'/SPEC/ATTA-100',MTOC:'OFF',SPKBRK:'false',REF:'=atta1'})]}];
+  const m=stage(tree),b=buildJsonViewerUxml(m,'',{previewRepair:true});assert.equal(b.repairPlan.overlaps[0].blocked,'Support or fitting on overlapping endpoints requires review.');assert.equal(b.repairPlan.protectedOverlaps.length,1);
+  const r=buildJsonViewerUxml(m,'',{repairSelection:[b.repairPlan.protectedOverlaps[0].id]});assert.deepEqual(r.graph.anchors,b.graph.anchors);assert.deepEqual(r.graph.supports,b.graph.supports);assert.equal(r.audit.summary.duplicateEndpointGroups,0);assert.equal(r.summary.appliedSupports,0);
+  assert.equal(r.graph.header.topologyRepair.actions[0].disposition,'USER_APPROVED_PROTECTED_ATTACHMENT_PIPE_SUPPRESSION');
+  tree[0].children[4].attributes.NODETYPE='14';
+  assert.equal(buildJsonViewerUxml(stage(tree),'',{previewRepair:true}).repairPlan.protectedOverlaps.length,0);
+});
+test('actual fixture: protected overlaps + 39 location groups preserve existing support rows and geometry, recover 49 source rows',{skip:!importUxml},()=>{
+  const m=buildStageModelFromAttManagedHierarchy(JSON.parse(fs.readFileSync(new URL('../data/tmp-verify-managed-stage.json',import.meta.url),'utf8'))),before=buildJsonViewerUxml(m,'',{previewRepair:true}),p=before.repairPlan;
+  assert.equal(p.protectedOverlaps.length,3);assert.equal(p.supportReferences.length,21);
+  const locations=p.supportLocations.filter(r=>!r.blocked);assert.equal(locations.length,39);assert.equal(locations.reduce((n,r)=>n+r.sourceRows.length,0),49);
+  assert.equal(p.supportLocations.filter(r=>r.blocked).length,8);assert.equal(p.gapJoins.filter(r=>!r.blocked).length,0);
+  const selected=[...p.exactJoins,...p.overlaps,...p.protectedOverlaps,...locations].filter(r=>!r.blocked).map(r=>r.id);
+  const r=buildJsonViewerUxml(m,'',{repairSelection:selected}),g=r.graph,d=importUxml(r.text);
+  assert.equal(selected.length,138);assert.equal(g.anchors.length,4087);assert.equal(g.segments.length,3897);assert.equal(g.supports.length,700);
+  assert.equal(r.audit.summary.connectedGroups,190);assert.equal(r.audit.summary.duplicateEndpointGroups,0);assert.equal(r.audit.summary.orphanAnchors,0);
+  assert.equal(r.audit.summary.unattachedSupportRows,29);assert.equal(r.audit.summary.omittedSourceItems,131);assert.equal(r.summary.appliedSupports,0);
+  assert.deepEqual(g.supports.slice(0,661),before.graph.supports);assert.deepEqual(g.segments.filter(s=>s.meta.arc).map(s=>s.meta.arc),before.graph.segments.filter(s=>s.meta.arc).map(s=>s.meta.arc));
+  const orig=allPoints(before.graph);for(const a of g.anchors.filter(a=>orig.has(a.id)))assert.deepEqual(a.point,orig.get(a.id));
+  assert.equal(d.nodes.filter(n=>n.meta.recoveredSupportLocation&&n.restraint==='FREE').length,39);
+  assert.equal(g.header.topologyRepair.referenceMarkers.length,21);assert.equal(g.header.topologyRepair.actions.filter(x=>x.disposition==='USER_APPROVED_SUPPORT_LOCATION_ONLY').length,39);
+  // Geometric conservation: every split host retains original length and all physical section inputs.
+  const gm=allPoints(g),source=allPoints(before.graph);
+  for(const id of new Set(g.segments.filter(s=>s.meta.splitAtRecoveredSourceSupport).map(s=>s.meta.originalSupportRecoverySegmentId))){
+    const old=before.graph.segments.find(s=>s.id===id),parts=g.segments.filter(s=>s.meta.originalSupportRecoverySegmentId===id);
+    const len=(a,b)=>Math.hypot(...a.map((v,i)=>v-b[i]));
+    assert.ok(Math.abs(parts.reduce((n,s)=>n+len(gm.get(s.startAnchorId),gm.get(s.endAnchorId)),0)-len(source.get(old.startAnchorId),source.get(old.endAnchorId)))<1e-6);
+    assert.ok(parts.every(s=>s.diameter===old.diameter&&s.thickness===old.thickness&&s.material===old.material));
+    assert.ok(parts.every(s=>len(gm.get(s.startAnchorId),gm.get(s.endAnchorId))>=1));
+  }
+  assert.equal(r.audit.summary.status,'REVIEW_REQUIRED');
+  console.log('actual source support recovery',JSON.stringify({nodes:d.nodes.length,segments:d.segments.length,supports:g.supports.length,recoveredRows:49,locations:39,groups:r.audit.summary.connectedGroups,overlaps:r.audit.summary.duplicateEndpointGroups,unhosted:r.audit.summary.unattachedSupportRows}));
+});
+test('support recovery refuses simultaneous translation of its host and never silently applies stale station',()=>{
+  const tree=[{type:'BRANCH',name:'/L/B1',children:[span('PIPE','P1',p(0,0),p(100,0)),span('PIPE','P2',p(100.5,0),p(200,0)),support('R',p(150,0.2))]}];
+  const m=stage(tree),preview=buildJsonViewerUxml(m,'',{previewRepair:true,toleranceMm:1});
+  const gap=preview.repairPlan.gapJoins.find(x=>!x.blocked),loc=preview.repairPlan.supportLocations.find(x=>!x.blocked);
+  assert.ok(gap&&loc);assert.throws(()=>buildJsonViewerUxml(m,'',{toleranceMm:1,repairSelection:[gap.id,loc.id]}),/Support host geometry changed/);
+});

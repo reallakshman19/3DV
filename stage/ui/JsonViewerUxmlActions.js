@@ -9,7 +9,7 @@ export function runJsonViewerUxmlAction(state,mode,download,updateStatus){
     const repair=currentUxmlRepair(state);
     const sourceUp = repair?repair.sourceUp:requiresJsonViewerUxmlSourceAxis(state.model) ? window.prompt('UXML source elevation axis: enter +Z or +Y (no default). Cancel to keep the model unchanged.', '') : undefined;
     if(sourceUp===null){state.statusText='UXML export/validation cancelled';return updateStatus();}
-    const result=buildJsonViewerUxml(state.model,state.sourceFileName,{sourceUp:sourceUp?.trim().toUpperCase(),repairSelection:repair?.ids,toleranceMm:repair?.toleranceMm});
+    const result=buildJsonViewerUxml(state.model,state.sourceFileName,{sourceUp:sourceUp?.trim().toUpperCase(),repairSelection:repair?.ids,toleranceMm:repair?.toleranceMm,supportToleranceMm:repair?.supportToleranceMm});
     if(repair&&JSON.stringify(result.graph.header.topologyRepair)!==JSON.stringify(repair.receipt))throw Error('Source/repair evidence changed; reopen UXML Repair and preview again.');
     const n=result.summary,c=n.connectivity;
     if(mode==='audit'){

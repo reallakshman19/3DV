@@ -147,7 +147,7 @@ export function buildJsonViewerUxml(model,sourceFileName='',options={}){
   let graph=toGraph(model,axis,nodes,pieces,supports,diagnostics,sourceFileName);
   let audit=validateJsonViewerUxmlTopology(graph,{model:effective,axis});
   if(!audit.ok)throw Error('UXML topology validation failed: '+audit.errors.slice(0,5).join('; '));
-  const repairPlan=options.previewRepair||options.repairSelection?.length?planJsonViewerUxmlRepairs(graph,audit,effective,{toleranceMm:options.toleranceMm??0.2}):null;
+  const repairPlan=options.previewRepair||options.repairSelection?.length?planJsonViewerUxmlRepairs(graph,audit,effective,{toleranceMm:options.toleranceMm??0.2,supportToleranceMm:options.supportToleranceMm??0.5}):null;
   if(options.repairSelection?.length){
     const before=audit.summary;
     graph=applyJsonViewerUxmlRepairs(graph,repairPlan,options.repairSelection);
@@ -159,9 +159,9 @@ export function buildJsonViewerUxml(model,sourceFileName='',options={}){
   }
   const sourceWarnings=diagnostics.length;
   graph.header.connectivity={...audit.summary,sourceWarnings,auditWarnings:audit.diagnostics.length,nearToleranceMm:5,automaticRepair:false};
-  graph.diagnostics=[...diagnostics,...audit.diagnostics];
+  graph.diagnostics=[...graph.diagnostics,...audit.diagnostics];
   graph.lossContract=[{id:'3DV_CONNECTIVITY_REVIEW',scope:graph.header.topologyRepair?'Only explicit reviewed actions applied; source originals and aliases retained. No unsupported support/friction inference; independent engineering review required.':'No proximity welding, duplicate deletion or unsupported support/friction inference; run independent connectivity review before analysis.',status:audit.summary.status}];
   const stem=(text(sourceFileName||model.source?.fileName)||'3dv-model').replace(/\.[^.]+$/,'').replace(/[^a-zA-Z0-9_.-]+/g,'-')||'3dv-model';
   const omitted=diagnostics.filter(d=>d.code==='MISSING_OR_ZERO_ROUTE_PORTS').length;
-  return {graph,audit,repairPlan,text:serializeJsonViewerUxml(graph),fileName:stem+'.uxml',summary:{nodes:graph.anchors.length,segments:graph.segments.length,supports:supports.length,appliedSupports:supports.filter(s=>s.restraint!=='FREE').length,sourceWarnings,warnings:graph.diagnostics.length,omitted,connectivity:audit.summary}};
+  return {graph,audit,repairPlan,text:serializeJsonViewerUxml(graph),fileName:stem+'.uxml',summary:{nodes:graph.anchors.length,segments:graph.segments.length,supports:graph.supports.length,appliedSupports:graph.supports.filter(s=>s.restraint!=='FREE').length,sourceWarnings,warnings:graph.diagnostics.length,omitted,connectivity:audit.summary}};
 }
