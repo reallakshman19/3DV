@@ -1,0 +1,67 @@
+/** Real browser button/download and actual external target importer. Requires Playwright + served 3DV; optional pinned local Three package substitutes identical CDN version. */
+import assert from 'node:assert/strict';
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import {createRequire} from 'node:module';
+import {pathToFileURL} from 'node:url';
+const require=createRequire(import.meta.url);
+const {chromium}=require('playwright');
+const base=process.env.THREEDV_URL||'http://127.0.0.1:8081/';
+const target=process.env.PIPECOMPONENTDATA_URL;
+const reference=process.env.PIPECOMPONENTDATA_CHECKOUT;
+assert.ok(reference,'Set PIPECOMPONENTDATA_CHECKOUT to the pinned checkout.');
+const {fromIsoUxmlXml}=await import(pathToFileURL(path.resolve(reference,'src/iso3d/isoUxmlCodec.js')).href);
+const out=path.resolve(process.env.THREEDV_EVIDENCE||'browser-evidence/uxml-export');await fs.mkdir(out,{recursive:true});
+const p=(x,y,z=0)=>({x,y,z});
+const data=[{type:'BRANCH',name:'/UI-LINE/B1',children:[
+ {type:'PIPE',name:'P1',attributes:{TYPE:'PIPE',APOS:p(0,0),LPOS:p(1000,0),OUTSIDE_DIAMETER_MM:114.3,WALL_THICKNESS_MM:6.02}},
+ {type:'ELBO',name:'E1',attributes:{TYPE:'ELBO',APOS:p(1000,0),POS:p(1100,0),LPOS:p(1100,100),OUTSIDE_DIAMETER_MM:114.3,WALL_THICKNESS_MM:6.02}},
+ {type:'PIPE',name:'P2',attributes:{TYPE:'PIPE',APOS:p(1100,100),LPOS:p(1100,1000),OUTSIDE_DIAMETER_MM:114.3,WALL_THICKNESS_MM:6.02}},
+ {type:'SUPPORT',name:'A1',attributes:{TYPE:'SUPPORT',POS:p(0,0),SUPPORT_KIND:'ANCHOR'}},
+]}];
+const browser=await chromium.launch({executablePath:process.env.CHROMIUM_EXECUTABLE,headless:true,args:['--no-sandbox','--disable-dev-shm-usage','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
+try {
+ const context=await browser.newContext({viewport:{width:1440,height:900},acceptDownloads:true}),page=await context.newPage(),errors=[],requests=[],checks=[];
+ page.setDefaultTimeout(90000);page.on('pageerror',error=>errors.push(error.message));page.on('requestfailed',req=>requests.push({url:req.url(),error:req.failure()?.errorText}));
+ if(process.env.THREE_PACKAGE_ROOT)await context.route('https://unpkg.com/three@0.160.1/**',async route=>{
+   const suffix=new URL(route.request().url()).pathname.split('/three@0.160.1/')[1];
+   await route.fulfill({path:path.resolve(process.env.THREE_PACKAGE_ROOT,suffix),contentType:'application/javascript'});
+ });
+ await page.goto(base,{waitUntil:'domcontentloaded'});
+ await page.getByText('3D Json Viewer',{exact:true}).click();
+ const btn=page.locator('[data-action="export-uxml"]'),status=page.locator('.json-viewer-status-text');
+ await btn.waitFor();assert.equal(await btn.isDisabled(),true);checks.push('export disabled without accepted model');
+ async function load(tree,name) {
+   await page.locator('input[type=file][accept=".json,application/json"]').setInputFiles({name,mimeType:'application/json',buffer:Buffer.from(JSON.stringify(tree))});
+   await page.waitForFunction(()=>!document.querySelector('[data-action="export-uxml"]')?.disabled,null,{timeout:30000});
+   // Worker accepted the loaded hierarchy, not the previously displayed sample.
+   await status.filter({hasText:/accepted|Loaded|Stage JSON/i}).waitFor({timeout:30000});
+ }
+ async function download(name,up) {
+   if(up)page.once('dialog',d=>d.accept(up));
+   const [download]=await Promise.all([page.waitForEvent('download'),btn.click()]);
+   assert.equal(download.suggestedFilename(),name);
+   const raw=await fs.readFile(await download.path(),'utf8');await fs.writeFile(path.join(out,name),raw);
+   const doc=fromIsoUxmlXml(raw);return {raw,doc};
+ }
+ await load(data,'3dv-cross-interop.json');
+ const {raw,doc}=await download('3dv-cross-interop.uxml');
+ assert.equal(doc.nodes.length,4);assert.equal(doc.segments.length,3);assert.ok(doc.segments.find(s=>s.type==='ELBOW').meta.arc);
+ assert.equal(doc.nodes[0].restraint,'ANCHOR');assert.ok(doc.segments.every(s=>s.diameter===114.3&&s.thickness===6.02));
+ await status.filter({hasText:'Exported 3dv-cross-interop.uxml'}).waitFor();
+ await page.getByRole('alert').filter({hasText:'Exported 3dv-cross-interop.uxml'}).waitFor();
+ await page.screenshot({path:path.join(out,'3dv-uxml-export.png')});checks.push('actual UXML button produces XML download; pinned importer restores 4 nodes, 3 segments, exact section, arc and anchor');
+ // Real InputXML-derived Stage JSON forces an explicit source axis selection.
+ const input=structuredClone(data);input[0].children[0].attributes.SOURCE_FORMAT='INPUTXML_DIRECT_MANAGED_STAGE';delete input[0].children[0].attributes.WALL_THICKNESS_MM;
+ await load(input,'source-axis.json');
+ const converted=await download('source-axis.uxml','+Y');assert.deepEqual([converted.doc.nodes.at(-1).x,converted.doc.nodes.at(-1).y,converted.doc.nodes.at(-1).z],[1100,0,1000]);assert.equal(converted.doc.segments[0].thickness,null);await page.getByRole('alert').filter({hasText:'Exported source-axis.uxml'}).filter({hasText:'review warnings'}).waitFor();checks.push('explicit +Y source selection is converted once into Z-up target coordinates; missing wall remains null, visible review warning');
+ if(target){
+   const other=await context.newPage();other.setDefaultTimeout(90000);other.on('pageerror',error=>errors.push('target: '+error.message));
+   await other.goto(target,{waitUntil:'domcontentloaded'});await other.locator('[data-module="3D Iso Draw"]').click({timeout:60000});await other.waitForSelector('#iso3d-svg',{timeout:60000});
+   await other.locator('[data-iso-uxml-file]').setInputFiles({name:'3dv-cross-interop.uxml',mimeType:'application/xml',buffer:Buffer.from(raw)});
+   await other.getByText('Imported UXML (4 nodes, 3 seg)',{exact:false}).waitFor({timeout:30000});
+   await other.screenshot({path:path.join(out,'pipecd-import-uxml.png')});checks.push('actual PipeComponentData 3D Iso Draw Import UXML UI accepted exported file: 4 nodes, 3 segments');
+ }
+ assert.deepEqual(errors,[]);assert.deepEqual(requests,[]);
+ await fs.writeFile(path.join(out,'browser-receipt.json'),JSON.stringify({checks,errors,requestFailures:requests,targetUiVerified:Boolean(target)},null,2));console.log(JSON.stringify({checks,errors,requests,targetUiVerified:Boolean(target)},null,2));
+}finally{await browser.close();}

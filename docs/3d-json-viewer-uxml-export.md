@@ -1,0 +1,35 @@
+# 3DV → PipeComponentData UXML export
+
+In **3D Json Viewer**, open a topology-bearing Stage JSON / ATT-managed hierarchy, then select **Exports → UXML**. The file downloads as `<source-stem>.uxml`. In PipeComponentData **3D Iso Draw**, use **Open / Import UXML** and select that file. This exports the loaded source model, not the transient selection, hidden objects, exploded views, render mesh or visible LOD.
+
+The UXML XML envelope is `uxml-topology-v1` / `UXML-TOPOLOGY-FULL`; it uses PipeComponentData's `ISO3D_ROUNDTRIP_ADAPTER` layout so exact node identities, coordinates, segments, material, explicit OD/wall, circular arc metadata and explicitly mapped restraints survive its actual import. The header attributes the source to 3DV; it does not claim a PipeComponentData-origin model or a qualified engineering calculation. The source's actual named lines and stable source Stage node IDs remain attached.
+
+## Geometry and engineering custody
+
+- Source coordinates come from explicit APOS/LPOS/POS/BPOS (or EP/CP/BP aliases), not a bounding box, shape, semantic name or tessellation. The ATT-managed hierarchy format has mm and AVEVA E/N/U (+Z up). A source with unestablished up-axis, including InputXML-derived Stage JSON, prompts for explicit +Y or +Z; a cancelled/invalid answer makes no download. Coordinates are converted to target +Z up/mm once. Missing units are refused.
+- Exact coincident source endpoints on the same declared line join; explicit shared source node numbers also join, including across lines. Conflicting positions for one explicit ID are refused. Distinct lines are not proximity-welded or connected via visual intersections.
+- Circular elbows use source tangent endpoints and corner only when both measured takeouts agree and arc geometry checks. Unverified bends are chord-only review cases; no fabricated radius. Tees preserve the declared path and explicit distinct branch port; a missing branch port isn't invented. Zero-length/nonexistent physical component endpoints are omitted with diagnostic.
+- Explicit outside diameter and wall dimensions are preserved. Missing/invalid OD or wall stays null; a nominal bore is not an OD and no standard schedule/wall is silently selected. Existing enriched source records and unconverted process properties are retained as review metadata, not silently promoted into solver values. Source reducer outlet section and tee branch section are independent.
+- Source supports attach only to a uniquely matching source line endpoint or a unique exact straight-pipe interior point (split at that point). Explicit known anchor/pin or tightly declared zero-gap axis-compatible supported restraints may carry the target mechanical restraint. Unknown gap, ambiguous host, unsupported direction, combined mechanics and uncertain restraint kind stay unassessed; source location and declared attributes retained in node or diagnostics. An unresolved support is not silently applied. Geometry-only RVM/diagnostic meshes lacking route ports are not exportable.
+- After export, a visible notification and status indicate segment/support counts, warning count and omitted components; UXML Diagnostics retains evidence. A geometry import is not a fully populated, stress-qualified input. Review all warnings and supply verified dimensions, supports and operating conditions before analysis.
+
+## Verification commands
+
+```sh
+# Exact target importer checkout (read-only reference)
+git clone https://github.com/reallakshman19/PipeComponentData.git ../pipecomponentdata
+git -C ../pipecomponentdata checkout 0c8286503a6556103a548d23ead3539733cdd904
+PIPECOMPONENTDATA_CHECKOUT=../pipecomponentdata npm test
+node --test tests/viewer3d-json-tab-shell.test.js
+# For actual UI downloads: serve the 3DV root and supply Playwright/Chromium.
+# If CDN networking is unavailable, use an installed exact three@0.160.1 package.
+PIPECOMPONENTDATA_CHECKOUT=../pipecomponentdata npm run test:uxml:browser
+```
+
+The test uses the actual pinned `fromIsoUxmlXml` code from PipeComponentData (the same parser called by its Import UXML handler). The optional `PIPECOMPONENTDATA_URL` browser test also exercises the real target Import UXML file input if its full static app is served. Without the checkout the two cross-repository tests explicitly skip; the other unit and source guards still run. The new CI is read-only verification, not deployment.
+
+## Observed qualification (23 December 2026)
+
+- The actual desktop browser showed UXML in the Exports group, disabled until a valid model loaded. A real browser download of a synthetic straight–elbow–straight source was accepted by the actual PipeComponentData 3D Iso Draw file input: banner **Imported UXML (4 nodes, 3 seg)**, visible circular elbow length 157.08 mm, source 114.3 × 6.02 mm pipe and explicit anchor preserved. The +Y source test converted once, missing wall remained null and a visible review warning appeared. Four real browser checks, zero page errors or failed requests.
+- Pinned actual 276-branch repository managed-stage fixture: **4,095 nodes, 3,912 imported segments, 368 circular elbows, 661 associated support locations**, zero applied restraints because the actual source lacks sufficient mechanical basis. 131 omitted components lacked distinct source ports, 4,798 review warnings (missing physical section, unresolved support/branch/outlet/etc.). These are disclosed source-data limits, not a fully analysis-ready plant model. No source geometry inferred from render meshes.
+- The prior general regression suite has nine pre-existing failures (one Windows-only benchmark file path and eight existing guard/parser/UI tests). The exact base checkout was replayed; the same nine failures were present. New targeted and cross-repository checks pass; do not claim the historical suite is wholly green.

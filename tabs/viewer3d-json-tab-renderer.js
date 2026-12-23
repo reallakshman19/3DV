@@ -27,6 +27,8 @@ import { classifyRvmWorkerResult } from '../stage/ui/RvmUiHandoff.js';
 import { buildStageModelDownload, deriveRvmStageUiSummary } from '../stage/ui/RvmStageModelUiSummary.js';
 import { buildRvmConverterJsonPayload } from '../stage/export/RvmConverterJsonExport.js';
 import { buildJsonViewerSelectionPayload } from '../stage/export/JsonViewerSelectionExport.js';
+import { buildJsonViewerUxml, requiresJsonViewerUxmlSourceAxis } from '../stage/export/JsonViewerUxmlExport.js';
+import { showToast } from '../core/toast.js';
 import { openConverterJsonDialog } from '../stage/ui/JsonViewerConverterJsonDialog.js';
 
 const SAMPLE_SOURCE_NAME = 'sample-rvm-stage-model-v1.js';
@@ -169,7 +171,7 @@ function renderEvidencePanels(handles, state) {
   const summary = deriveRvmStageUiSummary(state.model, state.workerDiagnostics);
   renderSummary(handles.summaryPanel, summary, state.model);
   renderCoverage(handles.coveragePanel, summary.coverage, state.model);
-  handles.downloadButton.disabled = !state.model;
+  handles.downloadButton.disabled = !state.model; handles.exportUxmlButton.disabled = !state.model;
 }
 
 function renderSummary(target, summary, model) {
@@ -192,7 +194,7 @@ function addPair(grid, key, value) { const dt = document.createElement('dt'); co
 
 function updateStatus(handles, state) {
   const model = state.model, summary = deriveRvmStageUiSummary(model, state.workerDiagnostics);
-  handles.statusText.textContent = state.statusText; handles.schemaText.textContent = `schema: ${model?.schema || RVM_STAGE_SCHEMA}`; handles.sourceText.textContent = `source: ${state.sourceFileName || model?.source?.fileName || '—'}`;
+  handles.statusText.textContent = state.statusText; handles.statusText.title = state.statusText; handles.schemaText.textContent = `schema: ${model?.schema || RVM_STAGE_SCHEMA}`; handles.sourceText.textContent = `source: ${state.sourceFileName || model?.source?.fileName || '—'}`;
   handles.nodeText.textContent = `nodes: ${summary.counts.hierarchyNodes}`; handles.componentText.textContent = `components: ${model?.components?.length || 0}`; handles.primitiveText.textContent = `primitives: ${summary.counts.totalPrimitives}`;
   handles.decodedText.textContent = `decoded: ${summary.counts.decodedPrimitives}`; handles.unsupportedText.textContent = `unsupported: ${summary.counts.unsupportedPrimitives}`; handles.failedText.textContent = `failed: ${summary.counts.failedPrimitives}`;
   handles.diagnosticsText.textContent = `diagnostics: ${diagnosticCount(state)}`; handles.qualityText.textContent = `quality: ${state.renderQuality}`; handles.planEntryText.textContent = `plan entries: ${state.renderPlan?.summary?.totalEntries || 0}`; handles.planDiagnosticText.textContent = `render diagnostic: ${state.renderPlan?.summary?.diagnosticOnly || 0}`;
@@ -329,6 +331,18 @@ function downloadConverterJson(handles, state) {
     updateStatus(handles, state);
   });
 }
+function downloadUxml(handles, state) {
+  try {
+    const sourceUp = requiresJsonViewerUxmlSourceAxis(state.model) ? window.prompt('UXML source elevation axis: enter +Z or +Y (no default). Cancel to keep the model unchanged.', '') : undefined;
+    if (sourceUp === null) { state.statusText = 'UXML export cancelled'; return updateStatus(handles, state); }
+    const result = buildJsonViewerUxml(state.model, state.sourceFileName, { sourceUp: sourceUp?.trim().toUpperCase() });
+    downloadBlob(result.fileName, result.text, 'application/xml');
+    const n = result.summary;
+    state.statusText = `Exported ${result.fileName}: ${n.segments} segments, ${n.supports} support locations (${n.appliedSupports} explicit restraints), ${n.warnings} review warnings; ${n.omitted} components without usable ports omitted. See UXML Diagnostics; not analysis-qualified.`;
+    showToast(state.statusText, n.warnings ? 'warn' : 'success', 10000);
+  } catch (error) { state.statusText = `UXML export unavailable: ${error?.message || error}`; showToast(state.statusText,'error',10000); }
+  updateStatus(handles, state);
+}
 function downloadSnapshot(handles, state) { const dataUrl = state.previewRenderer?.renderer?.domElement?.toDataURL?.('image/png'); if (!dataUrl) { state.statusText = 'Snapshot unavailable'; return updateStatus(handles, state); } const a = document.createElement('a'); a.href = dataUrl; a.download = 'json-viewer-snapshot.png'; a.click(); state.statusText = 'Exported viewport snapshot'; updateStatus(handles, state); }
 function downloadBlob(name, text, type) { const url = URL.createObjectURL(new Blob([text], { type })); const a = document.createElement('a'); a.href = url; a.download = name; a.click(); URL.revokeObjectURL(url); }
 function selectionRefs(state) { return state.selectedRefs?.length ? state.selectedRefs : state.selectedRef ? [state.selectedRef] : []; }
@@ -397,6 +411,7 @@ export function renderViewer3DJson(root) {
     downloadStageModel: () => downloadStageModel(handles, state),
     downloadSelectionJson: (mode) => downloadSelectionJson(handles, state, mode),
     downloadConverterJson: () => downloadConverterJson(handles, state),
+    downloadUxml: () => downloadUxml(handles, state),
     downloadSnapshot: () => downloadSnapshot(handles, state),
     recordUndo: () => pushJsonViewerUndo(state),
     restoreHistory: (direction) => restoreHistory(direction, handles, state),
