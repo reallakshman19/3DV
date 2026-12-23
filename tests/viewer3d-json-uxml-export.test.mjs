@@ -322,6 +322,21 @@ test('real 276-branch source-referenced junction repair: 148 tee ports then 47 O
   assert.equal(review.issues.filter(i=>i.kind==='SAME_LINE_NEAR_GAP').length,4);
   assert.ok(review.junctions.every(j=>j.blocked&&j.groupIds.length>0));
   assert.equal(review.engineeringQualified,false);
+  // The existing 333-action export is unchanged; the separate action requires
+  // additional selection, preserves support records, and creates no section.
+  const protectedIds=ids(['supportPreservingOlets']);
+  assert.equal(protectedIds.length,10);assert.equal(review.summary.supportPreservingAlternatives,10);
+  assert.ok(p.supportPreservingOlets.every(x=>x.supportEvidence.length===1&&x.supportEvidence[0].supportRecord.restraint==='FREE'));
+  const all=buildJsonViewerUxml(m,'',{repairSelection:[...baseIds,...teeIds,...oletIds,...protectedIds],reviewTopology:true}),ag=all.graph,ad=importUxml(all.text);
+  assert.equal(all.audit.summary.connectedGroups,25);assert.equal(all.groupReview.summary.blockedJunctions,9);assert.equal(all.summary.omitted,74);assert.equal(all.audit.summary.nearUnjoinedEndpointPairs,4);
+  assert.equal(all.groupReview.summary.supportPreservingAlternatives,0);assert.deepEqual(allPoints(ag),allPoints(g));assert.deepEqual(ag.supports,g.supports);assert.equal(all.summary.appliedSupports,0);
+  assert.equal(ad.nodes.length,4087);assert.equal(ad.segments.length,4102);
+  const ap=new Map(ag.anchors.map(a=>[a.id,a])),dp=new Map(ad.nodes.map(a=>[a.id,a]));
+  const added=ag.header.topologyRepair.actions.filter(x=>x.kind==='support-preserving-olet');assert.equal(added.length,10);
+  for(const action of added){for(const e of action.supportEvidence){assert.deepEqual(ap.get(e.anchorId).meta.sourceSupportRows,e.sourceRows);assert.equal(ap.get(e.anchorId).restraint,'FREE');assert.equal(dp.get(e.anchorId).restraint,'FREE');}
+    const s=ag.segments.find(s=>s.id===action.addedSegmentId),imp=ad.segments.find(s=>s.id===s?.id);assert.equal(s.meta.sourceSupportPreservingJunction,true);assert.equal(s.diameter,null);assert.equal(imp.diameter,null);assert.equal(imp.thickness,null);}
+  for(const s of g.segments){const x=ag.segments.find(t=>t.id===s.id);assert.deepEqual(x,s);}
+  console.log('support-preserving actual repair',JSON.stringify({added:10,groups:[33,25],nodes:ad.nodes.length,segments:ad.segments.length,supports:ag.supports.length,blocked:all.groupReview.summary.blockedJunctions}));
   console.log('actual source group classification',JSON.stringify(review.summary));
   console.log('actual junction repair',JSON.stringify({tee:148,olet:47,groups:[190,65,33],nodes:d.nodes.length,segments:d.segments.length,supports:g.supports.length,omitted:r.summary.omitted,references:r.audit.sourceBranchEvidence.counts,arcs:g.segments.filter(s=>s.meta.arc).length}));
 });
@@ -352,4 +367,17 @@ test('blocked junction review attributes both referring and source-owner groups,
   assert.equal(r.groupReview.summary.blockedJunctions,1);assert.ok(j.blocked);assert.equal(j.groupIds.length,2);assert.ok(j.centerMm&&j.terminalMm);
   assert.equal(r.graph.header.topologyRepair.actions.length,1);assert.equal(r.graph.segments.filter(s=>s.type==='OLET').length,0);
   assert.equal(r.groupReview.groups.filter(g=>g.classification==='UNRESOLVED_IN_MODEL_CONNECTION').length,2);
+});
+
+test('support-preserving OLET remains a distinct opt-in and refuses mismatched source evidence',()=>{
+  const create=()=>{const f=junctionTree();const o=f[2].children[1];Object.assign(o.attributes,{CREF:'/OLET-REF/B1',OWNER:'/OLET-HOST/B1',ABORE:'150mm',LBORE:'150mm'});
+    for(const x of [f[2].children[0],f[2].children[2]])Object.assign(x.attributes,{ABORE:'150mm',LBORE:'150mm'});
+    Object.assign(f[3].attributes,{HBOR:'50mm'});Object.assign(f[3].children[0].attributes,{ABORE:'50mm',LBORE:'50mm'});
+    f[3].children.push(support('source attachment',p(600,100),{TYPE:'ATTA',REF:'=ATTA1',OWNER:'/OLET-REF/B1',APOS:p(600,100),LPOS:p(600,100)}));return f;};
+  const plan=f=>buildJsonViewerUxml(stage(f),'',{previewRepair:true}).repairPlan;
+  const f=create(),p0=plan(f);assert.ok(p0.oletJunctions[0].blocked);assert.equal(p0.supportPreservingOlets.length,1);
+  const m=stage(f),id=p0.supportPreservingOlets[0].id,b=buildJsonViewerUxml(m),r=buildJsonViewerUxml(m,'',{repairSelection:[id]});
+  assert.deepEqual(r.graph.supports,b.graph.supports);assert.deepEqual(allPoints(r.graph),allPoints(b.graph));assert.equal(r.summary.appliedSupports,0);assert.equal(r.audit.summary.connectedGroups,b.audit.summary.connectedGroups-1);
+  const changes=[x=>x[2].children[1].attributes.CREF='/WRONG',x=>x[3].attributes.HBOR='150mm',x=>x[3].children[1].attributes.OWNER='/WRONG',x=>x[3].children[1].attributes.LPOS=p(600,101),x=>x[3].children[1].attributes.SUPPORT_KIND='ANCHOR',x=>x[3].children[0].attributes.LPOS=p(640,200)];
+  for(const change of changes){const x=create();change(x);assert.equal(plan(x).supportPreservingOlets.length,0);}
 });
