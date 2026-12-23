@@ -304,12 +304,52 @@ test('real 276-branch source-referenced junction repair: 148 tee ports then 47 O
   assert.equal(teeIds.length,148);assert.equal(oletIds.length,47);assert.equal(p.teePorts.filter(r=>!r.blocked&&r.role==='run').length,8);assert.equal(p.oletJunctions.filter(r=>r.blocked).length,18);
   const base=buildJsonViewerUxml(m,'',{repairSelection:baseIds}),tee=buildJsonViewerUxml(m,'',{repairSelection:[...baseIds,...teeIds]});
   assert.equal(base.audit.summary.connectedGroups,190);assert.equal(tee.audit.summary.connectedGroups,65);assert.equal(tee.audit.sourceBranchEvidence.counts.TARGET_ENDPOINT_NOT_COINCIDENT,4);
-  const r=buildJsonViewerUxml(m,'',{repairSelection:[...baseIds,...teeIds,...oletIds]}),g=r.graph,d=importUxml(r.text);
+  const r=buildJsonViewerUxml(m,'',{repairSelection:[...baseIds,...teeIds,...oletIds],reviewTopology:true}),g=r.graph,d=importUxml(r.text);
   assert.equal(r.audit.summary.connectedGroups,33);assert.equal(r.summary.omitted,84);assert.equal(r.audit.summary.duplicateEndpointGroups,0);assert.equal(r.audit.summary.orphanAnchors,0);assert.equal(r.summary.appliedSupports,0);
   assert.deepEqual(allPoints(g),allPoints(base.graph));assert.deepEqual(g.supports,base.graph.supports);assert.equal(d.nodes.length,4087);assert.equal(d.segments.length,4092);
   assert.equal(r.graph.header.topologyRepair.actions.length,333);assert.equal(g.diagnostics.filter(x=>x.code==='SOURCE_REFERENCED_TEE_PORT_RECOVERED_REVIEW_REQUIRED').length,148);assert.equal(g.diagnostics.filter(x=>x.code==='SOURCE_REFERENCED_OLET_PORT_RECOVERED_REVIEW_REQUIRED').length,47);
   const byId=new Map(g.segments.map(s=>[s.id,s])),imported=new Map(d.segments.map(s=>[s.id,s]));
   for(const s of base.graph.segments){const n=byId.get(s.id);assert.deepEqual([n.type,n.startAnchorId,n.endAnchorId,n.diameter,n.thickness,n.material,n.meta.arc],[s.type,s.startAnchorId,s.endAnchorId,s.diameter,s.thickness,s.material,s.meta.arc]);}
   for(const r of g.header.topologyRepair.actions.filter(x=>['tee-port','olet-junction'].includes(x.kind))){const s=byId.get(r.addedSegmentId),i=imported.get(s.id);assert.equal(s.diameter,null);assert.equal(i.diameter,null);assert.equal(i.thickness,null);assert.equal(i.meta.sourceJunctionTopologyOnly,true);assert.equal(i.type,r.kind==='tee-port'?'TEE':'OLET');}
+  const review=r.groupReview;assert.equal(review.summary.groups,33);assert.deepEqual(review.summary.classes,{UNRESOLVED_IN_MODEL_CONNECTION:21,SOURCE_BOUNDARY_SUPPORTED:12});
+  assert.equal(review.summary.blockedJunctions,19);assert.equal(review.summary.eligibleUnappliedJunctions,0);
+  assert.deepEqual(review.summary.markerKinds,{INSTRUMENT_ONLY_BRANCH_MARKER:5,BLIND_FLANGE_TERMINAL_MARKER:12,INSTRUMENT_TERMINAL_MARKER:29,ALREADY_SHARED_SET_ON_TEE_MARKER:2,ZERO_ROUTE_BEND_MARKER:18});
+  assert.equal(review.omittedReview.length,84);assert.equal(review.omittedReview.filter(x=>x.evidence==='UNRESOLVED_JUNCTION').length,18);assert.equal(review.omittedReview.filter(x=>x.evidence==='OMITTED_SOURCE_ITEM_UNVERIFIED').length,0);
+  assert.equal(review.groups.flatMap(g=>g.segmentIds).length,4092);assert.equal(review.groups.flatMap(g=>g.anchorIds).length,4087);
+  assert.equal(review.groups.filter(g=>g.classification==='SOURCE_BOUNDARY_SUPPORTED').every(g=>g.unexplainedFreeEndpointIds.length===0&&g.blockingIssueIds.length===0),true);
+  assert.equal(review.issues.filter(i=>i.status==='TARGET_ENDPOINT_NOT_COINCIDENT').length,4);
+  assert.ok(review.issues.filter(i=>i.status==='TARGET_ENDPOINT_NOT_COINCIDENT').every(i=>i.reciprocalRecord&&i.reciprocalPointMm&&i.groupIds.length===2));
+  assert.equal(review.issues.filter(i=>i.kind==='SAME_LINE_NEAR_GAP').length,4);
+  assert.ok(review.junctions.every(j=>j.blocked&&j.groupIds.length>0));
+  assert.equal(review.engineeringQualified,false);
+  console.log('actual source group classification',JSON.stringify(review.summary));
   console.log('actual junction repair',JSON.stringify({tee:148,olet:47,groups:[190,65,33],nodes:d.nodes.length,segments:d.segments.length,supports:g.supports.length,omitted:r.summary.omitted,references:r.audit.sourceBranchEvidence.counts,arcs:g.segments.filter(s=>s.meta.arc).length}));
+});
+
+
+test('read-only group classification separates declared boundaries from unproven endpoints and internal references',()=>{
+  const tree=[{type:'BRANCH',name:'/BOUND/B1',attributes:{HPOS:p(0,0),TPOS:p(100,0),TREF:'/OUTSIDE/B1'},children:[span('PIPE','P',p(0,0),p(100,0))]},
+    {type:'BRANCH',name:'/UNKNOWN/B1',children:[span('PIPE','P2',p(200,0),p(300,0))]},
+    {type:'BRANCH',name:'/BREAK/B1',attributes:{HPOS:p(400,0),TPOS:p(500,0),TREF:'/PEER/B1'},children:[span('PIPE','P3',p(400,0),p(500,0))]},
+    {type:'BRANCH',name:'/PEER/B1',attributes:{HPOS:p(600,0),TPOS:p(700,0),HREF:'/BREAK/B1'},children:[span('PIPE','P4',p(600,0),p(700,0))]}];
+  const m=stage(tree),source=JSON.stringify(m),before=buildJsonViewerUxml(m),r=buildJsonViewerUxml(m,'',{reviewTopology:true});
+  assert.equal(before.text,r.text);assert.equal(JSON.stringify(m),source);assert.deepEqual(before.graph,r.graph);assert.equal(r.groupReview.engineeringQualified,false);
+  assert.deepEqual(r.groupReview.summary.classes,{SOURCE_BOUNDARY_SUPPORTED:1,BOUNDARY_EVIDENCE_INCOMPLETE:1,UNRESOLVED_IN_MODEL_CONNECTION:2});
+  const g=r.groupReview.groups.find(g=>g.branchNames.includes('/BOUND/B1'));assert.equal(g.boundaries.length,2);
+  const issues=r.groupReview.issues.filter(i=>i.kind==='IN_MODEL_REFERENCE');assert.equal(issues.length,2);assert.ok(issues.every(i=>i.groupIds.length===2&&i.reciprocalPointMm));
+});
+test('strict marker-only instrument branch and shared SET ON tee are source evidence, not added mechanical or pipe geometry',()=>{
+  const tree=[{type:'BRANCH',name:'/HOST/B1',attributes:{HPOS:p(0,0),TPOS:p(100,0),TREF:'/INST/B1'},children:[span('PIPE','HOST',p(0,0),p(100,0))]},
+    {type:'BRANCH',name:'/INST/B1',attributes:{HPOS:p(100,0),TPOS:p(100,0),HREF:'/HOST/B1'},children:[span('INST','GAUGE',p(100,0),p(100,0),{POS:p(100,0),RAW_TYPE:'INST',DTXR:'PRESSURE GAUGE RF900#'})]}];
+  const review=f=>buildJsonViewerUxml(stage(f),'',{reviewTopology:true}),r=review(tree);
+  assert.equal(r.graph.segments.length,1);assert.equal(r.groupReview.summary.markerKinds.INSTRUMENT_ONLY_BRANCH_MARKER,1);
+  assert.equal(r.groupReview.groups[0].classification,'SOURCE_BOUNDARY_SUPPORTED');assert.equal(r.summary.omitted,1);assert.equal(r.summary.appliedSupports,0);
+  tree[1].children[0].attributes.DTXR='UNKNOWN';const bad=review(tree);assert.equal(bad.groupReview.summary.markerKinds.INSTRUMENT_ONLY_BRANCH_MARKER,undefined);assert.equal(bad.groupReview.groups[0].classification,'UNRESOLVED_IN_MODEL_CONNECTION');
+});
+test('blocked junction review attributes both referring and source-owner groups, never reapplies candidate',()=>{
+  const f=junctionTree();f[3].children[0].attributes.LPOS=p(620,200);const m=stage(f),b=buildJsonViewerUxml(m,'',{previewRepair:true});
+  const selected=[b.repairPlan.teePorts[0].id],r=buildJsonViewerUxml(m,'',{repairSelection:selected,reviewTopology:true}),j=r.groupReview.junctions.find(j=>j.kind==='olet-junction');
+  assert.equal(r.groupReview.summary.blockedJunctions,1);assert.ok(j.blocked);assert.equal(j.groupIds.length,2);assert.ok(j.centerMm&&j.terminalMm);
+  assert.equal(r.graph.header.topologyRepair.actions.length,1);assert.equal(r.graph.segments.filter(s=>s.type==='OLET').length,0);
+  assert.equal(r.groupReview.groups.filter(g=>g.classification==='UNRESOLVED_IN_MODEL_CONNECTION').length,2);
 });

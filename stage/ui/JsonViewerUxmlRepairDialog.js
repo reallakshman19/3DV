@@ -1,3 +1,4 @@
+import {showJsonViewerUxmlGroupReview} from './JsonViewerUxmlGroupReview.js';
 import { buildJsonViewerUxml, requiresJsonViewerUxmlSourceAxis } from '../export/JsonViewerUxmlExport.js';
 import { showToast } from '../../core/toast.js';
 
@@ -24,9 +25,10 @@ export function showJsonViewerUxmlRepair(state,updateStatus){
     const original=element('p',summary(count(base),count(base)));original.dataset.repairOriginal='';
     const list=element('div');list.className='json-viewer-uxml-repair-list';
     const result=element('p','Review and select candidates, then preview.');result.setAttribute('role','status');result.dataset.repairResult='';
+    const reviewBtn=button('Review selected topology','review-topology');
     const previewBtn=button('Preview selected repairs','preview'),apply=button('Apply repairs','apply'),reset=button('Use original UXML','reset'),cancel=button('Cancel','cancel');
     apply.disabled=true;reset.disabled=!previous;
-    const footer=element('div');footer.className='json-viewer-uxml-repair-footer';footer.append(previewBtn,apply,reset,cancel);
+    const footer=element('div');footer.className='json-viewer-uxml-repair-footer';footer.append(previewBtn,reviewBtn,apply,reset,cancel);
     dialog.append(head,note,label,supportLabel,refresh,original,list,result,footer);
     const selected=()=>[...list.querySelectorAll('input[data-repair-id]:checked')].map(el=>el.dataset.repairId);
     const invalidate=()=>{preview=null;apply.disabled=true;result.textContent='Selection changed. Preview required before applying.';};
@@ -59,8 +61,8 @@ export function showJsonViewerUxmlRepair(state,updateStatus){
     }
     renderPlan(previous?.ids);
     const checkModel=()=>{if(state.model!==model)throw Error('Loaded model changed. Reopen repair preview.');};
-    tol.oninput=supportTol.oninput=()=>{invalidate();previewBtn.disabled=true;};
-    refresh.onclick=()=>{try{checkModel();if(tol.value.trim()===''||supportTol.value.trim()==='')throw Error('Enter explicit tolerances.');const ids=selected();options.toleranceMm=Number(tol.value);options.supportToleranceMm=Number(supportTol.value);base=buildJsonViewerUxml(model,state.sourceFileName,options);renderPlan(ids);invalidate();previewBtn.disabled=false;}catch(e){result.textContent=e.message;}};
+    tol.oninput=supportTol.oninput=()=>{invalidate();previewBtn.disabled=true;reviewBtn.disabled=true;};
+    refresh.onclick=()=>{try{checkModel();if(tol.value.trim()===''||supportTol.value.trim()==='')throw Error('Enter explicit tolerances.');const ids=selected();options.toleranceMm=Number(tol.value);options.supportToleranceMm=Number(supportTol.value);base=buildJsonViewerUxml(model,state.sourceFileName,options);renderPlan(ids);invalidate();previewBtn.disabled=false;reviewBtn.disabled=false;}catch(e){result.textContent=e.message;}};
     previewBtn.onclick=()=>{try{
       checkModel();const ids=selected();
       const r=buildJsonViewerUxml(model,state.sourceFileName,{...options,repairSelection:ids});
@@ -68,6 +70,11 @@ export function showJsonViewerUxmlRepair(state,updateStatus){
       result.textContent=summary(count(base),count(r))+` ${ids.length} selected actions. Remaining issues require engineering review.`;
       apply.disabled=ids.length===0;
     }catch(e){invalidate();result.textContent=e.message;}};
+    reviewBtn.onclick=()=>{try{
+      checkModel();const ids=selected(),review=buildJsonViewerUxml(model,state.sourceFileName,{...options,repairSelection:ids,reviewTopology:true});
+      const alreadyApplied=previous&&JSON.stringify(review.graph.header.topologyRepair)===JSON.stringify(previous.receipt);
+      showJsonViewerUxmlGroupReview(review,{basis:alreadyApplied?'Current applied derived export':ids.length?'Selected repair preview — not applied':'Original derived export'});
+    }catch(e){result.textContent=e.message;}};
     apply.onclick=()=>{try{checkModel();if(!preview||JSON.stringify(selected())!==JSON.stringify(preview.ids))throw Error('Preview the current selection first.');
       state.uxmlRepair={model,sourceUp,toleranceMm:options.toleranceMm,supportToleranceMm:options.supportToleranceMm,ids:preview.ids,receipt:preview.receipt};
       state.statusText='Applied '+preview.ids.length+' reviewed UXML export repairs. Original Stage JSON unchanged. Use UXML to download, UXML QA to review, or UXML Repair to reset.';

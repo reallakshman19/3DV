@@ -172,6 +172,47 @@ try {
  assert.equal(junctionOut.doc.segments.filter(s=>s.meta.sourceJunctionTopologyOnly&&s.diameter===null&&s.thickness===null).length,4);
  await repair.click();await dialog.getByRole('button',{name:'Use original UXML'}).click();assert.equal((await download('junction-repair.uxml')).raw,junctionOriginal.raw);
  checks.push('Tee main-run and OLET graph repairs opt-in independently, preview invalidation, cancel/reset byte parity, actual target codec and QA receipt');
+ // Read-only group review with both supported boundaries and a blocked OLET.
+ const blockedTree=structuredClone(junctionTree);blockedTree[3].children[0].attributes.LPOS=p(620,200);
+ blockedTree.push({type:'BRANCH',name:'/BOUND/B1',attributes:{HPOS:p(900,0),TPOS:p(1000,0),TREF:'/OUTSIDE/B1'},children:[jspan('PIPE','BOUND',p(900,0),p(1000,0))]});
+ await load(blockedTree,'group-review.json');const groupOriginal=await download('group-review.uxml');
+ await repair.click();await tee.check();assert.equal(await olet.isDisabled(),true);
+ await dialog.getByRole('button',{name:'Review selected topology'}).click();
+ const review=page.getByRole('dialog',{name:'UXML connected group review'});
+ assert.match(await review.locator('[data-group-review-summary]').innerText(),/4 groups.*1 source boundary supported.*1 blocked junctions/);
+ assert.equal(await review.locator('[data-group-review-action="group"]').count(),4);
+ await review.locator('[data-group-review-action="group"]').last().click();
+ assert.match(await review.locator('[data-group-review-details]').innerText(),/Source boundary supported/);
+ await review.getByRole('button',{name:'Fit all'}).click();
+ await review.getByRole('combobox',{name:'Topology projection'}).selectOption('XY');
+ assert.equal(await review.locator('svg path[data-review-group]').count(),4);
+ await page.screenshot({path:path.join(out,'3dv-group-review-groups.png')});
+ const groupPath=review.locator('svg path[data-review-group="G1"]');
+ const pick=await groupPath.evaluate(path=>{const p=path.getPointAtLength(path.getTotalLength()/3),screen=p.matrixTransform(path.getScreenCTM());return {x:screen.x,y:screen.y};});
+ await page.mouse.click(pick.x,pick.y);
+ assert.equal(await review.locator('[data-group-review-action="group"][data-review-id="G1"]').getAttribute('aria-pressed'),'true');
+
+ await review.getByRole('button',{name:'Blocked junctions',exact:true}).click();
+ assert.equal(await review.locator('[data-group-review-action="junction"]').count(),1);
+ await review.getByRole('searchbox',{name:'Filter topology review'}).fill('nonexistent');
+ assert.equal(await review.locator('[data-group-review-action="junction"]').count(),0);
+ await review.getByRole('searchbox',{name:'Filter topology review'}).fill('O');
+ await review.locator('[data-group-review-action="junction"]').click();
+ assert.match(await review.locator('[data-group-review-details]').innerText(),/BLOCKED.*0.5° source screen/s);
+ assert.equal(await review.locator('[data-review-marker="centre"]').count(),1);assert.equal(await review.locator('[data-review-marker="terminal"]').count(),1);
+ assert.equal(await review.locator('svg path[data-review-group]').count(),4);
+ await page.screenshot({path:path.join(out,'3dv-group-review-blocked-junction.png')});
+ await review.getByRole('button',{name:'Other issues',exact:true}).click();
+ assert.ok(await review.locator('[data-group-review-action="issue"]').count()>0);
+ await review.locator('[data-group-review-action="issue"]').first().click();
+ assert.match(await review.locator('[data-group-review-details]').innerText(),/Source points and attribution/);
+ await review.getByRole('button',{name:'Close review'}).click();
+ assert.equal(await dialog.getByRole('button',{name:'Apply repairs'}).isDisabled(),true);
+ await dialog.getByRole('button',{name:'Cancel'}).click();
+ assert.equal((await download('group-review.uxml')).raw,groupOriginal.raw);
+ const groupAudit=await auditDownload('group-review-connectivity.json');assert.equal(groupAudit.groupReview.summary.groups,5);assert.equal(groupAudit.groupReview.engineeringQualified,false);
+ assert.equal(groupAudit.groupReview.summary.blockedJunctions,1);
+ checks.push('actual group/blocked-junction visual inspector: search, group focus, projection, source markers, issue selection and unchanged export; QA classification included');
  if(target){
    const other=await context.newPage();other.setDefaultTimeout(90000);other.on('pageerror',error=>errors.push('target: '+error.message));
    await other.goto(target,{waitUntil:'domcontentloaded'});await other.locator('[data-module="3D Iso Draw"]').click({timeout:60000});await other.waitForSelector('#iso3d-svg',{timeout:60000});

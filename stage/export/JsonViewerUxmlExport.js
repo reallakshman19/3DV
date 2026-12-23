@@ -1,6 +1,7 @@
 import { TYPE_MAP, text, upper, sourcePoint, sourceAxes, sectionFromAttributes, circularElbow, distance } from './JsonViewerUxmlGeometry.js';
 import { associateSourceSupports } from './JsonViewerUxmlSupports.js';
 import { validateJsonViewerUxmlTopology } from './JsonViewerUxmlConnectivity.js';
+import {buildJsonViewerUxmlGroupReview} from './JsonViewerUxmlGroupReview.js';
 import { planJsonViewerUxmlRepairs, applyJsonViewerUxmlRepairs } from './JsonViewerUxmlRepair.js';
 
 const SECTIONS=[['sources','Sources'],['mappings','Mappings'],['pipelines','Pipelines'],['components','Components'],['anchors','Anchors'],['ports','Ports'],['segments','Segments'],['supports','Supports'],['topologyHints','TopologyHints'],['rayEvidence','RayEvidence'],['lossContract','LossContract'],['diagnostics','Diagnostics']];
@@ -163,5 +164,5 @@ export function buildJsonViewerUxml(model,sourceFileName='',options={}){
   graph.lossContract=[{id:'3DV_CONNECTIVITY_REVIEW',scope:graph.header.topologyRepair?'Only explicit reviewed actions applied; source originals and aliases retained. No unsupported support/friction inference; independent engineering review required.':'No proximity welding, duplicate deletion or unsupported support/friction inference; run independent connectivity review before analysis.',status:audit.summary.status}];
   const stem=(text(sourceFileName||model.source?.fileName)||'3dv-model').replace(/\.[^.]+$/,'').replace(/[^a-zA-Z0-9_.-]+/g,'-')||'3dv-model';
   const omitted=audit.summary.omittedSourceItems;
-  return {graph,audit,repairPlan,text:serializeJsonViewerUxml(graph),fileName:stem+'.uxml',summary:{nodes:graph.anchors.length,segments:graph.segments.length,supports:graph.supports.length,appliedSupports:graph.supports.filter(s=>s.restraint!=='FREE').length,sourceWarnings,warnings:graph.diagnostics.length,omitted,connectivity:audit.summary}};
+  return {graph,audit,repairPlan,...(options.reviewTopology?{groupReview:buildJsonViewerUxmlGroupReview(graph,audit,effective,axis)}:{}),text:serializeJsonViewerUxml(graph),fileName:stem+'.uxml',summary:{nodes:graph.anchors.length,segments:graph.segments.length,supports:graph.supports.length,appliedSupports:graph.supports.filter(s=>s.restraint!=='FREE').length,sourceWarnings,warnings:graph.diagnostics.length,omitted,connectivity:audit.summary}};
 }
