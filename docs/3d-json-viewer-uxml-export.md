@@ -1,5 +1,9 @@
 # 3DV → PipeComponentData UXML export
 
+> The buttons and the opening of files have changed since this was written: see
+> [UXML in the 3D Json Viewer tab](uxml-in-the-json-tab.md). The repair rules and the figures for the plain export
+> below still describe `stage/export/`.
+
 In **3D Json Viewer**, open a topology-bearing Stage JSON / ATT-managed hierarchy, then select **Exports → UXML**. The file downloads as `<source-stem>.uxml`. In PipeComponentData **3D Iso Draw**, use **Open / Import UXML** and select that file. This exports the loaded source model, not the transient selection, hidden objects, exploded views, render mesh or visible LOD.
 
 The UXML XML envelope is `uxml-topology-v1` / `UXML-TOPOLOGY-FULL`; it uses PipeComponentData's `ISO3D_ROUNDTRIP_ADAPTER` layout so exact node identities, coordinates, segments, material, explicit OD/wall, circular arc metadata and explicitly mapped restraints survive its actual import. The header attributes the source to 3DV; it does not claim a PipeComponentData-origin model or a qualified engineering calculation. The source's actual named lines and stable source Stage node IDs remain attached.

@@ -7,6 +7,10 @@ import * as THREE from 'three';
  * Fallback: invalid points are skipped so malformed imported tags do not break rendering.
  */
 
+const MARKER_RADIUS_PX = 5;
+const LABEL_HEIGHT_PX = 26;
+const LABEL_MAX_WIDTH_PX = 320;
+const LABEL_FONT = '600 26px system-ui, Segoe UI, Arial';
 const SEVERITY_COLORS = { info: 0x60a5fa, warning: 0xf59e0b, high: 0xef4444, draft: 0x22c55e };
 
 export function renderStagePreviewTags(rendererState, tags, draft) {
@@ -45,8 +49,9 @@ function addTagObject(group, tag, severity) {
   const geometry = new THREE.BufferGeometry().setFromPoints([anchor, labelPoint]);
   const line = new THREE.Line(geometry, new THREE.LineBasicMaterial({ color, transparent: true, opacity: 0.95 }));
   line.userData = helperData(tag);
-  const marker = new THREE.Mesh(new THREE.SphereGeometry(markerSize(anchor, labelPoint), 12, 8), new THREE.MeshBasicMaterial({ color }));
+  const marker = new THREE.Mesh(new THREE.SphereGeometry(1, 12, 8), new THREE.MeshBasicMaterial({ color }));
   marker.position.copy(anchor);
+  keepScreenSize(marker, MARKER_RADIUS_PX, MARKER_RADIUS_PX);
   marker.userData = helperData(tag);
   const label = labelSprite(tag.text || tag.id || 'Tag', color);
   label.position.copy(labelPoint);
@@ -57,10 +62,11 @@ function addTagObject(group, tag, severity) {
 function labelSprite(text, color) {
   const canvas = document.createElement('canvas');
   const ctx = canvas.getContext('2d');
-  const label = String(text).slice(0, 80);
-  const width = Math.max(160, Math.min(360, label.length * 8 + 34));
-  canvas.width = width;
-  canvas.height = 54;
+  ctx.font = LABEL_FONT;
+  const label = fitText(ctx, String(text), LABEL_MAX_WIDTH_PX * 2 - 32);
+  // Drawn at twice the display size so the label stays sharp on high-density screens.
+  canvas.width = Math.ceil(ctx.measureText(label).width) + 32;
+  canvas.height = LABEL_HEIGHT_PX * 2;
   ctx.fillStyle = 'rgba(8, 13, 23, 0.92)';
   roundRect(ctx, 0, 0, canvas.width, canvas.height, 8);
   ctx.fill();
@@ -69,12 +75,14 @@ function labelSprite(text, color) {
   roundRect(ctx, 1.5, 1.5, canvas.width - 3, canvas.height - 3, 8);
   ctx.stroke();
   ctx.fillStyle = '#f8fafc';
-  ctx.font = '700 18px system-ui, Segoe UI, Arial';
-  ctx.fillText(label, 16, 34);
+  ctx.font = LABEL_FONT;
+  ctx.textBaseline = 'middle';
+  ctx.fillText(label, 16, canvas.height / 2);
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
   const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: texture, transparent: true, depthTest: false }));
-  sprite.scale.set(canvas.width * 0.012, canvas.height * 0.012, 1);
+  sprite.center.set(0.5, -0.3); // Sit just above the label point, so the anchor stays visible when zoomed out.
+  keepScreenSize(sprite, canvas.width / 2, canvas.height / 2);
   sprite.renderOrder = 30;
   return sprite;
 }
@@ -112,8 +120,28 @@ function vectorFromPoint(point) {
   return [x, y, z].every(Number.isFinite) ? new THREE.Vector3(x, y, z) : null;
 }
 
-function markerSize(anchor, labelPoint) {
-  return Math.max(anchor.distanceTo(labelPoint) * 0.025, 0.15);
+// Rescales the object just before each draw so it covers the same CSS pixels at any zoom or projection.
+function keepScreenSize(object, widthPx, heightPx) {
+  object.frustumCulled = false;
+  object.onBeforeRender = (renderer, scene, camera) => {
+    const unit = worldUnitsPerPixel(renderer, camera, object.position);
+    object.scale.set(widthPx * unit, heightPx * unit, widthPx * unit);
+    object.updateMatrixWorld();
+  };
+}
+
+function worldUnitsPerPixel(renderer, camera, position) {
+  const height = Math.max(renderer.getSize(new THREE.Vector2()).height, 1);
+  if (camera.isOrthographicCamera) return (camera.top - camera.bottom) / camera.zoom / height;
+  const depth = Math.abs(position.clone().applyMatrix4(camera.matrixWorldInverse).z);
+  return (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * depth) / height;
+}
+
+function fitText(ctx, text, maxWidth) {
+  if (ctx.measureText(text).width <= maxWidth) return text;
+  let end = text.length;
+  while (end > 1 && ctx.measureText(`${text.slice(0, end)}…`).width > maxWidth) end -= 1;
+  return `${text.slice(0, end)}…`;
 }
 
 function helperData(tag) {

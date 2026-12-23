@@ -2,17 +2,21 @@ import { validateRvmStageModel, normalizeRenderQuality, RVM_STAGE_SCHEMA } from 
 import { createSampleRvmStageModelV1 } from '../stage/samples/sample-rvm-stage-model-v1.js';
 import { buildStageRenderPlan, STAGE_RENDER_PLAN_SCHEMA, validateStageRenderPlan } from '../stage/render/StageRenderPlan.js';
 import { createRvmBinaryWorkerJob, createStageJsonWorkerJob } from '../stage/worker/StageWorkerJob.js';
+import { buildStageColoring } from '../stage/render/StageColorBy.js';
+import { captureEnrichedRecords } from '../stage/render/StageEnrichmentLookup.js';
+import { renderColorLegend } from '../stage/ui/JsonViewerColorLegend.js';
 import { createStageWorkerClient, disposeStageWorkerClient, runStageWorkerClientJob } from '../stage/worker/StageWorkerClient.js';
-import { createStageThreePreviewRenderer, renderStagePreview, disposeStageThreePreviewRenderer, fitStagePreviewToRenderPlan, fitStagePreviewToSelection, resetStagePreview, updateStagePreviewSelection, setStagePreviewSelectionCallback, setStagePreviewBoxSelectCallback, setStagePreviewHoverCallback, setStagePreviewMeasureCallback, setStagePreviewCanvasClickCallback, requestStagePreviewRender, setStagePreviewColorBy, setStagePreviewExplode } from '../stage/render/StageThreePreviewRenderer.js';
-import { setStagePreviewCameraMode, setStagePreviewView, pushStagePreviewCameraSnapshot, stepStagePreviewCameraHistory } from '../stage/render/StagePreviewCameraControls.js';
+import { createStageThreePreviewRenderer, renderStagePreview, disposeStageThreePreviewRenderer, fitStagePreviewToRenderPlan, fitStagePreviewToSelection, resetStagePreview, updateStagePreviewSelection, setStagePreviewSelectionCallback, setStagePreviewBoxSelectCallback, setStagePreviewHoverCallback, setStagePreviewMeasureCallback, setStagePreviewCanvasClickCallback, requestStagePreviewRender, setStagePreviewColors, setStagePreviewExplode, setStagePreviewProjection } from '../stage/render/StageThreePreviewRenderer.js';
+import { activeStagePreviewView, setStagePreviewCameraMode, setStagePreviewView, stepStagePreviewCameraHistory } from '../stage/render/StagePreviewCameraControls.js';
 import { setStagePreviewMarqueeActive } from '../stage/render/StagePreviewMarqueeZoom.js';
 import { setStagePreviewBoxSelectActive } from '../stage/render/StagePreviewBoxSelect.js';
 import { setStagePreviewMeasureActive } from '../stage/render/StagePreviewMeasureTool.js';
-import { applyStagePreviewVisibility, createStageVisibilityState, hiddenVisibilityRows, stageRefKey, visibilityStats } from '../stage/render/StagePreviewVisibilityTools.js';
+import { applyStagePreviewVisibility, createNextVisibilityState, createStageVisibilityState, hiddenVisibilityRows, stageRefKey, visibilityStats } from '../stage/render/StagePreviewVisibilityTools.js';
 import { applyStagePreviewClip, clipSummary, createStageClipState } from '../stage/render/StagePreviewClipTools.js';
 import { renderStagePreviewTags, tagOverlaySummary } from '../stage/render/StagePreviewTagTools.js';
 import { createJsonViewerShell } from '../stage/ui/JsonViewerShell.js';
-import { renderHierarchyTree } from '../stage/ui/JsonViewerHierarchyTree.js';
+import { filterHierarchyRows, renderHierarchyTree, revealHierarchyRow } from '../stage/ui/JsonViewerHierarchyTree.js';
+import { addToSelection, toggleSelection, treeItemRef, treeItemRefs } from '../stage/ui/JsonViewerSelection.js';
 import { STAGE_WORKER_FAILURE_ID, STAGE_WORKER_PREFLIGHT_ID, createRvmUiDiagnostics } from '../stage/ui/JsonViewerDiagnostics.js';
 import { renderProperties } from '../stage/ui/JsonViewerPropertiesPanel.js';
 import { renderEngDataPanel } from '../stage/ui/JsonViewerEngDataPanel.js';
@@ -27,9 +31,10 @@ import { classifyRvmWorkerResult } from '../stage/ui/RvmUiHandoff.js';
 import { buildStageModelDownload, deriveRvmStageUiSummary } from '../stage/ui/RvmStageModelUiSummary.js';
 import { buildRvmConverterJsonPayload } from '../stage/export/RvmConverterJsonExport.js';
 import { buildJsonViewerSelectionPayload } from '../stage/export/JsonViewerSelectionExport.js';
-import { showJsonViewerUxmlRepair } from '../stage/ui/JsonViewerUxmlRepairDialog.js';
-import { runJsonViewerUxmlAction } from '../stage/ui/JsonViewerUxmlActions.js';
 import { openConverterJsonDialog } from '../stage/ui/JsonViewerConverterJsonDialog.js';
+import { runJsonViewerUxmlAction } from '../stage/ui/JsonViewerUxmlActions.js';
+import { showJsonViewerUxmlRepair } from '../stage/ui/JsonViewerUxmlRepairDialog.js';
+import { showStageUxmlOverlay } from '../stage/render/StageUxmlOverlay.js';
 
 const SAMPLE_SOURCE_NAME = 'sample-rvm-stage-model-v1.js';
 const WORKER_URL = new URL('../stage/worker/stage-worker.js', import.meta.url);
@@ -60,7 +65,8 @@ function ensureWorkerClient(handles, state) { if (!state.workerClient) state.wor
 function disposeWorkerClient(state) { disposeStageWorkerClient(state.workerClient); state.workerClient = null; }
 function disposePreview(state) { disposeStageThreePreviewRenderer(state.previewRenderer); state.previewRenderer = null; }
 function previewDiagnostic(error) { return { severity: 'error', code: 'STAGE_PREVIEW_RENDER_FAILED', message: error?.message || String(error) }; }
-function clearLoadedModel(state, sourceName = '') { state.model = null; state.uxmlRepair = null; state.renderPlan = null; state.selectedRef = null; state.selectedRefs = []; state.sourceFileName = sourceName; state.validationErrors = []; state.previewDiagnostics = []; }
+function clearUxml(state) { state.uxml = null; state.uxmlKind = ''; state.uxmlNotes = []; state.uxmlRepair = null; }
+function clearLoadedModel(state, sourceName = '') { clearUxml(state); state.model = null; state.renderPlan = null; state.selectedRef = null; state.selectedRefs = []; state.sourceFileName = sourceName; state.validationErrors = []; state.previewDiagnostics = []; }
 
 function previewText() { return ''; }
 
@@ -91,9 +97,10 @@ function appendWorkerMessages(result, state) { for (const message of result?.mes
 function ensurePreviewRenderer(handles, state) {
   if (!state.previewRenderer) {
     state.previewRenderer = createStageThreePreviewRenderer(handles.canvasHost);
-    state.previewRenderer.onCameraUpdate = (camera) => syncCanvasHUD(handles, camera);
-    setStagePreviewSelectionCallback(state.previewRenderer, (ref) => applyPreviewSelection(ref, handles, state));
-    setStagePreviewBoxSelectCallback(state.previewRenderer, (refs) => applyPreviewSelection(refs, handles, state));
+    state.previewRenderer.onCameraUpdate = (camera) => syncCanvasHUD(handles, state.previewRenderer, camera);
+    setStagePreviewProjection(state.previewRenderer, state.projectionMode);
+    setStagePreviewSelectionCallback(state.previewRenderer, (picked) => selectPicked(picked, handles, state));
+    setStagePreviewBoxSelectCallback(state.previewRenderer, (refs, additive) => selectBoxed(refs, additive, handles, state));
     setStagePreviewHoverCallback(state.previewRenderer, (point) => updateHoverCoords(handles, point));
     setStagePreviewMeasureCallback(state.previewRenderer, (text) => { handles.measureReadout.hidden = false; handles.measureReadout.textContent = text; });
     setStagePreviewCanvasClickCallback(state.previewRenderer, (hit) => state.controller?.handleTagCanvasClick(hit));
@@ -105,58 +112,15 @@ function updateHoverCoords(handles, point) {
   handles.coordText.textContent = point ? `XYZ: ${point.x.toFixed(1)}, ${point.y.toFixed(1)}, ${point.z.toFixed(1)}` : 'XYZ: —';
 }
 
-function syncCanvasHUD(handles, camera) {
-  // Prefer the shell's optimized updater (handles.updateAxisHud) when available
-  if (handles.updateAxisHud) { handles.updateAxisHud(camera); return; }
-  // Fallback: inline axis rendering
-  const canvas = handles.axisCanvas;
-  if (!canvas || !camera) return;
-  const ctx = canvas.getContext('2d');
-  const width = canvas.width;
-  const height = canvas.height;
-  ctx.clearRect(0, 0, width, height);
-
-  const center = { x: width / 2, y: height / 2 };
-  const length = 20;
-
-  const project = (vx, vy, vz) => {
-    const m = camera.matrixWorldInverse.elements;
-    const x = vx * m[0] + vy * m[4] + vz * m[8];
-    const y = vx * m[1] + vy * m[5] + vz * m[9];
-    const z = vx * m[2] + vy * m[6] + vz * m[10];
-    return { x: center.x + x * length, y: center.y - y * length, z };
-  };
-
-  const axes = [
-    { label: 'X', color: '#f87171', p: project(1, 0, 0) },
-    { label: 'Y', color: '#34d399', p: project(0, 1, 0) },
-    { label: 'Z', color: '#60a5fa', p: project(0, 0, 1) },
-  ];
-  
-  axes.sort((a, b) => a.p.z - b.p.z);
-
-  ctx.lineWidth = 2;
-  ctx.font = 'bold 11px ui-monospace, SFMono-Regular, Consolas, monospace';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-
-  for (const axis of axes) {
-    ctx.strokeStyle = axis.color;
-    ctx.beginPath();
-    ctx.moveTo(center.x, center.y);
-    ctx.lineTo(axis.p.x, axis.p.y);
-    ctx.stroke();
-    
-    ctx.fillStyle = axis.color;
-    ctx.fillText(axis.label, axis.p.x + (axis.p.x - center.x) * 0.2, axis.p.y + (axis.p.y - center.y) * 0.2);
-  }
+function syncCanvasHUD(handles, preview, camera) {
+  handles.updateAxisHud(camera);
+  handles.setActiveView(activeStagePreviewView(preview));
 }
-
 
 function renderPreview(handles, state) {
   const message = previewText(state.renderPlan, state.model); handles.canvasHost.classList.toggle('has-model', Boolean(state.model)); handles.canvasMessage.textContent = message; handles.canvasMessage.hidden = !message;
-  if (!state.model || !state.renderPlan) return disposePreview(state);
-  try { const preview = ensurePreviewRenderer(handles, state); preview.selectedRef = state.selectedRef; preview.selectedRefs = state.selectedRefs || []; preview.forceFit = state.previewFitPending || preview.forceFit; renderStagePreview(preview, state.model, state.renderPlan); syncPreviewTools(preview, state); applyToolState(handles, state); state.previewFitPending = false; state.previewDiagnostics = []; }
+  if (!state.model || !state.renderPlan) { disposePreview(state); return syncColors(handles, state); }
+  try { const preview = ensurePreviewRenderer(handles, state); preview.selectedRef = state.selectedRef; preview.selectedRefs = state.selectedRefs || []; preview.forceFit = state.previewFitPending || preview.forceFit; renderStagePreview(preview, state.model, state.renderPlan); syncColors(handles, state); syncUxmlOverlay(handles, state); syncPreviewTools(preview, state); applyToolState(handles, state); state.previewFitPending = false; state.previewDiagnostics = []; }
   catch (error) { disposePreview(state); state.previewDiagnostics = [previewDiagnostic(error)]; state.activePanel = 'diagnostics'; handles.canvasMessage.hidden = false; handles.canvasMessage.textContent = 'Preview renderer failed'; }
 }
 
@@ -164,14 +128,16 @@ function syncPreviewTools(preview, state) {
   state.visibilityStats = applyStagePreviewVisibility(preview, state.model, state.visibility);
   state.clipResult = applyStagePreviewClip(preview, state.clip);
   renderStagePreviewTags(preview, state.tags, state.tagDraft);
-  requestStagePreviewRender(preview);
+  updateStagePreviewSelection(preview, state.model); // Redraws, and outlines only what is still visible.
 }
 
 function renderEvidencePanels(handles, state) {
   const summary = deriveRvmStageUiSummary(state.model, state.workerDiagnostics);
   renderSummary(handles.summaryPanel, summary, state.model);
   renderCoverage(handles.coveragePanel, summary.coverage, state.model);
-  handles.downloadButton.disabled = !state.model; handles.exportUxmlButton.disabled = !state.model; handles.validateUxmlButton.disabled = !state.model; handles.repairUxmlButton.disabled = !state.model;
+  handles.downloadButton.disabled = !state.model;
+  for (const button of [handles.exportUxmlButton, handles.validateUxmlButton, handles.uxmlRouteButton, handles.uxmlRestraintsButton]) button.disabled = !state.uxml;
+  handles.repairUxmlButton.disabled = !state.uxml || state.uxmlKind !== 'staged-json';
 }
 
 function renderSummary(target, summary, model) {
@@ -194,7 +160,7 @@ function addPair(grid, key, value) { const dt = document.createElement('dt'); co
 
 function updateStatus(handles, state) {
   const model = state.model, summary = deriveRvmStageUiSummary(model, state.workerDiagnostics);
-  handles.statusText.textContent = state.statusText; handles.statusText.title = state.statusText; handles.schemaText.textContent = `schema: ${model?.schema || RVM_STAGE_SCHEMA}`; handles.sourceText.textContent = `source: ${state.sourceFileName || model?.source?.fileName || '—'}`;
+  handles.statusText.textContent = state.statusText; handles.schemaText.textContent = `schema: ${model?.schema || RVM_STAGE_SCHEMA}`; handles.sourceText.textContent = `source: ${state.sourceFileName || model?.source?.fileName || '—'}`;
   handles.nodeText.textContent = `nodes: ${summary.counts.hierarchyNodes}`; handles.componentText.textContent = `components: ${model?.components?.length || 0}`; handles.primitiveText.textContent = `primitives: ${summary.counts.totalPrimitives}`;
   handles.decodedText.textContent = `decoded: ${summary.counts.decodedPrimitives}`; handles.unsupportedText.textContent = `unsupported: ${summary.counts.unsupportedPrimitives}`; handles.failedText.textContent = `failed: ${summary.counts.failedPrimitives}`;
   handles.diagnosticsText.textContent = `diagnostics: ${diagnosticCount(state)}`; handles.qualityText.textContent = `quality: ${state.renderQuality}`; handles.planEntryText.textContent = `plan entries: ${state.renderPlan?.summary?.totalEntries || 0}`; handles.planDiagnosticText.textContent = `render diagnostic: ${state.renderPlan?.summary?.diagnosticOnly || 0}`;
@@ -203,53 +169,73 @@ function updateStatus(handles, state) {
   handles.objectsText.textContent = `objects: ${(state.renderPlan?.entries || []).filter((entry) => entry.output !== 'hidden').length}`;
   const stats = state.visibilityStats || visibilityStats(state.previewRenderer);
   handles.visibleText.textContent = `visible: ${stats.visible || 0}/${stats.total || 0}`;
-  handles.hiddenText.textContent = `hidden: ${state.visibility?.hiddenKeys?.size || stats.hidden || 0}`;
+  handles.hiddenText.textContent = `hidden: ${stats.hidden || 0}`;
   handles.clipText.textContent = state.clipResult?.summary || clipSummary(state.clip);
   handles.tagText.textContent = `tags: ${tagOverlaySummary(state.tags, state.tagDraft)}`;
   handles.unitsText.textContent = `units: ${model?.source?.units || 'mm'}`;
 }
 
+// Draws or clears the UXML lines and symbols to match the two buttons.
+function syncUxmlOverlay(handles, state) {
+  handles.uxmlRouteButton.classList.toggle('is-active', state.uxmlOverlay.route);
+  handles.uxmlRestraintsButton.classList.toggle('is-active', state.uxmlOverlay.restraints);
+  return state.previewRenderer ? showStageUxmlOverlay(state.previewRenderer, state.uxml, state.uxmlOverlay) : null;
+}
+function toggleUxmlOverlay(what, handles, state) {
+  if (!state.uxml) { state.statusText = 'UXML: open a UXML, staged JSON or RVM file with pipes first'; return updateStatus(handles, state); }
+  state.uxmlOverlay[what] = !state.uxmlOverlay[what];
+  const drawn = syncUxmlOverlay(handles, state);
+  if (!state.uxmlOverlay[what]) state.statusText = `UXML ${what}: off`;
+  else state.statusText = what === 'route' ? `UXML route: ${drawn.lines} segments` : `UXML restraints: ${drawn.symbols} shown, ${drawn.notDrawn} without a stated type or pipe`;
+  requestStagePreviewRender(state.previewRenderer); updateStatus(handles, state);
+}
+
 function acceptModel(model, sourceName, state, statusText = `Loaded ${sourceName}`) {
   const validation = validateRvmStageModel(model); state.sourceFileName = sourceName; state.previewDiagnostics = []; state.previewFitPending = true;
-  if (!validation.valid) return rejectModel(validation.errors, state); state.model = model; state.uxmlRepair = null; state.selectedRef = defaultSelection(model); state.selectedRefs = state.selectedRef ? [state.selectedRef] : []; state.validationErrors = []; state.activePanel = 'properties'; state.statusText = statusText;
+  if (!validation.valid) return rejectModel(validation.errors, state); state.model = model; state.selectedRef = defaultSelection(model); state.selectedRefs = state.selectedRef ? [state.selectedRef] : []; state.validationErrors = []; state.activePanel = 'properties'; state.statusText = statusText; 
   import('../stage/render/StagePreviewObjectSearch.js').then(m => { state.searchIndex = m.buildJsonSearchIndex(model); });
   return true;
 }
 function rejectModel(errors, state) { clearLoadedModel(state); state.validationErrors = errors; state.activePanel = 'diagnostics'; state.statusText = 'Invalid staged model'; return false; }
 function renderSidePanels(handles, state) {
   renderHierarchyTree(handles.hierarchyList, state.model, state.selectedRef, state);
+  filterHierarchyRows(handles.hierarchyList, handles.treeFilterInput.value);
   renderProperties(handles.propertiesPanel, state.model, state.selectedRef);
   renderEngDataPanel(handles.engDataPanel, state.model, state.selectedRef);
   renderTagsPanel(handles.tagsPanel, state.tags, state.tagDraft, state.tagCapture, state.sourceFileName);
   renderClipPanel(handles.clipPanel, state.clip, state.clipResult);
   renderDiagnostics(handles.diagnosticsPanel, state.model?.diagnostics, state.validationErrors, state.renderPlan?.diagnostics || [], state.workerDiagnostics);
-  renderHiddenList(handles.hiddenList, hiddenVisibilityRows(state.model, state));
+  renderHiddenList(handles.hiddenList, hiddenVisibilityRows(state.model, state.visibility));
   renderJsonViewerEnrichmentPanel(handles.enrichmentPanel, state.model, state.selectedRef, state.enrichment);
   for (const button of handles.shell.querySelectorAll('[data-component-filter]')) button.classList.toggle('is-active', button.dataset.componentFilter === state.componentFilter);
   renderDrawerContent(handles.bottomDrawerContent, state);
   updateStatus(handles, state); activatePanel(state.activePanel, handles, state);
 }
 function renderAll(handles, state) { renderEvidencePanels(handles, state); renderPreview(handles, state); renderSidePanels(handles, state); }
-function applyPreviewSelection(input, handles, state) { 
-  if (Array.isArray(input)) { state.selectedRefs = input; state.selectedRef = input[0] || null; } 
-  else { state.selectedRef = input; state.selectedRefs = input ? [input] : []; } 
-  state.selectedKeys = new Set(state.selectedRefs.map(ref => `${ref.type}:${ref.id}`));
-  if (state.previewRenderer) updateStagePreviewSelection(state.previewRenderer, state.model); 
-  updateStatus(handles, state); 
+// reveal is the ref whose tree row should be scrolled into view, for selections made outside the tree.
+function applyPreviewSelection(refs, handles, state, reveal = null) {
+  state.selectedRefs = refs; state.selectedRef = refs[0] || null;
+  state.selectedKeys = new Set(refs.map(stageRefKey));
+  if (state.previewRenderer) { Object.assign(state.previewRenderer, { selectedRef: state.selectedRef, selectedRefs: state.selectedRefs }); updateStagePreviewSelection(state.previewRenderer, state.model); }
+  state.statusText = refs.length > 1 ? `Selected ${refs.length} items` : refs.length ? `Selected ${refs[0].type} ${refs[0].id}` : 'Selection cleared';
   renderSidePanels(handles, state);
-  requestAnimationFrame(() => {
-    const selected = handles.hierarchyList.querySelector('.json-viewer-tree-row.is-selected');
-    selected?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
-  });
+  if (reveal && !revealHierarchyRow(handles.hierarchyList, treeItemRef(state.model, reveal))) { state.statusText += ' (not in the current tree search or filter)'; updateStatus(handles, state); }
 }
-function normalizeSelectionInput(input) { return (Array.isArray(input) ? input : [input]).filter((ref) => ref?.type && ref?.id).map((ref) => ({ type: ref.type, id: ref.id, additive: ref.additive })); }
-function selectedLabel(ref) { return `Selected ${ref.type} ${ref.id}`; }
-function uniqueRefs(refs) { const out = new Map(); for (const ref of refs) out.set(`${ref.type}:${ref.id}`, { type: ref.type, id: ref.id }); return Array.from(out.values()); }
-function toggleSelectionRef(selectedRefs, ref) { const key = `${ref.type}:${ref.id}`; const next = new Map((selectedRefs || []).map((item) => [`${item.type}:${item.id}`, item])); next.has(key) ? next.delete(key) : next.set(key, { type: ref.type, id: ref.id }); return Array.from(next.values()); }
+// A 3D click selects the item the part belongs to; Alt-click selects the part itself.
+function selectPicked({ additive, partOnly, ...picked }, handles, state) {
+  const ref = partOnly ? picked : treeItemRef(state.model, picked);
+  applyPreviewSelection(additive ? toggleSelection(state.model, selectionRefs(state), ref) : [ref], handles, state, ref);
+}
+function selectBoxed(refs, additive, handles, state) {
+  const items = treeItemRefs(state.model, refs);
+  applyPreviewSelection(additive ? addToSelection(selectionRefs(state), items) : items, handles, state, items[0]);
+}
 
 async function applyWorkerResult(result, sourceName, handles, state, mode = 'stage-json') {
   appendWorkerMessages(result, state); if (!result?.ok) return applyWorkerFailure(result, handles, state, mode);
-  const handoff = mode === 'rvm-binary' ? classifyRvmWorkerResult(result) : null; const accepted = acceptModel(result.stageModel, sourceName, state, handoff?.statusText || 'Worker accepted Stage JSON');
+  Object.assign(state, { uxml: result.uxml || null, uxmlKind: mode === 'rvm-binary' ? 'rvm' : /\.uxml$/i.test(sourceName) ? 'uxml' : 'staged-json', uxmlNotes: result.uxmlNotes || [], uxmlRepair: null });
+  state.workerDiagnostics.push(...state.uxmlNotes);
+  const handoff = mode === 'rvm-binary' ? classifyRvmWorkerResult(result) : null; const accepted = acceptModel(result.stageModel, sourceName, state, loadedText(result, handoff));
   
   if (accepted && !state.renderPlan && state.model && shouldShowZoneDensitySelector(state.model)) {
     const { showJsonViewerZoneDensitySelector } = await import('../stage/ui/JsonViewerZoneDensitySelector.js');
@@ -266,24 +252,30 @@ async function applyWorkerResult(result, sourceName, handles, state, mode = 'sta
   const planCheck = validateStageRenderPlan(state.renderPlan || result.renderPlan); if (accepted && planCheck.valid && result.renderPlan?.source?.quality === state.renderQuality) state.renderPlan = result.renderPlan;
   if (!planCheck.valid) state.workerDiagnostics.push({ severity: 'warning', code: 'STAGE_WORKER_RENDER_PLAN_FALLBACK', message: planCheck.errors.join('; ') }); if (handoff) state.workerDiagnostics.push(...createRvmUiDiagnostics(result)); renderAll(handles, state);
 }
+function loadedText(result, handoff) {
+  const report = result.readerReport, skipped = Object.values(report?.skippedRecords || {}).reduce((sum, n) => sum + n, 0), stopped = report?.errors?.length;
+  const parts = [stopped ? `RVM read only in part: ${report.errors[0].message || report.errors[0].code}` : handoff?.statusText || 'Worker accepted Stage JSON'];
+  if (skipped) parts.push(`${skipped} records of unknown type stepped over.`);
+  parts.push(result.uxml ? `UXML: ${result.uxml.segments.length} segments, ${result.uxml.supports.length} supports.` : 'No UXML: see Diagnostics.');
+  return parts.join(' ');
+}
 function applyWorkerFailure(result, handles, state, mode = 'stage-json') { appendWorkerMessages(result, state); clearLoadedModel(state, state.sourceFileName); state.validationErrors = result?.validationErrors || []; state.workerDiagnostics.push({ severity: 'error', code: result?.error?.code || 'STAGE_WORKER_FAILED', message: result?.error?.message || 'Stage worker failed' }); appendRvmDiagnostics(result, state, mode); state.activePanel = 'diagnostics'; state.statusText = mode === 'rvm-binary' ? classifyRvmWorkerResult(result).statusText : 'Worker rejected Stage JSON'; renderAll(handles, state); }
 function appendRvmDiagnostics(result, state, mode) { if (mode !== 'rvm-binary') return; const context = result?.error?.context || {}; const items = [...(context.preflight?.errors || []), ...(context.preflight?.warnings || []), ...(context.warnings || [])]; for (const item of items) state.workerDiagnostics.push({ severity: 'warning', code: item.code || 'STAGE_RVM_PREFLIGHT_DETAIL', message: item.message || String(item) }); state.workerDiagnostics.push(...createRvmUiDiagnostics(result)); }
 
 function runPreviewCommand(action, handles, state) { 
   if (!state.model || !state.renderPlan || !state.previewRenderer) { state.statusText = `${action} requested - no preview loaded`; return renderAll(handles, state); } 
-  pushStagePreviewCameraSnapshot(state.previewRenderer);
-  if (action === 'fit') { state.selectedRef ? fitStagePreviewToSelection(state.previewRenderer, state.model, state.selectedRef) : fitStagePreviewToRenderPlan(state.previewRenderer, state.renderPlan); state.statusText = state.selectedRef ? 'Fit applied to selection' : 'Fit applied to preview'; } 
-  if (action === 'reset') { resetStagePreview(state.previewRenderer); state.statusText = 'Preview camera reset'; } 
-  if (action === 'fit-selection') { fitStagePreviewToSelection(state.previewRenderer, state.model, state.selectedRef); state.statusText = 'Fit applied to selection'; } 
+  if (action === 'fit') { fitStagePreviewToRenderPlan(state.previewRenderer, state.renderPlan); state.statusText = 'Fit: whole model'; }
+  if (action === 'reset') { resetStagePreview(state.previewRenderer); state.statusText = 'Preview camera reset'; }
+  if (action === 'fit-selection') { const refs = selectionRefs(state); if (refs.length) fitStagePreviewToSelection(state.previewRenderer, state.model, refs); state.statusText = refs.length ? 'Fit applied to selection' : 'Fit Sel: select a row or object first'; }
   updateStatus(handles, state); 
 }
-function restoreHistory(direction, handles, state) { const ok = direction === 'undo' ? undoJsonViewerState(state) : redoJsonViewerState(state); if (!ok) { state.statusText = `${direction}: no command`; return updateStatus(handles, state); } if (state.previewRenderer) { state.previewRenderer.selectedRef = state.selectedRef; state.previewRenderer.selectedRefs = state.selectedRefs || []; updateStagePreviewSelection(state.previewRenderer, state.model); syncPreviewTools(state.previewRenderer, state); } state.statusText = `${direction}: restored`; renderSidePanels(handles, state); }
-function loadSample(handles, state) { try { resetToolState(state); state.workerDiagnostics = []; state.workerDiagnosticKeys = new Set(); state.activeJobId = ''; acceptModel(createSampleRvmStageModelV1(), SAMPLE_SOURCE_NAME, state); updateRenderPlan(state); } catch (error) { clearLoadedModel(state, SAMPLE_SOURCE_NAME); state.validationErrors = [`Sample load failed: ${error?.message || error}`]; state.activePanel = 'diagnostics'; state.statusText = 'Sample load failed'; } renderAll(handles, state); }
+function restoreHistory(direction, handles, state) { const enriched = state.enrichedRecords; const ok = direction === 'undo' ? undoJsonViewerState(state) : redoJsonViewerState(state); if (!ok) { state.statusText = `${direction}: no command`; return updateStatus(handles, state); } if (state.previewRenderer) { state.previewRenderer.selectedRef = state.selectedRef; state.previewRenderer.selectedRefs = state.selectedRefs || []; updateStagePreviewSelection(state.previewRenderer, state.model); syncPreviewTools(state.previewRenderer, state); } state.statusText = `${direction}: restored`; if (state.enrichedRecords === enriched) renderSidePanels(handles, state); else showEnrichmentChange(handles, state); }
+function loadSample(handles, state) { try { resetToolState(state); state.workerDiagnostics = []; state.workerDiagnosticKeys = new Set(); state.activeJobId = ''; clearUxml(state); acceptModel(createSampleRvmStageModelV1(), SAMPLE_SOURCE_NAME, state); updateRenderPlan(state); } catch (error) { clearLoadedModel(state, SAMPLE_SOURCE_NAME); state.validationErrors = [`Sample load failed: ${error?.message || error}`]; state.activePanel = 'diagnostics'; state.statusText = 'Sample load failed'; } renderAll(handles, state); }
 async function loadStageFile(file, handles, state) { resetForWorkerFile(state, file.name, `reading-file: ${file.name}`); renderAll(handles, state); const text = await file.text(); const fileHash = await hashStageJsonText(file, text); const job = createStageJsonWorkerJob({ text, fileName: file.name, fileSize: file.size, fileHash }); await runWorkerJob(job, handles, state, (result) => applyWorkerResult(result, file.name, handles, state)); handles.fileInput.value = ''; }
 async function loadRvmFile(file, handles, state) { resetForWorkerFile(state, file.name, `RVM binary selected: ${file.name}`); renderAll(handles, state); const arrayBuffer = await file.arrayBuffer(); const fileHash = await hashArrayBuffer(file, arrayBuffer, 'rvm-binary'); const job = createRvmBinaryWorkerJob({ arrayBuffer, fileName: file.name, fileSize: file.size, fileHash }); await runWorkerJob(job, handles, state, (result) => applyWorkerResult(result, file.name, handles, state, 'rvm-binary')); handles.rvmFileInput.value = ''; }
 function loadQueryArtifact(handles, state) {
   const params = new URLSearchParams(window.location.search || '');
-  const stageJson = params.get('stageJson');
+  const stageJson = params.get('stageJson') || params.get('uxml');
   const rvm = params.get('rvm');
   const target = stageJson || rvm;
   if (!target) return;
@@ -311,7 +303,7 @@ function loadQueryArtifact(handles, state) {
     });
 }
 function resetForWorkerFile(state, fileName, statusText) { disposeWorkerClient(state); resetToolState(state); clearLoadedModel(state, fileName); state.workerDiagnostics = []; state.workerDiagnosticKeys = new Set(); state.activePanel = 'diagnostics'; state.statusText = statusText; }
-function resetToolState(state) { state.visibility = createStageVisibilityState(); state.clip = createStageClipState(); state.clipResult = null; state.visibilityStats = { total: 0, visible: 0, hidden: 0 }; state.tags = []; state.tagDraft = null; state.tagCapture = { active: false, anchor: null }; state.componentFilter = 'all'; state.boxSelectActive = false; state.marqueeActive = false; state.measureActive = false; }
+function resetToolState(state) { state.history = createJsonViewerHistory(); state.enrichedRecords = null; state.enrichment.lastRun = null; state.visibility = createStageVisibilityState(); state.clip = createStageClipState(); state.clipResult = null; state.visibilityStats = { total: 0, visible: 0, hidden: 0 }; state.tags = []; state.tagDraft = null; state.tagCapture = { active: false, anchor: null }; state.componentFilter = 'all'; state.selectedKeys = new Set(); state.boxSelectActive = false; state.marqueeActive = false; state.measureActive = false; }
 async function runWorkerJob(job, handles, state, applyResult) { state.activeJobId = job.jobId; try { const result = await runStageWorkerClientJob(ensureWorkerClient(handles, state), job); if (state.activeJobId === job.jobId) await applyResult(result); } catch (error) { if (state.activeJobId === job.jobId) applyWorkerFailure({ error: { code: 'STAGE_WORKER_CLIENT_ERROR', message: error?.message || String(error) } }, handles, state, job.kind); } }
 async function hashStageJsonText(file, text) { return hashBytes(file, new TextEncoder().encode(text), 'stage-json'); }
 async function hashArrayBuffer(file, arrayBuffer, kind) { return hashBytes(file, new Uint8Array(arrayBuffer), kind); }
@@ -331,7 +323,8 @@ function downloadConverterJson(handles, state) {
     updateStatus(handles, state);
   });
 }
-function downloadSnapshot(handles, state) { const dataUrl = state.previewRenderer?.renderer?.domElement?.toDataURL?.('image/png'); if (!dataUrl) { state.statusText = 'Snapshot unavailable'; return updateStatus(handles, state); } const a = document.createElement('a'); a.href = dataUrl; a.download = 'json-viewer-snapshot.png'; a.click(); state.statusText = 'Exported viewport snapshot'; updateStatus(handles, state); }
+// The WebGL buffer is cleared once a frame is presented, so draw immediately before reading it.
+function downloadSnapshot(handles, state) { requestStagePreviewRender(state.previewRenderer); const dataUrl = state.previewRenderer?.renderer?.domElement?.toDataURL?.('image/png'); if (!dataUrl) { state.statusText = 'Snapshot unavailable'; return updateStatus(handles, state); } const a = document.createElement('a'); a.href = dataUrl; a.download = 'json-viewer-snapshot.png'; a.click(); state.statusText = 'Exported viewport snapshot'; updateStatus(handles, state); }
 function downloadBlob(name, text, type) { const url = URL.createObjectURL(new Blob([text], { type })); const a = document.createElement('a'); a.href = url; a.download = name; a.click(); URL.revokeObjectURL(url); }
 function selectionRefs(state) { return state.selectedRefs?.length ? state.selectedRefs : state.selectedRef ? [state.selectedRef] : []; }
 
@@ -378,7 +371,6 @@ function applyToolState(handles, state) {
 const VIEW_ACTIONS = { 'view-iso': 'iso', 'view-top': 'top', 'view-front': 'front', 'view-side': 'side' };
 function applyViewPreset(action, handles, state) { 
   if (!state.previewRenderer) return; 
-  pushStagePreviewCameraSnapshot(state.previewRenderer);
   setStagePreviewView(state.previewRenderer, VIEW_ACTIONS[action]); 
   state.statusText = `View: ${VIEW_ACTIONS[action]}`; 
   updateStatus(handles, state); 
@@ -386,7 +378,7 @@ function applyViewPreset(action, handles, state) {
 
 export function renderViewer3DJson(root) {
   const handles = createJsonViewerShell(root);
-  const state = { model: null, renderPlan: null, previewRenderer: null, workerClient: null, previewDiagnostics: [], workerDiagnostics: [], workerDiagnosticKeys: new Set(), previewFitPending: false, activeJobId: '', sourceFileName: '', selectedRef: null, selectedRefs: [], validationErrors: [], renderQuality: 'full', qualityOverrides: {}, zoneDensitySelection: null, activePanel: 'properties', statusText: 'Ready', activeTool: 'select', marqueeActive: false, measureActive: false, boxSelectActive: false, projectionMode: 'perspective', searchIndex: [], history: createJsonViewerHistory(), enrichment: createJsonViewerEnrichmentState() };
+  const state = { uxml: null, uxmlKind: '', uxmlNotes: [], uxmlRepair: null, uxmlOverlay: { route: false, restraints: false }, model: null, renderPlan: null, previewRenderer: null, workerClient: null, previewDiagnostics: [], workerDiagnostics: [], workerDiagnosticKeys: new Set(), previewFitPending: false, activeJobId: '', sourceFileName: '', selectedRef: null, selectedRefs: [], validationErrors: [], renderQuality: 'full', qualityOverrides: {}, zoneDensitySelection: null, activePanel: 'properties', statusText: 'Ready', activeTool: 'select', marqueeActive: false, measureActive: false, boxSelectActive: false, projectionMode: 'perspective', searchIndex: [], colorBy: 'default', coloring: null, enrichment: createJsonViewerEnrichmentState() };
   resetToolState(state);
   const api = {
     renderSidePanels: () => renderSidePanels(handles, state),
@@ -399,9 +391,10 @@ export function renderViewer3DJson(root) {
     downloadStageModel: () => downloadStageModel(handles, state),
     downloadSelectionJson: (mode) => downloadSelectionJson(handles, state, mode),
     downloadConverterJson: () => downloadConverterJson(handles, state),
-    downloadUxml: () => runJsonViewerUxmlAction(state, 'export', downloadBlob, () => updateStatus(handles,state)),
-    repairUxml: () => showJsonViewerUxmlRepair(state, () => updateStatus(handles,state)),
-    validateUxml: () => runJsonViewerUxmlAction(state, 'audit', downloadBlob, () => updateStatus(handles,state)),
+    downloadUxml: () => runJsonViewerUxmlAction(state, 'export', downloadBlob, () => updateStatus(handles, state)),
+    validateUxml: () => runJsonViewerUxmlAction(state, 'audit', downloadBlob, () => updateStatus(handles, state)),
+    repairUxml: () => showJsonViewerUxmlRepair(state, () => { syncUxmlOverlay(handles, state); updateStatus(handles, state); }),
+    toggleUxmlOverlay: (what) => toggleUxmlOverlay(what, handles, state),
     downloadSnapshot: () => downloadSnapshot(handles, state),
     recordUndo: () => pushJsonViewerUndo(state),
     restoreHistory: (direction) => restoreHistory(direction, handles, state),
@@ -412,35 +405,33 @@ export function renderViewer3DJson(root) {
     toggleMeasure: () => toggleMeasure(handles, state),
     toggleOrtho: () => { 
       if (!state.previewRenderer) return; 
-      import('../stage/render/StageThreePreviewRenderer.js').then(m => {
-        state.projectionMode = state.projectionMode === 'orthographic' ? 'perspective' : 'orthographic';
-        m.setStagePreviewProjection(state.previewRenderer, state.projectionMode);
-        handles.orthoToggleButton?.classList.toggle('is-active', state.projectionMode === 'orthographic');
-        state.statusText = `Projection: ${state.projectionMode}`;
-        updateStatus(handles, state);
-      });
+      state.projectionMode = state.projectionMode === 'orthographic' ? 'perspective' : 'orthographic';
+      setStagePreviewProjection(state.previewRenderer, state.projectionMode);
+      handles.orthoToggleButton.classList.toggle('is-active', state.projectionMode === 'orthographic');
+      state.statusText = `Projection: ${state.projectionMode}`;
+      updateStatus(handles, state);
     },
     openSearch: () => {
       import('../stage/ui/JsonViewerSearchDialog.js').then(m => {
         m.openSearch(state.searchIndex, (result) => {
           if (result.action === 'fit') {
-            applyPreviewSelection(result.ref, handles, state);
+            applyPreviewSelection([result.ref], handles, state, result.ref);
             api.runPreviewCommand('fit-selection');
             m.closeSearch();
           } else if (result.action === 'isolate') {
-            applyPreviewSelection(result.ref, handles, state);
+            applyPreviewSelection([result.ref], handles, state, result.ref);
             const evt = new CustomEvent('click', { bubbles: true });
             handles.isolateButton?.dispatchEvent(evt);
             m.closeSearch();
           } else if (result.action === 'hide') {
-            const evt = { target: { closest: () => ({ dataset: { visibilityToggleType: result.ref.type, visibilityToggleId: result.ref.id } }) } };
-            // Handled via interaction controller tree click emulation or directly:
-            state.visibility = createNextVisibilityState(state.visibility, 'hide', result.ref); 
+            api.recordUndo();
+            state.visibility = createNextVisibilityState(state.visibility, 'hide', result.ref, state.model);
+            state.statusText = `Hidden ${result.ref.type} ${result.ref.id}`;
             api.syncPreviewTools(); api.renderSidePanels();
           } else if (result.action === 'copy') {
-            navigator.clipboard.writeText(result.ref.id);
-            state.statusText = 'Copied ID: ' + result.ref.id;
-            updateStatus(handles, state);
+            const report = (text) => { state.statusText = text; updateStatus(handles, state); };
+            Promise.resolve(navigator.clipboard?.writeText(result.ref.id) ?? Promise.reject(new Error('clipboard unavailable')))
+              .then(() => report(`Copied ID: ${result.ref.id}`), () => report(`Copy blocked by the browser. ID: ${result.ref.id}`));
           }
         });
       });
@@ -454,10 +445,12 @@ export function renderViewer3DJson(root) {
     },
     cancelActiveModes: () => cancelActiveModes(handles, state),
     applyViewPreset: (action) => applyViewPreset(action, handles, state),
-    applyPreviewSelection: (ref) => applyPreviewSelection(ref, handles, state),
+    applyPreviewSelection: (refs, reveal) => applyPreviewSelection(refs, handles, state, reveal),
     changeQuality: (quality) => { state.renderQuality = quality; updateRenderPlan(state); renderAll(handles, state); },
     applyQualityOverrides: () => { updateRenderPlan(state); renderAll(handles, state); },
-    changeColorBy: (colorBy) => { setStagePreviewColorBy(state.previewRenderer, colorBy); },
+    changeColorBy: (colorBy) => { state.colorBy = colorBy; syncColors(handles, state); state.statusText = state.coloring ? `Color by: ${state.coloring.title}` : 'Color by: default'; updateStatus(handles, state); },
+    syncColors: () => { if (state.colorBy === 'lineNo') syncColors(handles, state); },
+    selectColorGroup: (index) => { const { label, refs } = state.coloring.groups[index]; applyPreviewSelection(refs, handles, state, refs[0]); state.statusText = `Selected ${label}: ${refs.length} items`; updateStatus(handles, state); },
     setExplode: (factor) => { if (!state.previewRenderer) return; setStagePreviewExplode(state.previewRenderer, factor); },
     setExplodeAxis: (axis) => { 
       if (!state.previewRenderer) return; 
@@ -465,43 +458,39 @@ export function renderViewer3DJson(root) {
       setStagePreviewExplode(state.previewRenderer, state.previewRenderer.explodeFactor || 0); 
     },
     resetExplode: () => { if (!state.previewRenderer) return; setStagePreviewExplode(state.previewRenderer, 0); if (handles.explodeSlider) handles.explodeSlider.value = 0; },
-    stepViewHistory: (direction) => { if (!state.previewRenderer) return; stepStagePreviewCameraHistory(state.previewRenderer, direction); },
+    stepViewHistory: (direction) => { if (!state.previewRenderer) return; const moved = stepStagePreviewCameraHistory(state.previewRenderer, direction); state.statusText = moved ? `View: ${direction === 'prev' ? 'previous' : 'next'}` : `View: no ${direction === 'prev' ? 'earlier' : 'later'} view`; updateStatus(handles, state); },
     applyEnrichment: () => applyEnrichment(handles, state, api),
   };
   state.controller = createJsonViewerInteractionController(handles, state, api);
   handles.qualitySelect.value = state.renderQuality; const cleanup = state.controller.wireEvents(); renderAll(handles, state); loadQueryArtifact(handles, state);
-  return () => { cleanup(); disposeWorkerClient(state); disposePreview(state); };
+  return () => { cleanup(); handles.disposeToolbarOverflow(); import('../stage/ui/JsonViewerSearchDialog.js').then((m) => m.closeSearch()); disposeWorkerClient(state); disposePreview(state); };
 }
 
 function applyEnrichment(handles, state, api) {
-  if (!state.model) return;
-  api.recordUndo();
-  import('../stage/render/StageJsonEnrichmentEngine.js').then(m => {
-    const enrichedMap = m.runJsonViewerEnrichment(state.model, state.enrichment);
-    
-    // Apply to nodes
-    if (state.model.hierarchy?.nodes) {
-      for (const node of state.model.hierarchy.nodes) {
-        if (enrichedMap.has(node.id)) {
-          node.enrichedAttributes = enrichedMap.get(node.id);
-        }
-      }
-    }
-    
-    // Apply to components
-    if (state.model.components) {
-      for (const comp of state.model.components) {
-        if (comp.nodeId && enrichedMap.has(comp.nodeId)) {
-          comp.enrichedAttributes = enrichedMap.get(comp.nodeId);
-        }
-      }
-    }
-    
-    state.enrichment.coverageStats = m.summarizeEnrichmentCoverage(enrichedMap);
-    state.statusText = `Enrichment applied: ${state.enrichment.coverageStats.full} full matches`;
-    renderAll(handles, state);
-  }).catch(err => {
-    state.statusText = `Enrichment failed: ${err.message}`;
-    renderAll(handles, state);
-  });
+  const model = state.model;
+  if (!model) return;
+  import('../stage/render/StageJsonEnrichmentEngine.js').then((engine) => {
+    if (state.model !== model) return;
+    const enrichedMap = engine.runJsonViewerEnrichment(model, state.enrichment);
+    state.enrichedRecords ||= captureEnrichedRecords(model);
+    api.recordUndo();
+    for (const node of model.hierarchy?.nodes || []) if (enrichedMap.has(node.id)) node.enrichedAttributes = enrichedMap.get(node.id);
+    for (const component of model.components || []) if (enrichedMap.has(component.nodeId)) component.enrichedAttributes = enrichedMap.get(component.nodeId);
+    state.enrichment.lastRun = new Date().toLocaleString();
+    state.enrichedRecords = captureEnrichedRecords(model, state.enrichment.lastRun);
+    const { full, partial, conflict, missing, total } = engine.summarizeEnrichmentCoverage(enrichedMap);
+    const unitMissing = [...enrichedMap.values()].some((record) => record.missing.includes('designPressureUnit'));
+    state.statusText = `Enriched ${total} items: ${full} resolved, ${partial} to review, ${conflict} in conflict, ${missing} without a line list match${unitMissing ? '. Pressure unit not stated: set it in Import Masters' : ''}`;
+    showEnrichmentChange(handles, state);
+  }).catch((error) => { state.statusText = `Enrichment failed: ${error.message}`; updateStatus(handles, state); });
+}
+// Enrichment does not change the geometry, so the parts are recoloured rather than rebuilt.
+function showEnrichmentChange(handles, state) { renderEvidencePanels(handles, state); syncColors(handles, state); renderSidePanels(handles, state); }
+function syncColors(handles, state) {
+  state.coloring = buildStageColoring(state.model, state.renderPlan, state.colorBy, state.enrichment);
+  handles.colorBySelect.value = state.colorBy;
+  renderColorLegend(handles.colorLegend, state.coloring);
+  if (!state.previewRenderer) return;
+  setStagePreviewColors(state.previewRenderer, state.coloring?.colors || null);
+  updateStagePreviewSelection(state.previewRenderer, state.model);
 }

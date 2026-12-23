@@ -46,7 +46,7 @@ export function detachStagePreviewBoxSelect(rendererState) {
 }
 
 function startBoxSelect(event, canvas, state) {
-  if (!state.active) return;
+  if (!state.active || event.button !== 0) return;
   event.preventDefault();
   state.dragging = true;
   state.startX = event.clientX;
@@ -61,7 +61,7 @@ function finishBoxSelect(event, rendererState, state) {
   state.dragging = false;
   state.rectEl.hidden = true;
   const refs = collectRefsInDrag(rendererState, state, event.clientX, event.clientY);
-  if (refs.length) state.onSelectRefs?.(refs);
+  if (refs.length) state.onSelectRefs?.(refs, event.ctrlKey || event.shiftKey || event.metaKey);
 }
 
 function updateRect(state, x, y) {

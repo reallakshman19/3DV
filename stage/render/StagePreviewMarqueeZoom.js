@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { fitStagePreviewCamera } from './StagePreviewCameraControls.js';
+import { zoomStagePreviewToRect } from './StagePreviewCameraControls.js';
+import { pickStagePreviewPoint } from './StagePreviewPicking.js';
 
 export function attachStagePreviewMarqueeZoom(rendererState) {
   if (!rendererState || rendererState.marqueeZoom) return rendererState?.marqueeZoom;
@@ -10,7 +11,7 @@ export function attachStagePreviewMarqueeZoom(rendererState) {
   rendererState.canvasHost.appendChild(rectEl);
   const state = { active: false, dragging: false, startX: 0, startY: 0, rectEl };
   state.onPointerDown = (event) => {
-    if (!state.active) return;
+    if (!state.active || event.button !== 0) return;
     event.preventDefault();
     state.dragging = true;
     state.startX = event.clientX;
@@ -63,49 +64,23 @@ function applyZoom(rendererState, state, endX, endY) {
   if (width < 6 || height < 6) return;
   const rectLeft = Math.min(state.startX, endX), rectTop = Math.min(state.startY, endY);
   const rect = { left: rectLeft, top: rectTop, right: rectLeft + width, bottom: rectTop + height };
-  const box = collectBoxInRect(rendererState, rect);
-  if (box) fitStagePreviewCamera(rendererState, box, { preserveOrientation: true });
+  zoomStagePreviewToRect(rendererState, rect, depthPointInRect(rendererState, rect));
 }
 
-function collectBoxInRect(rendererState, rect) {
-  const canvasBounds = rendererState.renderer.domElement.getBoundingClientRect();
-  const box3 = new THREE.Box3();
-  let found = false;
-  rendererState.rootGroup.traverse((object) => {
-    if (!object.isMesh && !object.isLine && !object.isLineSegments) return;
-    const objBox = new THREE.Box3().setFromObject(object);
-    if (objBox.isEmpty()) return;
-    if (!boxProjectsIntoRect(objBox, rendererState.camera, canvasBounds, rect)) return;
-    box3.union(objBox);
-    found = true;
-  });
-  if (!found) return null;
-  return [box3.min.x, box3.min.y, box3.min.z, box3.max.x, box3.max.y, box3.max.z];
-}
-
-function boxProjectsIntoRect(box3, camera, canvasBounds, rect) {
-  return boxCorners(box3)
-    .map((corner) => projectToScreen(corner, camera, canvasBounds))
-    .filter(Boolean)  // filter out behind-camera points (null)
-    .some((point) => point.x >= rect.left && point.x <= rect.right && point.y >= rect.top && point.y <= rect.bottom);
-}
-
-function boxCorners(box3) {
-  const { min, max } = box3;
-  return [
-    new THREE.Vector3(min.x, min.y, min.z), new THREE.Vector3(max.x, min.y, min.z),
-    new THREE.Vector3(min.x, max.y, min.z), new THREE.Vector3(max.x, max.y, min.z),
-    new THREE.Vector3(min.x, min.y, max.z), new THREE.Vector3(max.x, min.y, max.z),
-    new THREE.Vector3(min.x, max.y, max.z), new THREE.Vector3(max.x, max.y, max.z),
-  ];
-}
-
-function projectToScreen(point, camera, canvasBounds) {
-  const projected = point.clone().project(camera);
-  // Reject points behind the camera — z outside [-1, 1] in NDC means behind near/far plane
-  if (projected.z < -1 || projected.z > 1) return null;
-  return {
-    x: canvasBounds.left + (projected.x * 0.5 + 0.5) * canvasBounds.width,
-    y: canvasBounds.top + (1 - (projected.y * 0.5 + 0.5)) * canvasBounds.height,
-  };
+// Perspective zoom needs a depth: use the object under the middle, else the median object inside the window.
+function depthPointInRect(rendererState, rect) {
+  const middle = pickStagePreviewPoint(rendererState, (rect.left + rect.right) / 2, (rect.top + rect.bottom) / 2);
+  if (middle) return middle;
+  const { camera, rootGroup, renderer } = rendererState;
+  const bounds = renderer.domElement.getBoundingClientRect();
+  const found = [];
+  for (const object of rootGroup.children) {
+    if (object.visible === false) continue;
+    const point = new THREE.Box3().setFromObject(object).getCenter(new THREE.Vector3());
+    const ndc = point.clone().project(camera);
+    const x = bounds.left + (ndc.x + 1) / 2 * bounds.width, y = bounds.top + (1 - ndc.y) / 2 * bounds.height;
+    if (Math.abs(ndc.z) <= 1 && x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom) found.push({ point, depth: point.distanceTo(camera.position) });
+  }
+  found.sort((a, b) => a.depth - b.depth);
+  return found[Math.floor(found.length / 2)]?.point || null;
 }

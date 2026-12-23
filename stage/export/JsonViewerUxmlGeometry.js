@@ -56,15 +56,15 @@ export function sectionFromAttributes(attrs) {
 }
 // A circle tangent to APOS->POS and POS->LPOS is only asserted where the two
 // measured tangent takeouts agree and the reconstructed endpoint agrees.
-export function circularElbow(start,corner,end) {
+export function circularElbow(start,corner,end,tolerance=0.01) {
   if (!corner) return null;
   const l1=distance(start,corner),l2=distance(corner,end);
-  if (l1<0.001||l2<0.001||Math.abs(l1-l2)>Math.max(0.01,Math.max(l1,l2)*1e-6)) return null;
+  if (l1<0.001||l2<0.001||Math.abs(l1-l2)>Math.max(tolerance,Math.max(l1,l2)*1e-6)) return null;
   const a=unit(sub(corner,start)),b=unit(sub(end,corner)),n=unit(cross(a,b));
   const sweep=Math.acos(Math.max(-1,Math.min(1,dot(a,b))));
   if (!n||sweep<0.001||Math.PI-sweep<0.001) return null;
   const radius=(l1+l2)/2/Math.tan(sweep/2),center=add(start,mul(cross(n,a),radius));
-  if (!(radius>0)||!Number.isFinite(radius)||Math.abs(distance(center,end)-radius)>0.02) return null;
+  if (!(radius>0)||!Number.isFinite(radius)||Math.abs(distance(center,end)-radius)>2*tolerance) return null;
   return {bendRadiusMm:radius,arc:{centerMm:center,normal:n,sweepRad:sweep},sourceCornerMm:corner};
 }
 export function pointOnStraight(p,a,b) {

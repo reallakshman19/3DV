@@ -1,97 +1,104 @@
 import { searchJsonIndex } from '../render/StagePreviewObjectSearch.js';
 
+/**
+ * Functionality: Find dialog for the Stage JSON viewer.
+ * Parameters: the search index and a callback receiving { action, ref }.
+ * Outputs: a dialog shared by all viewer mounts, rebound to the caller on every open.
+ * Fallback: an empty index or no match shows a short note instead of rows.
+ */
+
+const DIALOG_ID = 'json-viewer-search-dialog';
+const ROW_ACTIONS = [['fit', 'Fit', 'Select and fit'], ['isolate', 'Isolate', 'Isolate object'], ['hide', 'Hide', 'Hide object'], ['copy', 'Copy ID', 'Copy ID']];
+
 export function openSearch(searchIndex, onSelect) {
-  let dialog = document.getElementById('json-viewer-search-dialog');
-  if (!dialog) dialog = buildDialog(onSelect);
+  const dialog = document.getElementById(DIALOG_ID) || buildDialog();
   dialog._index = searchIndex;
+  dialog._onSelect = onSelect;
   dialog.setAttribute('aria-hidden', 'false');
-  dialog.querySelector('[data-jvs-query]')?.focus();
-  renderResults(dialog, onSelect);
+  renderResults(dialog);
+  dialog.querySelector('[data-jvs-query]').focus();
 }
 
 export function closeSearch() {
-  const dialog = document.getElementById('json-viewer-search-dialog');
-  if (dialog) dialog.setAttribute('aria-hidden', 'true');
+  document.getElementById(DIALOG_ID)?.setAttribute('aria-hidden', 'true');
 }
 
-function buildDialog(onSelect) {
+function buildDialog() {
   const dialog = document.createElement('div');
-  dialog.id = 'json-viewer-search-dialog';
+  dialog.id = DIALOG_ID;
   dialog.className = 'json-viewer-search-dialog';
-  dialog.setAttribute('aria-hidden', 'true');
+  dialog.setAttribute('role', 'dialog');
+  dialog.setAttribute('aria-label', 'Find objects');
   dialog.innerHTML = `
-    <div class="json-viewer-search-dialog-header">
-      <h3 class="json-viewer-search-dialog-title">Find Objects</h3>
-      <button class="json-viewer-search-dialog-close" data-action="close">×</button>
+    <div class="json-viewer-search-header">
+      <input type="text" data-jvs-query placeholder="Find by ID or name" aria-label="Find by ID or name" class="json-viewer-search-input">
+      <select data-jvs-type aria-label="Object type" class="json-viewer-search-select">
+        <option value="all">All types</option>
+        <option value="node">Nodes</option>
+        <option value="component">Components</option>
+      </select>
+      <button type="button" data-jvs-close aria-label="Close" class="json-viewer-search-close">×</button>
     </div>
-    <div class="json-viewer-search-dialog-body">
-      <div class="json-viewer-search-dialog-controls">
-        <input type="text" data-jvs-query placeholder="Search by ID or name..." class="json-viewer-search-input">
-        <select data-jvs-kind class="json-viewer-search-select">
-          <option value="all">All Types</option>
-          <option value="node">Nodes</option>
-          <option value="comp">Components</option>
-        </select>
-      </div>
-      <div class="json-viewer-search-dialog-results" data-jvs-results></div>
-    </div>
-  `;
+    <div class="json-viewer-search-results" data-jvs-results></div>`;
   document.body.appendChild(dialog);
 
-  dialog.querySelector('[data-action="close"]').addEventListener('click', closeSearch);
-  const queryInput = dialog.querySelector('[data-jvs-query]');
-  const kindSelect = dialog.querySelector('[data-jvs-kind]');
-  
-  const refresh = () => renderResults(dialog, onSelect);
-  queryInput.addEventListener('input', refresh);
-  kindSelect.addEventListener('change', refresh);
-
-  dialog.addEventListener('click', (e) => {
-    const actionBtn = e.target.closest('[data-result-action]');
-    if (actionBtn) {
-      const refType = actionBtn.dataset.refType;
-      const refId = actionBtn.dataset.refId;
-      const action = actionBtn.dataset.resultAction;
-      onSelect({ action, ref: { type: refType, id: refId } });
-    }
+  dialog.querySelector('[data-jvs-close]').addEventListener('click', closeSearch);
+  dialog.querySelector('[data-jvs-query]').addEventListener('input', () => renderResults(dialog));
+  dialog.querySelector('[data-jvs-type]').addEventListener('change', () => renderResults(dialog));
+  dialog.addEventListener('click', (event) => runRowAction(dialog, event.target.closest('[data-result-action]')));
+  dialog.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape') { event.stopPropagation(); closeSearch(); }
+    if (event.key === 'Enter' && event.target.matches('[data-jvs-query]')) runRowAction(dialog, dialog.querySelector('[data-result-action="fit"]'));
   });
-
   return dialog;
 }
 
-function renderResults(dialog, onSelect) {
-  const resultsContainer = dialog.querySelector('[data-jvs-results]');
+function runRowAction(dialog, button) {
+  if (!button) return;
+  dialog._onSelect?.({ action: button.dataset.resultAction, ref: { type: button.dataset.refType, id: button.dataset.refId } });
+}
+
+function renderResults(dialog) {
   const query = dialog.querySelector('[data-jvs-query]').value;
-  const kind = dialog.querySelector('[data-jvs-kind]').value;
-  const index = dialog._index || [];
-  
-  const results = searchJsonIndex(index, query, kind);
-  
-  if (results.length === 0) {
-    resultsContainer.innerHTML = '<div class="json-viewer-search-empty">No objects found.</div>';
-    return;
+  const type = dialog.querySelector('[data-jvs-type]').value;
+  const { results, total } = searchJsonIndex(dialog._index, query, type);
+  const rows = results.map(resultRow);
+  if (!total) rows.push(note('No objects found.'));
+  if (total > results.length) rows.unshift(note(`Showing the first ${results.length} of ${total} matches. Type more to narrow the list.`));
+  const container = dialog.querySelector('[data-jvs-results]');
+  container.replaceChildren(...rows);
+  container.scrollTop = 0;
+}
+
+function resultRow(result) {
+  const row = document.createElement('div');
+  row.className = 'json-viewer-search-row';
+  const label = span('json-viewer-search-label', result.label);
+  label.title = result.label;
+  const actions = document.createElement('div');
+  actions.className = 'json-viewer-search-actions';
+  for (const [action, text, title] of ROW_ACTIONS) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.textContent = text;
+    button.title = title;
+    Object.assign(button.dataset, { resultAction: action, refType: result.ref.type, refId: result.ref.id });
+    actions.appendChild(button);
   }
-  
-  resultsContainer.innerHTML = '';
-  const list = document.createElement('ul');
-  list.className = 'json-viewer-search-list';
-  
-  for (const r of results) {
-    const li = document.createElement('li');
-    li.className = 'json-viewer-search-list-item';
-    li.innerHTML = `
-      <div class="json-viewer-search-list-label" title="${r.label}">
-        <span class="json-viewer-search-list-kind">${r.kind}</span>
-        <span class="json-viewer-search-list-id">${r.label}</span>
-      </div>
-      <div class="json-viewer-search-list-actions">
-        <button data-result-action="fit" data-ref-type="${r.ref.type}" data-ref-id="${r.ref.id}" title="Select and Fit">Fit</button>
-        <button data-result-action="isolate" data-ref-type="${r.ref.type}" data-ref-id="${r.ref.id}" title="Isolate Object">Isolate</button>
-        <button data-result-action="hide" data-ref-type="${r.ref.type}" data-ref-id="${r.ref.id}" title="Hide Object">Hide</button>
-        <button data-result-action="copy" data-ref-type="${r.ref.type}" data-ref-id="${r.ref.id}" title="Copy ID">Copy ID</button>
-      </div>
-    `;
-    list.appendChild(li);
-  }
-  resultsContainer.appendChild(list);
+  row.append(span('json-viewer-search-kind', result.kind), label, actions);
+  return row;
+}
+
+function note(text) {
+  const element = document.createElement('div');
+  element.className = 'json-viewer-search-note';
+  element.textContent = text;
+  return element;
+}
+
+function span(className, text) {
+  const element = document.createElement('span');
+  element.className = className;
+  element.textContent = text;
+  return element;
 }

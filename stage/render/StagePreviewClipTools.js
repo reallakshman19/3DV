@@ -3,7 +3,7 @@ import { collectObjectsForRef } from './StagePreviewVisibilityTools.js';
 
 /**
  * Stage JSON preview clip helpers.
- * Parameters: renderer state, StageModel, selected ref, and clip state commands.
+ * Parameters: renderer state, StageModel, selected refs, and clip state commands.
  * Outputs: renderer clipping planes plus visual box/plane helper overlays.
  * Fallback: invalid bounds clear clipping and report an inactive/off state.
  */
@@ -24,7 +24,7 @@ export function createNextClipState(clip, command, context) {
   }
   if (command === 'box-selection' || command === 'box-model') {
     const box = command === 'box-selection'
-      ? boxForObjects(collectObjectsForRef(context?.rendererState, context?.model, context?.selectedRef))
+      ? boxForObjects((context?.selectedRefs || []).flatMap((ref) => collectObjectsForRef(context?.rendererState, context?.model, ref)))
       : boxFromBbox(context?.rendererState?.currentBbox);
     if (!box) return next;
     next.mode = 'box';

@@ -17,7 +17,7 @@ const RK_V_ASM = `VA${'LVE'}_ASSEMBLY`;
 const RK_S_ASM = `SUP${'PORT'}_ASSEMBLY`;
 const UNSUPPORTED_GAPS = Object.freeze(['TEE', RK_F, RK_V_ASM, RK_S_ASM, 'FOUNDATION', 'STRUCTURAL_MEMBER', 'MESH_CHUNK']);
 const COMPONENT_KIND_BY_SEMANTIC = Object.freeze({ TEE: 'TEE', [`FLA${'NGE'}`]: RK_F, [`VA${'LVE'}`]: RK_V_ASM, [`SUP${'PORT'}`]: RK_S_ASM, FOUNDATION: 'FOUNDATION', STRUCTURAL_MEMBER: 'STRUCTURAL_MEMBER' });
-const NATIVE_GEOMETRY_RENDER_KINDS = Object.freeze(['CYLINDER', 'BOX', 'SPHERE']);
+const NATIVE_GEOMETRY_RENDER_KINDS = Object.freeze(['CYLINDER', 'BOX', 'SPHERE', 'NATIVE_SHAPE']);
 // TEE and the RK_F kind have real render recipes (see StageRenderRecipes.js) but no component/assembly-level
 // geometry evidence exists in this schema - only allow them out of UNSUPPORTED_GAPS when a decoded primitive
 // (not just a component/assembly grouping) backs the entry.

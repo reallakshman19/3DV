@@ -1,0 +1,23 @@
+PASS staged JSON gives a UXML without contract faults 
+     notes: 74: parts without two different end points | 1: tees whose branch end the source does not state | 78: supports that touch no pipe in the UXML | 4: pairs of ends that are less than 7 mm apart but not the same point, left unjoined
+PASS made again from its own source record it is the same file segments 4064, metres 1374.795, groups 25
+PASS saved and opened again it shows the same shapes 8489 shapes
+PASS a UXML from another app, without 3DV source items, is drawn {"BRANCH":272,"PIPE":1546,"FLAN":634,"GASK":682,"VALV":237,"TEE":446,"ELBO":368,"RIGID":53,"REDU":41,"OLET":57,"SUPPORT":739}
+PASS unknown sections, header fields and support kinds survive a save 
+PASS a part deleted in the file is not drawn 
+PASS a support type changed in the file is shown 
+PASS a point moved in the file moves the shape 
+PASS RVM gives a UXML without contract faults ["1: a support in an RVM does not state its type or its point"]
+     types PIPE PIPE PIPE ELBOW TEE TEE TEE VALVE REDUCER groups 1 diameters 114.3
+PASS that UXML opens and is drawn 18 shapes from 9 segments
+PASS names end where the file says they end 
+PASS parts as E3D writes them make one connected route {"PIPE":[500,500,337,445],"ELBOW":[215],"FLANGE":[76,76,76,76,76],"GASKET":[3,3,3,3],"RIGID":[230,20]}
+PASS flanges and valves carry the pipe size, not their rim 114.3
+PASS a support disc, a weld mark and a gasket at an open end are left out with a reason 
+PASS an RVM without pipes gives no UXML and says why No explicit piping route endpoints found. Geometry-only RVM/mesh and semantic names are not UXML piping topology.
+PASS not a UXML 
+PASS cut short 
+PASS other version 
+PASS no axes block is read as Z up, with a note 
+PASS a > or a comment inside a file is read 
+all passed

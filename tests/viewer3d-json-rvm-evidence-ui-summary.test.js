@@ -14,11 +14,11 @@ test('RVM worker result derives UI summary and coverage', async () => {
   assert.equal(summary.parser.parserComplete, false);
   assert.equal(summary.parser.visualParityClaimed, false);
   assert.equal(summary.counts.totalPrimitives, 3);
-  assert.equal(summary.counts.decodedPrimitives, 2);
-  assert.equal(summary.counts.unsupportedPrimitives, 1);
+  assert.equal(summary.counts.decodedPrimitives, 3);
+  assert.equal(summary.counts.unsupportedPrimitives, 0);
   assert.ok(summary.coverage.some((row) => row.code === '8' && row.status === 'decoded'));
   assert.ok(summary.coverage.some((row) => row.code === '11' && row.status === 'decoded'));
-  assert.ok(summary.coverage.some((row) => row.code === '1' && row.status === 'diagnostic'));
+  assert.ok(summary.coverage.some((row) => row.code === '1' && row.status === 'decoded'));
   assert.equal(JSON.stringify(result).includes('STAGE_RVM_PARSING_NOT_IMPLEMENTED'), false);
   assert.equal(hasUnsafeRenderClaim(result.stageModel), false);
   assert.equal(hasUnsafeRenderClaim(result.renderPlan), false);
@@ -62,5 +62,5 @@ function cnte() { return { tag: 'CNTE' }; }
 function end() { return { tag: 'END:' }; }
 function prim8() { return { tag: 'PRIM', code: 8, floats: [...identity(), 0, 0, 0, 2, 2, 10, 1, 10] }; }
 function prim11() { return { tag: 'PRIM', code: 11, floats: [...identity(), 0, 0, 0, 1, 1, 0], facet: { vertices: [[0, 0, 0], [1, 0, 0], [0, 1, 0]] } }; }
-function prim1() { return { tag: 'PRIM', code: 1, floats: [...identity(), 0, 0, 0, 1, 1, 1, 1, 2, 3] }; }
+function prim1() { return { tag: 'PRIM', code: 1, floats: [...identity(), 0, 0, 0, 1, 1, 1, 1, 2, 3, 4, 0, 0, 5] }; }
 function identity() { return [1, 0, 0, 0, 1, 0, 0, 0, 1, 10, 20, 30]; }

@@ -81,11 +81,14 @@ assert.equal(snout.report.decodedPrimitives[0].nativeParams.radiusBottom, 4);
 assert.equal(snout.report.decodedPrimitives[0].nativeParams.radiusTop, 2.5);
 assert.equal(snout.report.decodedPrimitives[0].nativeParams.height, 6);
 
-const unsupported = makeOnePrimitiveReport(1, [1, 2, 3, 4, 5, 6, 7]);
+const pyramid = makeOnePrimitiveReport(1, [1, 2, 3, 4, 5, 6, 7]).report.decodedPrimitives[0].nativeParams;
+assert.deepEqual([pyramid.bottomX, pyramid.bottomY, pyramid.topX, pyramid.topY, pyramid.offsetX, pyramid.offsetY, pyramid.height], [1, 2, 3, 4, 5, 6, 7]);
+
+const unsupported = makeOnePrimitiveReport(12, [1, 2, 3, 4, 5, 6, 7]);
 assert.equal(unsupported.report.unsupportedPrimitives[0].decodeStatus, 'unsupported-diagnostic');
 assert.equal(unsupported.report.unsupportedPrimitives[0].geometryDecoded, false);
 assert.equal(unsupported.report.coverage.unsupportedCount, 1);
-assert.equal(unsupported.report.coverage.unsupportedByCode['1'], 1);
+assert.equal(unsupported.report.coverage.unsupportedByCode['12'], 1);
 
 const mismatchLedger = { ...cylinder.ledger, primitiveRecords: [{ ...cylinder.ledger.primitiveRecords[0], nativeCode: 4, nativeKind: 'CircularTorus' }] };
 const mismatch = buildRvmPrimitiveDecodeReport({ arrayBuffer: cylinder.buffer, readerReport: cylinder.readerReport, ledger: mismatchLedger });

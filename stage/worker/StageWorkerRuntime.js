@@ -10,7 +10,8 @@ import { buildStageRenderPlan } from '../render/StageRenderPlan.js';
 import { createRvmBinaryPreflightReport } from './StageRvmBinaryPreflight.js';
 import { classifyStageJsonInput } from './StageJsonInputClassifier.js';
 import { runStageRvmEvidencePipeline } from './StageRvmEvidencePipeline.js';
-import { buildStageModelFromAttManagedHierarchy } from '../parser/AttManagedHierarchyToStageModel.js';
+import { openStagedTree, openUxmlText, uxmlFromRvm } from '../uxml/UxmlPipeline.js';
+import { isUxmlText } from '../uxml/UxmlFile.js';
 
 export function createStageWorkerRuntime(options = {}) {
   return {
@@ -45,12 +46,9 @@ export function createStageWorkerFailure(error, context = {}) {
 
 async function runStageJsonJob(runtime, messages, job) {
   emit(runtime, messages, createStageWorkerProgress('reading-file', { loaded: 1, total: 3, percent: 33, message: 'Reading stage JSON job text' }));
-  const parsed = parseStageJson(job);
-  if (!parsed.ok) return fail(runtime, messages, parsed.error.message, parsed.error.code, parsed.error.context);
-  const classified = classifyStageJsonInput(parsed.stageModel);
-  const stageModel = classified.kind === 'att-managed-hierarchy'
-    ? buildStageModelFromAttManagedHierarchy(parsed.stageModel, { fileName: job?.fileName || '', fileSize: job?.fileSize, fileHash: job?.fileHash })
-    : parsed.stageModel;
+  const opened = openStageText(job);
+  if (!opened.ok) return fail(runtime, messages, opened.error.message, opened.error.code, opened.error.context);
+  const { stageModel, uxml = null, uxmlNotes = [] } = opened;
 
   const modelResult = validateRvmStageModel(stageModel);
   if (!modelResult.valid) return invalidModel(runtime, messages, modelResult.errors, job);
@@ -60,7 +58,18 @@ async function runStageJsonJob(runtime, messages, job) {
   const renderPlan = buildDryRunRenderPlan(stageModel, 'full');
   emit(runtime, messages, createStageWorkerMessage('STAGE_WORKER_STAGE_READY', { schema: stageModel.schema, primitiveCount: stageModel.primitives.length }));
   emit(runtime, messages, createStageWorkerMessage('STAGE_WORKER_PACKAGE_READY', { schema: manifest.schema, artifactCount: manifest.artifacts.length }));
-  return acceptedOutput(runtime, messages, stageModel, manifest, renderPlan, job);
+  return acceptedOutput(runtime, messages, stageModel, manifest, renderPlan, job, { uxml, uxmlNotes });
+}
+
+// The text is a UXML file, a staged JSON tree, or a saved StageModel. The first two are shown from a UXML document.
+function openStageText(job) {
+  const context = { fileName: job?.fileName || '', fileSize: job?.fileSize, fileHash: job?.fileHash };
+  if (isUxmlText(job?.text)) {
+    try { return { ok: true, ...openUxmlText(job.text, context) }; } catch (error) { return { ok: false, error: { message: error?.message || String(error), code: error?.code || 'UXML_OPEN_FAILED', context: { fileName: context.fileName } } }; }
+  }
+  const parsed = parseStageJson(job);
+  if (parsed.ok && classifyStageJsonInput(parsed.stageModel).kind === 'att-managed-hierarchy') return { ok: true, ...openStagedTree(parsed.stageModel, context) };
+  return parsed;
 }
 
 function runRvmBinaryJob(runtime, messages, job) {
@@ -78,7 +87,7 @@ function runRvmBinaryJob(runtime, messages, job) {
   const renderPlan = buildDryRunRenderPlan(pipeline.stageModel, 'full');
   emit(runtime, messages, createStageWorkerMessage('STAGE_WORKER_STAGE_READY', { schema: pipeline.stageModel.schema, primitiveCount: pipeline.stageModel.primitives.length }));
   emit(runtime, messages, createStageWorkerMessage('STAGE_WORKER_PACKAGE_READY', { schema: manifest.schema, artifactCount: manifest.artifacts.length }));
-  return acceptedOutput(runtime, messages, pipeline.stageModel, manifest, renderPlan, job, { preflightSummary: preflight.summary, readerReport: pipeline.readerReport, nativeRecordLedger: pipeline.nativeRecordLedger, primitiveDecodeReport: pipeline.primitiveDecodeReport, rvmEvidenceValidation: pipeline.validation });
+  return acceptedOutput(runtime, messages, pipeline.stageModel, manifest, renderPlan, job, { preflightSummary: preflight.summary, readerReport: pipeline.readerReport, nativeRecordLedger: pipeline.nativeRecordLedger, primitiveDecodeReport: pipeline.primitiveDecodeReport, rvmEvidenceValidation: pipeline.validation, ...uxmlFromRvm(pipeline.stageModel, job?.fileName || 'model.rvm') });
 }
 
 function acceptedOutput(runtime, messages, stageModel, manifest, renderPlan, job, extra = {}) {

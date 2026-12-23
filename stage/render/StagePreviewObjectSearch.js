@@ -16,12 +16,14 @@ export function buildJsonSearchIndex(model) {
   return entries;
 }
 
-export function searchJsonIndex(entries, query, kindFilter = 'all') {
+// typeFilter is 'all' or a ref type ('node', 'component'). total counts matches beyond the display limit.
+export function searchJsonIndex(entries, query, typeFilter = 'all') {
   const q = normalize(query);
-  return (entries || []).filter(entry =>
+  const matches = (entries || []).filter(entry =>
     (!q || entry.searchText.includes(q)) &&
-    (kindFilter === 'all' || normalize(entry.kind).includes(kindFilter))
-  ).slice(0, MAX_RESULTS);
+    (typeFilter === 'all' || entry.ref.type === typeFilter)
+  );
+  return { results: matches.slice(0, MAX_RESULTS), total: matches.length };
 }
 
 function normalize(v) { return String(v || '').replace(/\s+/g, ' ').trim().toLowerCase(); }

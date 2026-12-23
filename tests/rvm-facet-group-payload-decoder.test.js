@@ -105,9 +105,9 @@ const snout = makeReport([primitive(7, [4, 2.5, 6, 0, 0, 0, 0, 0, 0])]).report;
 assert.equal(snout.decodedPrimitives[0].decodeStatus, 'decoded-native');
 assert.equal(snout.coverage.decodedByCode['7'], 1);
 
-const unsupported = makeReport([primitive(1, [1, 2, 3, 4, 5, 6, 7])]).report;
+const unsupported = makeReport([primitive(12, [1, 2, 3, 4, 5, 6, 7])]).report;
 assert.equal(unsupported.unsupportedPrimitives[0].decodeStatus, 'unsupported-diagnostic');
-assert.equal(unsupported.coverage.unsupportedByCode['1'], 1);
+assert.equal(unsupported.coverage.unsupportedByCode['12'], 1);
 
 const regression = makeReport([
   primitive(2, [], [-1, -2, -3, 3, 4, 5]),

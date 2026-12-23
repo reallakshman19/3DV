@@ -8,7 +8,7 @@ export const STANDALONE_APP = Object.freeze({
   id: '3dv',
   name: '3DV',
   subtitle: '3D Viewer Suite',
-  defaultTab: 'viewer3d',
+  defaultTab: 'viewer3d-json',
 });
 
 const TAB_VISIBILITY_URL = new URL('../config/tab-visibility.json', import.meta.url).href;

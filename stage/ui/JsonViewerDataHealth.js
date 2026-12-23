@@ -14,6 +14,7 @@ export function summarizeJsonViewerDataHealth(model) {
     enrichedNodes: enriched.length,
     resolved: enriched.filter((node) => status(node) === 'resolved' && !blocked(node)).length,
     review: enriched.filter((node) => ['partial', 'review', 'conflict'].includes(status(node))).length,
+    missing: enriched.filter((node) => status(node) === 'missing').length,
     blocked: enriched.filter(blocked).length,
     notEnriched: nodes.length - enriched.length,
     diagnostics: Object.freeze(diagnostics),
@@ -29,7 +30,7 @@ export function renderJsonViewerDataHealth(target, model) {
   title.textContent = 'Data Health';
   const badges = document.createElement('div');
   badges.className = 'json-viewer-summary-grid';
-  [['GREEN resolved', health.resolved], ['AMBER review', health.review], ['RED blocked', health.blocked], ['GREY not enriched', health.notEnriched]].forEach(([label, value]) => badges.append(badge(label, value)));
+  [['GREEN resolved', health.resolved], ['AMBER review', health.review], ['RED blocked', health.blocked], ['GREY no line match', health.missing], ['GREY not enriched', health.notEnriched]].forEach(([label, value]) => badges.append(badge(label, value)));
   section.append(title, badges);
   if (health.diagnostics.length) section.append(issueSummary(health.diagnostics));
   target.appendChild(section);

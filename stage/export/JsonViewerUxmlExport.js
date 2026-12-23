@@ -38,6 +38,8 @@ function recordsFor(model,axis,diag){
     const start=transformKey('APOS','EP1'),end=transformKey('LPOS','EP2'),pos=type==='SUPPORT'?transformKey('SUPPORT_COORD','SUPPORTCOORD','POS'):transformKey('POS','CP'),
       bp=transformKey('BPOS','BP','BRANCH_POS','BRANCH_POINT');
     const rec={node,attributes:a,type,lineKey,pipeline:text(branch?.name||branch?.id||lineKey),start,end,pos,bp,restraintsAllowed:axis.axes.source.up==='+Z'};
+    // An olet has no length along its own pipe. Its route is the leg from the pipe to the branch.
+    if(type==='OLET'&&pos&&bp&&distance(pos,bp)>0.001){rec.start=pos;rec.end=bp;rec.attributes={...a,OUTSIDE_DIAMETER_MM:a.BRANCH_OD_MM,WALL_THICKNESS_MM:a.BRANCH_WALL_MM,ABORE:a.BBORE};records.push(rec);continue;}
     if(type!=='SUPPORT'&&(!start||!end||distance(start,end)<=0.001)){
       diag(rec,'MISSING_OR_ZERO_ROUTE_PORTS','No distinct explicit source endpoint pair; source component omitted, no mesh or bbox inferred.');continue;
     }
@@ -97,7 +99,7 @@ export function buildJsonViewerUxml(model,sourceFileName='',options={}){
   const ensureNode=(pt,rec)=>{
     // Merge only exact coincident endpoints of the same declared line. No
     // proximity welding, no cross-line body intersection or visual inference.
-    const key=rec.lineKey+'|'+pt.map(v=>Object.is(v,-0)?0:v).join(',');
+    const key=(model.source?.joinCoincidentEnds?'':rec.lineKey)+'|'+pt.map(v=>Object.is(v,-0)?0:v).join(',');
     const same=(a,b)=>a&&a.every((v,i)=>v===b[i]);
     const explicit=text(rec.type==='SUPPORT'?rec.attributes.NODE:
       same(rec.start,pt)?rec.attributes.FROM_NODE:same(rec.end,pt)?rec.attributes.TO_NODE:null);
@@ -122,10 +124,10 @@ export function buildJsonViewerUxml(model,sourceFileName='',options={}){
   for(const rec of records){
     if(rec.type==='SUPPORT')continue;
     const section=sectionFromAttributes(rec.attributes),meta=pieceMeta(rec,section);
-    if(rec.type==='REDUCER'){const outlet=sectionFromAttributes({OUTSIDE_DIAMETER_MM:rec.attributes.OUTLET_OD_MM,WALL_THICKNESS_MM:rec.attributes.OUTLET_WALL_MM,ABORE:rec.attributes.LBORE});meta.sourceOutletBoreMm=outlet.nominalBore;if(!outlet.sectionUnavailable){meta.outletOdMm=outlet.diameter;meta.outletWallMm=outlet.thickness;}else diag(rec,'REDUCER_OUTLET_SECTION_UNVERIFIED','Outlet nominal bore retained; actual outlet OD/wall not assumed.');}
+    if(rec.type==='REDUCER'){const outlet=sectionFromAttributes({OUTSIDE_DIAMETER_MM:rec.attributes.OUTLET_OD_MM,WALL_THICKNESS_MM:rec.attributes.OUTLET_WALL_MM,ABORE:rec.attributes.LBORE});meta.sourceOutletBoreMm=outlet.nominalBore;if(outlet.diameter)meta.outletOdMm=outlet.diameter;if(!outlet.sectionUnavailable){meta.outletOdMm=outlet.diameter;meta.outletWallMm=outlet.thickness;}else diag(rec,'REDUCER_OUTLET_SECTION_UNVERIFIED','Outlet nominal bore retained; actual outlet OD/wall not assumed.');}
     if(section.sectionUnavailable)diag(rec,'MISSING_ENGINEERING_SECTION','Actual OD/wall not fully specified; no schedule or wall assumed.');
     if(rec.type==='ELBOW'){
-      const arc=circularElbow(rec.start,rec.pos,rec.end);
+      const arc=circularElbow(rec.start,rec.pos,rec.end,options.arcToleranceMm);
       if(arc)add(rec,rec.start,rec.end,section,{...meta,...arc});
       else {diag(rec,'ELBOW_ARC_UNVERIFIED','Tangent/corner evidence cannot establish circular arc; chord retained for review only.');add(rec,rec.start,rec.end,section,{...meta,geometryReviewRequired:true,sourceCornerMm:rec.pos});}
     }else if(rec.type==='TEE'&&rec.pos&&distance(rec.pos,rec.start)>0.001&&distance(rec.pos,rec.end)>0.001){
@@ -164,5 +166,5 @@ export function buildJsonViewerUxml(model,sourceFileName='',options={}){
   graph.lossContract=[{id:'3DV_CONNECTIVITY_REVIEW',scope:graph.header.topologyRepair?'Only explicit reviewed actions applied; source originals and aliases retained. No unsupported support/friction inference; independent engineering review required.':'No proximity welding, duplicate deletion or unsupported support/friction inference; run independent connectivity review before analysis.',status:audit.summary.status}];
   const stem=(text(sourceFileName||model.source?.fileName)||'3dv-model').replace(/\.[^.]+$/,'').replace(/[^a-zA-Z0-9_.-]+/g,'-')||'3dv-model';
   const omitted=audit.summary.omittedSourceItems;
-  return {graph,audit,repairPlan,...(options.reviewTopology?{groupReview:buildJsonViewerUxmlGroupReview(graph,audit,effective,axis)}:{}),text:serializeJsonViewerUxml(graph),fileName:stem+'.uxml',summary:{nodes:graph.anchors.length,segments:graph.segments.length,supports:graph.supports.length,appliedSupports:graph.supports.filter(s=>s.restraint!=='FREE').length,sourceWarnings,warnings:graph.diagnostics.length,omitted,connectivity:audit.summary}};
+  return {graph,audit,repairPlan,...(options.reviewTopology?{groupReview:buildJsonViewerUxmlGroupReview(graph,audit,effective,axis)}:{}),text:options.withoutText?'':serializeJsonViewerUxml(graph),fileName:stem+'.uxml',summary:{nodes:graph.anchors.length,segments:graph.segments.length,supports:graph.supports.length,appliedSupports:graph.supports.filter(s=>s.restraint!=='FREE').length,sourceWarnings,warnings:graph.diagnostics.length,omitted,connectivity:audit.summary}};
 }

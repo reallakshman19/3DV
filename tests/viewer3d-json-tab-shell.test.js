@@ -43,13 +43,14 @@ const combined = [tabSource, rendererSource, shellSource, handoffSource, diagnos
 const lineLimits = new Map([['tabs/viewer3d-json-tab-renderer.js', 520], ['stage/ui/JsonViewerShell.js', 360]]);
 
 assert.match(combined, /3D Json Viewer/);
-assert.match(combined, /Open Stage JSON/);
+assert.match(combined, /Open UXML \/ Staged JSON/);
 assert.match(combined, /Load Sample/);
 assert.match(shellSource, /Open RVM/);
 assert.match(shellSource, /Download RvmStageModel JSON/);
 assert.match(shellSource, /Conv JSON/);
 assert.match(shellSource, /export-converter-json/);
-assert.match(shellSource, /commandGroup\('Exports', \[exportModelButton, exportSelectionElementButton, exportSelectionNodeButton, exportConverterJsonButton, exportUxmlButton, validateUxmlButton, repairUxmlButton, exportSnapshotButton\]\)/);
+assert.match(shellSource, /commandGroup\('Exports', \[exportModelButton, exportSelectionElementButton, exportSelectionNodeButton, exportConverterJsonButton, exportSnapshotButton\]\)/);
+assert.match(shellSource, /commandGroup\('UXML', \[exportUxmlButton, validateUxmlButton, repairUxmlButton, uxmlRouteButton, uxmlRestraintsButton\]\)/);
 assert.match(iconsSource, /converter:/);
 assert.match(interactionSource, /export-selection-element'\) return api\.downloadSelectionJson\('element'\)/);
 assert.match(interactionSource, /export-selection-node'\) return api\.downloadSelectionJson\('node'\)/);

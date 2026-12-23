@@ -1,3 +1,7 @@
+import { enrichmentStatus, hasBlockedDiagnostic } from '../render/StageEnrichmentLookup.js';
+import { createHiddenTest, stageRefKey } from '../render/StagePreviewVisibilityTools.js';
+import { treeItemRef } from './JsonViewerSelection.js';
+
 /**
  * Renders the Stage JSON component tree.
  * Parameters: target element, StageModel, selected ref, and optional visibility/tag/filter state.
@@ -5,11 +9,18 @@
  * Fallback: empty state is rendered when no staged model is loaded.
  */
 
+const STATUS_DOTS = {
+  conflict: ['is-conflict', 'Enrichment conflict'],
+  missing: ['is-missing', 'No enrichment match'],
+  partial: ['is-partial', 'Partial enrichment match'],
+  full: ['is-full', 'Full enrichment match'],
+};
+
 function row(type, id, label, depth, selectedRef, meta, title, viewState, enrichedAttributes) {
   const ref = { type, id };
   const key = `${type}:${id}`;
-  const tagged = tagKeys(viewState).has(key);
-  const hidden = isHidden(ref, viewState);
+  const tagged = viewState.tagKeySet.has(key);
+  const hidden = viewState.isHidden(ref);
   if (!passesFilter(type, key, hidden, tagged, selectedRef, viewState)) return null;
   const item = document.createElement('div');
   item.className = `json-viewer-tree-item${hidden ? ' is-hidden-row' : ''}${tagged ? ' is-tagged-row' : ''}`;
@@ -29,6 +40,7 @@ function row(type, id, label, depth, selectedRef, meta, title, viewState, enrich
   node.dataset.refType = type; node.dataset.refId = id;
   node.setAttribute('role', 'treeitem'); if (title) node.title = title;
   if (isSelected(type, id, selectedRef, viewState)) node.classList.add('is-selected');
+  else if (viewState.partOwnerKeys.has(key)) node.classList.add('has-selected-part');
   const name = document.createElement('span'); name.className = 'json-viewer-tree-name'; name.textContent = label;
   const badge = document.createElement('span'); badge.className = 'json-viewer-tree-badge'; badge.textContent = meta || type;
   const states = document.createElement('span'); states.className = 'json-viewer-tree-states';
@@ -37,23 +49,9 @@ function row(type, id, label, depth, selectedRef, meta, title, viewState, enrich
   if (enrichedAttributes) {
     const dot = document.createElement('span');
     dot.className = 'json-viewer-tree-enrich-dot';
-    const conf = enrichedAttributes.enrichmentConfidence;
-    const status = String(enrichedAttributes.status || conf || '').toLowerCase();
-    const diagnostics = Array.isArray(enrichedAttributes.diagnostics) ? enrichedAttributes.diagnostics : [];
-    const blocked = diagnostics.some((item) => String(item?.severity || '').toUpperCase() === 'BLOCKED');
-    if (blocked || (enrichedAttributes.conflicts && enrichedAttributes.conflicts.length > 0)) {
-      dot.classList.add('is-conflict');
-      dot.title = blocked ? `${diagnostics.length} engineering issue(s); select to inspect` : 'Enrichment conflict';
-    } else if (status === 'missing' || (!enrichedAttributes.lineNo && !isSupportEnrichment(enrichedAttributes))) {
-      dot.classList.add('is-missing');
-      dot.title = 'No enrichment match';
-    } else if (['partial', 'review'].includes(status) || enrichedAttributes.needsReview) {
-      dot.classList.add('is-partial');
-      dot.title = 'Partial enrichment match';
-    } else {
-      dot.classList.add('is-full');
-      dot.title = 'Full enrichment match';
-    }
+    const [dotClass, dotTitle] = STATUS_DOTS[enrichmentStatus(enrichedAttributes)];
+    dot.classList.add(dotClass);
+    dot.title = hasBlockedDiagnostic(enrichedAttributes) ? `${enrichedAttributes.diagnostics.length} engineering issue(s); select to inspect` : dotTitle;
     states.append(dot);
   }
 
@@ -62,10 +60,6 @@ function row(type, id, label, depth, selectedRef, meta, title, viewState, enrich
   actions.append(actionButton(hidden ? 'Show' : 'Hide', type, id, 'visibility'), actionButton('Tag', type, id, 'tag'));
   item.append(checkbox, node, actions);
   return item;
-}
-
-function isSupportEnrichment(enrichedAttributes) {
-  return String(enrichedAttributes?.componentType || '').toUpperCase() === 'SUPPORT';
 }
 
 function actionButton(text, type, id, action) {
@@ -123,7 +117,8 @@ function renderNodeRows(fragment, node, context, selectedRef, depth, viewState) 
   for (const child of context.byParent.get(node.id) || []) renderNodeRows(fragment, child, context, selectedRef, depth + 1, viewState);
 }
 
-export function renderHierarchyTree(target, model, selectedRef, viewState) {
+export function renderHierarchyTree(target, model, selectedRef, state) {
+  const viewState = { ...state, partOwnerKeys: partOwnerKeys(model, state), isHidden: createHiddenTest(state?.visibility, model), tagKeySet: tagKeys(state) };
   target.replaceChildren();
   if (!model) {
     const empty = document.createElement('div'); empty.className = 'json-viewer-empty-state'; empty.textContent = 'No staged model loaded'; target.appendChild(empty); return;
@@ -145,6 +140,26 @@ export function renderHierarchyTree(target, model, selectedRef, viewState) {
   target.appendChild(fragment.childNodes.length ? fragment : emptyForFilter());
 }
 
+// Shows only the rows whose name, kind or state contains the search text.
+export function filterHierarchyRows(target, searchText) {
+  const query = searchText.trim().toLowerCase();
+  for (const item of target.querySelectorAll('.json-viewer-tree-item')) item.style.display = !query || item.querySelector('.json-viewer-tree-row').textContent.toLowerCase().includes(query) ? '' : 'none';
+}
+
+// Scrolls to an item's row. Returns false when the search or a filter leaves that row out.
+export function revealHierarchyRow(target, ref) {
+  const row = [...target.querySelectorAll('.json-viewer-tree-row')].find((item) => item.dataset.refType === ref.type && item.dataset.refId === ref.id);
+  if (!row?.offsetParent) return false;
+  // Scroll only the panel: scrollIntoView would also move the page behind the viewer.
+  const panel = target.parentElement, box = panel.getBoundingClientRect(), rowBox = row.getBoundingClientRect();
+  panel.scrollTop += rowBox.top + rowBox.height / 2 - box.top - box.height / 2;
+  return true;
+}
+
+function partOwnerKeys(model, state) {
+  return new Set((state?.selectedRefs || []).filter((ref) => ref.type === 'primitive').map((ref) => stageRefKey(treeItemRef(model, ref))));
+}
+
 function appendRow(fragment, item) {
   if (item) fragment.appendChild(item);
 }
@@ -157,13 +172,7 @@ function emptyForFilter() {
 }
 
 function tagKeys(viewState) {
-  if (viewState?.tagKeySet) return viewState.tagKeySet;
   return new Set((viewState?.tags || []).map((tag) => tag.ref?.type && tag.ref?.id ? `${tag.ref.type}:${tag.ref.id}` : '').filter(Boolean));
-}
-
-function isHidden(ref, viewState) {
-  const key = `${ref.type}:${ref.id}`;
-  return viewState?.hiddenKeys?.has?.(key) || (viewState?.isolateKey && viewState.isolateKey !== key);
 }
 
 function passesFilter(type, key, hidden, tagged, selectedRef, viewState) {

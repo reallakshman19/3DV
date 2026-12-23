@@ -22,6 +22,7 @@ export const STAGE_RENDER_KINDS = Object.freeze([
   'FOUNDATION',
   'STRUCTURAL_MEMBER',
   'FACET_GROUP',
+  'NATIVE_SHAPE',
   'MESH_CHUNK',
   'UNKNOWN_DIAGNOSTIC',
 ]);
