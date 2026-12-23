@@ -13,7 +13,7 @@ assert.ok(reference,'Set PIPECOMPONENTDATA_CHECKOUT to the pinned checkout.');
 const {fromIsoUxmlXml}=await import(pathToFileURL(path.resolve(reference,'src/iso3d/isoUxmlCodec.js')).href);
 const out=path.resolve(process.env.THREEDV_EVIDENCE||'browser-evidence/uxml-export');await fs.mkdir(out,{recursive:true});
 const p=(x,y,z=0)=>({x,y,z});
-const data=[{type:'BRANCH',name:'/UI-LINE/B1',children:[
+const data=[{type:'BRANCH',name:'/UI-LINE/B1',attributes:{HPOS:p(0,0),TPOS:p(1100,1000)},children:[
  {type:'PIPE',name:'P1',attributes:{TYPE:'PIPE',APOS:p(0,0),LPOS:p(1000,0),OUTSIDE_DIAMETER_MM:114.3,WALL_THICKNESS_MM:6.02}},
  {type:'ELBO',name:'E1',attributes:{TYPE:'ELBO',APOS:p(1000,0),POS:p(1100,0),LPOS:p(1100,100),OUTSIDE_DIAMETER_MM:114.3,WALL_THICKNESS_MM:6.02}},
  {type:'PIPE',name:'P2',attributes:{TYPE:'PIPE',APOS:p(1100,100),LPOS:p(1100,1000),OUTSIDE_DIAMETER_MM:114.3,WALL_THICKNESS_MM:6.02}},
@@ -29,8 +29,8 @@ try {
  });
  await page.goto(base,{waitUntil:'domcontentloaded'});
  await page.getByText('3D Json Viewer',{exact:true}).click();
- const btn=page.locator('[data-action="export-uxml"]'),status=page.locator('.json-viewer-status-text');
- await btn.waitFor();assert.equal(await btn.isDisabled(),true);checks.push('export disabled without accepted model');
+ const btn=page.locator('[data-action="export-uxml"]'),qa=page.locator('[data-action="validate-uxml"]'),status=page.locator('.json-viewer-status-text');
+ await btn.waitFor();assert.equal(await btn.isDisabled(),true);assert.equal(await qa.isDisabled(),true);checks.push('export and UXML QA disabled without accepted model');
  async function load(tree,name) {
    await page.locator('input[type=file][accept=".json,application/json"]').setInputFiles({name,mimeType:'application/json',buffer:Buffer.from(JSON.stringify(tree))});
    await page.waitForFunction(()=>!document.querySelector('[data-action="export-uxml"]')?.disabled,null,{timeout:30000});
@@ -44,7 +44,18 @@ try {
    const raw=await fs.readFile(await download.path(),'utf8');await fs.writeFile(path.join(out,name),raw);
    const doc=fromIsoUxmlXml(raw);return {raw,doc};
  }
+ async function auditDownload(name) {
+   const [d]=await Promise.all([page.waitForEvent('download'),qa.click()]);
+   assert.equal(d.suggestedFilename(),name);
+   const raw=await fs.readFile(await d.path(),'utf8');await fs.writeFile(path.join(out,name),raw);
+   return JSON.parse(raw);
+ }
  await load(data,'3dv-cross-interop.json');
+ const acceptedAudit=await auditDownload('3dv-cross-interop-connectivity.json');
+ assert.equal(acceptedAudit.summary.connectedGroups,1);assert.equal(acceptedAudit.summary.orphanAnchors,0);
+ assert.equal(acceptedAudit.summary.status,'STRUCTURALLY_VALID');
+ checks.push('actual UXML QA button downloads connected source report, no orphans and no topology mutation');
+
  const {raw,doc}=await download('3dv-cross-interop.uxml');
  assert.equal(doc.nodes.length,4);assert.equal(doc.segments.length,3);assert.ok(doc.segments.find(s=>s.type==='ELBOW').meta.arc);
  assert.equal(doc.nodes[0].restraint,'ANCHOR');assert.ok(doc.segments.every(s=>s.diameter===114.3&&s.thickness===6.02));
@@ -55,6 +66,16 @@ try {
  const input=structuredClone(data);input[0].children[0].attributes.SOURCE_FORMAT='INPUTXML_DIRECT_MANAGED_STAGE';delete input[0].children[0].attributes.WALL_THICKNESS_MM;
  await load(input,'source-axis.json');
  const converted=await download('source-axis.uxml','+Y');assert.deepEqual([converted.doc.nodes.at(-1).x,converted.doc.nodes.at(-1).y,converted.doc.nodes.at(-1).z],[1100,0,1000]);assert.equal(converted.doc.segments[0].thickness,null);await page.getByRole('alert').filter({hasText:'Exported source-axis.uxml'}).filter({hasText:'review warnings'}).waitFor();checks.push('explicit +Y source selection is converted once into Z-up target coordinates; missing wall remains null, visible review warning');
+ const disconnected=[{type:'BRANCH',name:'/GAP/B1',attributes:{HPOS:p(0,0),TPOS:p(200,0)},children:[
+   {type:'PIPE',name:'P1',attributes:{TYPE:'PIPE',APOS:p(0,0),LPOS:p(100,0)}},
+   {type:'PIPE',name:'P2',attributes:{TYPE:'PIPE',APOS:p(100.5,0),LPOS:p(200,0)}}
+ ]}];
+ await load(disconnected,'disconnected.json');
+ const gapAudit=await auditDownload('disconnected-connectivity.json');
+ assert.equal(gapAudit.summary.connectedGroups,2);assert.equal(gapAudit.summary.splitPipelines,1);assert.equal(gapAudit.summary.orphanAnchors,0);assert.equal(gapAudit.nearUnjoinedEndpointPairs[0].gapMm,0.5);
+ await page.getByRole('alert').filter({hasText:'Validated UXML: REVIEW_REQUIRED'}).waitFor();
+ await page.screenshot({path:path.join(out,'3dv-uxml-qa-disconnected.png')});
+ checks.push('actual QA flags a 0.5 mm same-branch disconnect and downloads review evidence without snapping');
  if(target){
    const other=await context.newPage();other.setDefaultTimeout(90000);other.on('pageerror',error=>errors.push('target: '+error.message));
    await other.goto(target,{waitUntil:'domcontentloaded'});await other.locator('[data-module="3D Iso Draw"]').click({timeout:60000});await other.waitForSelector('#iso3d-svg',{timeout:60000});

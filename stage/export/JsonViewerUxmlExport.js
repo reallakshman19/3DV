@@ -1,5 +1,6 @@
 import { TYPE_MAP, text, upper, sourcePoint, sourceAxes, sectionFromAttributes, circularElbow, distance } from './JsonViewerUxmlGeometry.js';
 import { associateSourceSupports } from './JsonViewerUxmlSupports.js';
+import { validateJsonViewerUxmlTopology } from './JsonViewerUxmlConnectivity.js';
 
 const SECTIONS=[['sources','Sources'],['mappings','Mappings'],['pipelines','Pipelines'],['components','Components'],['anchors','Anchors'],['ports','Ports'],['segments','Segments'],['supports','Supports'],['topologyHints','TopologyHints'],['rayEvidence','RayEvidence'],['lossContract','LossContract'],['diagnostics','Diagnostics']];
 const escapeXml=value=>String(value).replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/'/g,'&apos;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
@@ -89,7 +90,7 @@ export function buildJsonViewerUxml(model,sourceFileName='',options={}){
     throw Error('Stage needs explicit source.axes.up (+Y or +Z) before UXML export.');
   const effective=options.sourceUp?{...model,source:{...model.source,axes:{...model.source?.axes,up:options.sourceUp}}}:model;
   const axis=sourceAxes(effective),diagnostics=[];
-  const diag=(rec,code,message)=>diagnostics.push({id:'D'+(diagnostics.length+1),severity:'WARNING',code,message,sourceNodeId:rec.node.id,sourceName:text(rec.node.name),pipelineRef:rec.pipeline,...(rec.type==='SUPPORT'?{sourcePointMm:rec.pos,sourceSupportKind:text(rec.attributes.SUPPORT_KIND||rec.attributes.SUPPORT_TYPE),sourceSupportDirection:text(rec.attributes.SUPPORT_DIRECTION),sourceGap:rec.attributes.SUPPORT_GAP_MM??rec.attributes.CMPSUPGAP??null}:{})});
+  const diag=(rec,code,message)=>diagnostics.push({id:'D'+(diagnostics.length+1),severity:'WARNING',code,message,sourceNodeId:rec.node.id,sourceName:text(rec.node.name),pipelineRef:rec.pipeline,sourceType:rec.type,...(code==='MISSING_OR_ZERO_ROUTE_PORTS'?{sourceStartMm:rec.start,sourceEndMm:rec.end,sourcePortStatus:rec.start&&rec.end?'ZERO_LENGTH':'MISSING_ENDPOINT'}:{}),...(rec.type==='SUPPORT'?{sourcePointMm:rec.pos,sourceSupportKind:text(rec.attributes.SUPPORT_KIND||rec.attributes.SUPPORT_TYPE),sourceSupportDirection:text(rec.attributes.SUPPORT_DIRECTION),sourceGap:rec.attributes.SUPPORT_GAP_MM??rec.attributes.CMPSUPGAP??null}:{})});
   const records=recordsFor(model,axis,diag),nodes=[],pieces=[],byCoord=new Map(),byExplicit=new Map();
   const ensureNode=(pt,rec)=>{
     // Merge only exact coincident endpoints of the same declared line. No
@@ -143,7 +144,13 @@ export function buildJsonViewerUxml(model,sourceFileName='',options={}){
   if(!pieces.length)throw Error('No explicit piping route endpoints found. Geometry-only RVM/mesh and semantic names are not UXML piping topology.');
   const supports=associateSourceSupports(records.filter(r=>r.type==='SUPPORT'),nodes,pieces,ensureNode,diag);
   const graph=toGraph(model,axis,nodes,pieces,supports,diagnostics,sourceFileName);
+  const audit=validateJsonViewerUxmlTopology(graph,{model:effective,axis});
+  if(!audit.ok)throw Error('UXML topology validation failed: '+audit.errors.slice(0,5).join('; '));
+  const sourceWarnings=diagnostics.length;
+  graph.header.connectivity={...audit.summary,sourceWarnings,auditWarnings:audit.diagnostics.length,nearToleranceMm:5,automaticRepair:false};
+  graph.diagnostics=[...diagnostics,...audit.diagnostics];
+  graph.lossContract=[{id:'3DV_CONNECTIVITY_REVIEW',scope:'No proximity welding, duplicate deletion or unsupported support/friction inference; run independent connectivity review before analysis.',status:audit.summary.status}];
   const stem=(text(sourceFileName||model.source?.fileName)||'3dv-model').replace(/\.[^.]+$/,'').replace(/[^a-zA-Z0-9_.-]+/g,'-')||'3dv-model';
   const omitted=diagnostics.filter(d=>d.code==='MISSING_OR_ZERO_ROUTE_PORTS').length;
-  return {graph,text:serializeJsonViewerUxml(graph),fileName:stem+'.uxml',summary:{nodes:nodes.length,segments:pieces.length,supports:supports.length,appliedSupports:supports.filter(s=>s.restraint!=='FREE').length,warnings:diagnostics.length,omitted}};
+  return {graph,audit,text:serializeJsonViewerUxml(graph),fileName:stem+'.uxml',summary:{nodes:nodes.length,segments:pieces.length,supports:supports.length,appliedSupports:supports.filter(s=>s.restraint!=='FREE').length,sourceWarnings,warnings:graph.diagnostics.length,omitted,connectivity:audit.summary}};
 }

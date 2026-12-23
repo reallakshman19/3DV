@@ -33,3 +33,27 @@ The test uses the actual pinned `fromIsoUxmlXml` code from PipeComponentData (th
 - The actual desktop browser showed UXML in the Exports group, disabled until a valid model loaded. A real browser download of a synthetic straight–elbow–straight source was accepted by the actual PipeComponentData 3D Iso Draw file input: banner **Imported UXML (4 nodes, 3 seg)**, visible circular elbow length 157.08 mm, source 114.3 × 6.02 mm pipe and explicit anchor preserved. The +Y source test converted once, missing wall remained null and a visible review warning appeared. Four real browser checks, zero page errors or failed requests.
 - Pinned actual 276-branch repository managed-stage fixture: **4,095 nodes, 3,912 imported segments, 368 circular elbows, 661 associated support locations**, zero applied restraints because the actual source lacks sufficient mechanical basis. 131 omitted components lacked distinct source ports, 4,798 review warnings (missing physical section, unresolved support/branch/outlet/etc.). These are disclosed source-data limits, not a fully analysis-ready plant model. No source geometry inferred from render meshes.
 - The prior general regression suite has nine pre-existing failures (one Windows-only benchmark file path and eight existing guard/parser/UI tests). The exact base checkout was replayed; the same nine failures were present. New targeted and cross-repository checks pass; do not claim the historical suite is wholly green.
+
+## Connectivity and orphan validation (follow-up)
+
+**Exports → UXML QA** downloads `<source>-connectivity.json` before exporting, with structural checks, graph components, per-line/branch split groups, endpoint pairs, source branch HREF/TREF references, isolated segments, duplicate member endpoints, omitted items and unresolved support records. Every UXML export also runs the same validator; results are in Header.connectivity and Diagnostics. Invalid/duplicate node and segment identities, dangling references, zero-length spans, orphan anchors and unhosted exported support anchors **block** export. Physical review findings do not authorize a topology change. No automatic snap, weld or overlap deletion occurs. Multiple connected groups across unrelated lines are not inherently an error; split declared lines/branches and reciprocal source references are specifically distinguished.
+
+The same exact 276-branch fixture was audited before and after the validator. The actual target import's 4,095 node objects and 3,912 segment objects matched the prior candidate exactly (including section, source identity, supports and arc metadata). Observed:
+
+| Check | Result |
+| --- | ---: |
+| Structural orphan anchors / dangling endpoints / zero-length exported segments | 0 / 0 / 0 |
+| Connected graph groups; declared lines | 236; 120 |
+| Split declared lines; split source branches | 49; 2 |
+| Single-member isolated groups | 9 (4 flanges, 3 gaskets, 1 reducer, 1 valve) |
+| Single-incident free endpoints / unique-neighbour terminals | 453 / 474 (21 masked by parallel members) |
+| Exact duplicate member endpoint groups | 53; all source-generated PIPE + INST pairs |
+| Explicit exact unjoined source references | 92 directed references; **46 unique reciprocal pairs** |
+| Near unjoined terminal pairs (audit radius 5 mm) | 50: 46 exact cross-line; 4 same-line near pairs |
+| Source branches with no exportable segment | 5 of 276 |
+| Unattached support source rows | 78 of 1,331; 1,253 associated records at 661 locations; no inferred mechanics |
+| Omitted source items | 131 zero-length source endpoint pairs (65 OLET, 34 INST/rigid, 18 elbow, 12 flange, 2 tee); not silently converted into members |
+
+The two split source branches have gap candidates of approximately 0.001 mm and 0.179 mm. The 46 reciprocal exact referenced pairs are strong **resolution candidates**, not generic proximity matches; the 53 overlap groups are generated pipe/instrument conflicts that need source precedence review. A separate repair decision can establish true source-backed joins, resolve instrument vs generated pipe authority, and review point fittings/supports. The validator does not remove or connect them. The current model's topology status is REVIEW_REQUIRED, not an analysis-ready network. Other branch reference dispositions include 70 exact shared anchors, 152 referenced target endpoint mismatches, 69 referenced items with no exported route, and declared/external terminals. The full machine report preserves branch/name/point/anchor IDs for review.
+
+Regression tests exercise disconnected source branches, reciprocal references, sub-mm gaps, parallel coincident members and masked terminals, orphan anchors/dangling validation and no mutation. Browser QA downloads an actionable report for both connected and disconnected source fixtures and then the target UI verifies the original export. This export validation is specific to 3DV; PipeComponentData is not modified.
