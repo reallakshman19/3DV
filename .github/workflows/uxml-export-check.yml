@@ -2,6 +2,11 @@ name: 3DV UXML interoperability
 on:
   pull_request:
     paths:
+      - 'stage/**'
+      - 'vendor/uxml-axes/**'
+      - 'vendor/graphic-mapping/**'
+      - 'converters/rmss-attribute-parser.js'
+      - 'tests/uxml/**'
       - 'stage/export/JsonViewerUxml*.js'
       - 'stage/ui/JsonViewer*.js'
       - 'tabs/viewer3d-json-tab-renderer.js'
@@ -33,6 +38,9 @@ jobs:
         run: |
           npm test
           node --test tests/viewer3d-json-tab-shell.test.js
+          node --test vendor/uxml-axes/uxml-axes.test.mjs
+          node tests/uxml/uxml-cases.mjs "$PWD" data/tmp-verify-managed-stage.json tests/uxml/known.rvm
+          node tests/uxml/import-check.mjs "$PWD" data/tmp-verify-managed-stage.json tests/uxml/known.rvm "$PIPECOMPONENTDATA_CHECKOUT"
       - name: Install pinned browser test dependencies
         run: |
           npm install --prefix "$RUNNER_TEMP/3dv-browser" --no-save playwright@1.56.1 three@0.160.1
@@ -43,14 +51,8 @@ jobs:
           PIPECOMPONENTDATA_CHECKOUT: ${{ github.workspace }}/pipecomponentdata
           THREEDV_EVIDENCE: ${{ github.workspace }}/uxml-browser-evidence
         run: |
-          python -m http.server 8081 --bind 127.0.0.1 > "$RUNNER_TEMP/3dv-preview.log" 2>&1 &
-          server=$!
-          (cd ../pipecomponentdata && python -m http.server 8082 --bind 127.0.0.1) > "$RUNNER_TEMP/pipecd-preview.log" 2>&1 &
-          target=$!
-          trap 'kill "$server" "$target" 2>/dev/null || true' EXIT
-          for i in {1..30}; do curl -fsS http://127.0.0.1:8081/ >/dev/null && curl -fsS http://127.0.0.1:8082/pipetools/index.html >/dev/null && break; sleep 1; done
-          PIPECOMPONENTDATA_URL="http://127.0.0.1:8082/pipetools/index.html?fresh=1" NODE_PATH="$RUNNER_TEMP/3dv-browser/node_modules" THREE_PACKAGE_ROOT="$RUNNER_TEMP/3dv-browser/node_modules/three" npm run test:uxml:browser
-          THREEDV_EVIDENCE="$GITHUB_WORKSPACE/uxml-browser-evidence/large-review" NODE_PATH="$RUNNER_TEMP/3dv-browser/node_modules" THREE_PACKAGE_ROOT="$RUNNER_TEMP/3dv-browser/node_modules/three" node tests/viewer3d-json-uxml-large-review-browser.mjs
+          export NODE_PATH="$RUNNER_TEMP/3dv-browser/node_modules" THREE_PACKAGE_ROOT="$RUNNER_TEMP/3dv-browser/node_modules/three"
+          node tests/uxml/browser-check.mjs . data/tmp-verify-managed-stage.json tests/uxml/known.rvm "$THREEDV_EVIDENCE"
       - uses: actions/upload-artifact@v4
         with:
           name: 3dv-uxml-interop-browser

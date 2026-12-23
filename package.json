@@ -9,7 +9,7 @@
     "test:evidence-ui": "node --experimental-default-type=module --test tests/viewer3d-json-rvm-evidence-ui-summary.test.js",
     "serve": "python -m http.server 8081",
     "test:uxml": "node --test tests/viewer3d-json-uxml-export.test.mjs",
-    "test:uxml:browser": "node tests/viewer3d-json-uxml-browser.mjs"
+    "test:uxml:browser": "node tests/uxml/browser-check.mjs . data/tmp-verify-managed-stage.json tests/uxml/known.rvm uxml-browser-evidence"
   },
   "engines": {
     "node": ">=20"
