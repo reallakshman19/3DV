@@ -161,7 +161,7 @@ test('explicit inline native source evidence allows reviewed generated pipe supp
 });
 test('nonzero gap requires explicit tolerance and individual selection; no fitting or unsupported lateral move',()=>{
   const tree=[{type:'BRANCH',name:'/L/B1',children:[span('PIPE','P1',p(0,0),p(100,0)),span('PIPE','P2',p(100.5,0),p(200,0))]}];
-  const m=stage(tree),normal=buildJsonViewerUxml(m,'',{previewRepair:true});assert.ok(normal.repairPlan.gapJoins[0].blocked);
+  const m=stage(tree),normal=buildJsonViewerUxml(m,'',{previewRepair:true,toleranceMm:0.2});assert.ok(normal.repairPlan.gapJoins[0].blocked);
   const preview=buildJsonViewerUxml(m,'',{previewRepair:true,toleranceMm:1}),row=preview.repairPlan.gapJoins[0];assert.equal(row.blocked,null);
   assert.equal(preview.audit.summary.connectedGroups,2);
   const repaired=buildJsonViewerUxml(m,'',{toleranceMm:1,repairSelection:[row.id]});
@@ -169,7 +169,7 @@ test('nonzero gap requires explicit tolerance and individual selection; no fitti
   assert.equal(repaired.graph.header.topologyRepair.actions[0].disposition,'USER_APPROVED_PIPE_ENDPOINT_TRANSLATION');
   assert.equal(repaired.graph.header.topologyRepair.actions[0].gapMm,0.5);
   assert.throws(()=>buildJsonViewerUxml(m,'',{toleranceMm:0.2,repairSelection:[row.id]}),/unavailable/);
-  assert.throws(()=>buildJsonViewerUxml(m,'',{previewRepair:true,toleranceMm:500}),/0–5/);
+  assert.throws(()=>buildJsonViewerUxml(m,'',{previewRepair:true,toleranceMm:500}),/0–7/);
   tree[0].children[1]=span('PIPE','P2',p(100,0.5),p(200,0.5));assert.ok(buildJsonViewerUxml(stage(tree),'',{previewRepair:true,toleranceMm:1}).repairPlan.gapJoins[0].blocked);
   tree[0].children[0]=span('GASK','G',p(0,0),p(100,0));tree[0].children[1]=span('VALV','V',p(100.5,0),p(200,0));
   assert.match(buildJsonViewerUxml(stage(tree),'',{previewRepair:true,toleranceMm:1}).repairPlan.gapJoins[0].blocked,/No movable straight pipe/);
@@ -380,4 +380,21 @@ test('support-preserving OLET remains a distinct opt-in and refuses mismatched s
   assert.deepEqual(r.graph.supports,b.graph.supports);assert.deepEqual(allPoints(r.graph),allPoints(b.graph));assert.equal(r.summary.appliedSupports,0);assert.equal(r.audit.summary.connectedGroups,b.audit.summary.connectedGroups-1);
   const changes=[x=>x[2].children[1].attributes.CREF='/WRONG',x=>x[3].attributes.HBOR='150mm',x=>x[3].children[1].attributes.OWNER='/WRONG',x=>x[3].children[1].attributes.LPOS=p(600,101),x=>x[3].children[1].attributes.SUPPORT_KIND='ANCHOR',x=>x[3].children[0].attributes.LPOS=p(640,200)];
   for(const change of changes){const x=create();change(x);assert.equal(plan(x).supportPreservingOlets.length,0);}
+});
+
+test('7 mm topology scan and default: exact inclusive boundary, no automatic move or widened support protection',()=>{
+  const tree=gap=>[{type:'BRANCH',name:'/G/B1',children:[span('PIPE','P1',p(0,0),p(100,0)),span('PIPE','P2',p(100+gap,0),p(200,0))]}];
+  for(const dist of [5.5,7]){
+    const m=stage(tree(dist)),source=JSON.stringify(m),base=buildJsonViewerUxml(m),r=buildJsonViewerUxml(m,'',{previewRepair:true}),row=r.repairPlan.gapJoins[0];
+    assert.equal(r.graph.header.connectivity.nearToleranceMm,7);assert.equal(r.repairPlan.toleranceMm,7);assert.equal(r.repairPlan.supportToleranceMm,0.5);
+    assert.equal(row.gapMm,dist);assert.equal(row.blocked,null);assert.equal(r.audit.summary.connectedGroups,2);assert.equal(base.text,r.text);
+    assert.ok(buildJsonViewerUxml(m,'',{previewRepair:true,toleranceMm:5}).repairPlan.gapJoins[0].blocked);
+    const applied=buildJsonViewerUxml(m,'',{repairSelection:[row.id]});assert.equal(applied.audit.summary.connectedGroups,1);
+    assert.equal(applied.graph.header.topologyRepair.toleranceMm,7);assert.equal(applied.graph.header.topologyRepair.actions[0].gapMm,dist);assert.equal(JSON.stringify(m),source);
+    assert.throws(()=>buildJsonViewerUxml(m,'',{previewRepair:true,toleranceMm:7.001}),/0–7/);
+  }
+  const outside=buildJsonViewerUxml(stage(tree(7.001)),'',{previewRepair:true});assert.equal(outside.repairPlan.gapJoins.length,0);
+  const protectedTree=tree(6);protectedTree[0].children.push(support('ANCHOR',p(106,0),{SUPPORT_KIND:'ANCHOR'}));assert.match(buildJsonViewerUxml(stage(protectedTree),'',{previewRepair:true}).repairPlan.gapJoins[0].blocked,/Protected/);
+  const lateral=tree(6);lateral[0].children[1]=span('PIPE','P2',p(100,6),p(200,6));assert.ok(buildJsonViewerUxml(stage(lateral),'',{previewRepair:true}).repairPlan.gapJoins[0].blocked);
+  const fitting=tree(6);fitting[0].children[1]=span('GASK','G',p(106,0),p(200,0));assert.ok(buildJsonViewerUxml(stage(fitting),'',{previewRepair:true}).repairPlan.gapJoins[0].blocked);
 });

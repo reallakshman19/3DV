@@ -1,3 +1,4 @@
+import {TOPOLOGY_CONNECTION_TOLERANCE_MM} from '../export/JsonViewerUxmlConnectivity.js';
 import {showJsonViewerUxmlGroupReview} from './JsonViewerUxmlGroupReview.js';
 import { buildJsonViewerUxml, requiresJsonViewerUxmlSourceAxis } from '../export/JsonViewerUxmlExport.js';
 import { showToast } from '../../core/toast.js';
@@ -12,12 +13,12 @@ export function showJsonViewerUxmlRepair(state,updateStatus){
     const model=state.model,previous=currentUxmlRepair(state);
     const up=previous?.sourceUp??(requiresJsonViewerUxmlSourceAxis(model)?window.prompt('UXML source elevation axis: enter +Z or +Y (no default).',''):undefined);
     if(up===null)return;
-    const sourceUp=up?.trim().toUpperCase(),options={sourceUp,previewRepair:true,toleranceMm:previous?.toleranceMm??0.2,supportToleranceMm:previous?.supportToleranceMm??0.5};
+    const sourceUp=up?.trim().toUpperCase(),options={sourceUp,previewRepair:true,toleranceMm:previous?.toleranceMm??TOPOLOGY_CONNECTION_TOLERANCE_MM,supportToleranceMm:previous?.supportToleranceMm??0.5};
     let base=buildJsonViewerUxml(model,state.sourceFileName,options),preview=null;
     const dialog=element('dialog');dialog.className='json-viewer-uxml-repair-dialog';dialog.setAttribute('aria-label','UXML topology repair');
     const head=element('h2','UXML topology repair');
     const note=element('p','Repairs affect only the derived UXML export, never the loaded 3D JSON. Exact reference joins move no geometry. Suppressing a duplicate retains the original source member as evidence. Nonzero gaps require individual selection; unsupported fitting moves stay blocked. Support recovery records locations only (FREE/unassessed); reference markers never create extra nodes. Tee and OLET junction candidates use exact source references, not proximity: added legs have unknown engineering section and require review. A separate support-preserving OLET action retains exact FREE attachment records and never activates restraints.');
-    const tol=element('input');tol.type='number';tol.min='0';tol.max='5';tol.step='any';tol.value=String(options.toleranceMm);tol.dataset.repairTolerance='';
+    const tol=element('input');tol.type='number';tol.min='0';tol.max=String(TOPOLOGY_CONNECTION_TOLERANCE_MM);tol.step='any';tol.value=String(options.toleranceMm);tol.dataset.repairTolerance='';
     const label=element('label','Connection tolerance (mm) ');label.append(tol);
     const supportTol=element('input');supportTol.type='number';supportTol.min='0';supportTol.max='0.5';supportTol.step='any';supportTol.value=String(options.supportToleranceMm);supportTol.dataset.supportRecoveryTolerance='';
     const supportLabel=element('label',' Support-location tolerance (mm) ');supportLabel.append(supportTol);

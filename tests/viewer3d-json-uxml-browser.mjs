@@ -111,6 +111,19 @@ try {
  await gap.uncheck();assert.equal(await dialog.getByRole('button',{name:'Apply repairs'}).isDisabled(),true);
  await gap.check();await dialog.getByRole('button',{name:'Preview selected repairs'}).click();await dialog.getByRole('button',{name:'Apply repairs'}).click();
  const gapOut=await download('gap-repair.uxml');assert.equal(gapOut.doc.nodes.length,3);
+ // Exactly 7 mm now scans by default, remains individually opt-in, and
+ // rejecting an invalid tolerance cannot enable preview or apply.
+ const sevenTree=[{type:'BRANCH',name:'/SEVEN/B1',children:[{type:'PIPE',name:'A',attributes:{TYPE:'PIPE',APOS:p(0,0),LPOS:p(100,0)}},{type:'PIPE',name:'B',attributes:{TYPE:'PIPE',APOS:p(107,0),LPOS:p(200,0)}}]}];
+ await load(sevenTree,'seven-mm.json');await repair.click();const tol7=dialog.locator('[data-repair-tolerance]');
+ assert.equal(await tol7.inputValue(),'7');assert.equal(await tol7.getAttribute('max'),'7');
+ assert.equal(await dialog.locator('[data-support-recovery-tolerance]').inputValue(),'0.5');
+ const gap7=dialog.locator('input[data-repair-id^="gap:"]');assert.equal(await gap7.count(),1);assert.equal(await gap7.isChecked(),false);assert.equal(await gap7.isDisabled(),false);
+ await tol7.fill('5');await dialog.getByRole('button',{name:'Refresh candidates'}).click();assert.equal(await gap7.isDisabled(),true);
+ await tol7.fill('7.01');await dialog.getByRole('button',{name:'Refresh candidates'}).click();assert.match(await dialog.locator('[data-repair-result]').innerText(),/0–7 mm/);assert.equal(await dialog.getByRole('button',{name:'Apply repairs'}).isDisabled(),true);
+ await tol7.fill('7');await dialog.getByRole('button',{name:'Refresh candidates'}).click();assert.equal(await gap7.isChecked(),false);await gap7.check();
+ await dialog.getByRole('button',{name:'Preview selected repairs'}).click();assert.match(await dialog.locator('[data-repair-result]').innerText(),/Connected groups: 2 → 1/);await page.screenshot({path:path.join(out,'seven-mm-explicit-preview.png')});
+ await dialog.getByRole('button',{name:'Apply repairs'}).click();const sevenOut=await download('seven-mm.uxml');assert.equal(sevenOut.doc.nodes.length,3);const sevenAudit=await auditDownload('seven-mm-connectivity.json');assert.equal(sevenAudit.repairReceipt.toleranceMm,7);assert.equal(sevenAudit.repairReceipt.actions[0].gapMm,7);
+ checks.push('7 mm default/cap, 5 mm exclusion, >7 refusal, explicit opt-in, actual export and receipt; support tolerance unchanged');
  await load(repairTree,'new-source.json');const fresh=await download('new-source.uxml');assert.equal(fresh.doc.nodes.length,4);
  checks.push('nonzero gap explicitly selected after tolerance, changed selection invalidates preview, source load clears repair');
  // Location-only recovery with independently selectable grouped station, SREF marker and tolerance cap.

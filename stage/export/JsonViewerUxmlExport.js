@@ -1,6 +1,6 @@
 import { TYPE_MAP, text, upper, sourcePoint, sourceAxes, sectionFromAttributes, circularElbow, distance } from './JsonViewerUxmlGeometry.js';
 import { associateSourceSupports } from './JsonViewerUxmlSupports.js';
-import { validateJsonViewerUxmlTopology } from './JsonViewerUxmlConnectivity.js';
+import { validateJsonViewerUxmlTopology, TOPOLOGY_CONNECTION_TOLERANCE_MM } from './JsonViewerUxmlConnectivity.js';
 import {buildJsonViewerUxmlGroupReview} from './JsonViewerUxmlGroupReview.js';
 import { planJsonViewerUxmlRepairs, applyJsonViewerUxmlRepairs } from './JsonViewerUxmlRepair.js';
 
@@ -148,7 +148,7 @@ export function buildJsonViewerUxml(model,sourceFileName='',options={}){
   let graph=toGraph(model,axis,nodes,pieces,supports,diagnostics,sourceFileName);
   let audit=validateJsonViewerUxmlTopology(graph,{model:effective,axis});
   if(!audit.ok)throw Error('UXML topology validation failed: '+audit.errors.slice(0,5).join('; '));
-  const repairPlan=options.previewRepair||options.repairSelection?.length?planJsonViewerUxmlRepairs(graph,audit,effective,{toleranceMm:options.toleranceMm??0.2,supportToleranceMm:options.supportToleranceMm??0.5,axis}):null;
+  const repairPlan=options.previewRepair||options.repairSelection?.length?planJsonViewerUxmlRepairs(graph,audit,effective,{toleranceMm:options.toleranceMm??TOPOLOGY_CONNECTION_TOLERANCE_MM,supportToleranceMm:options.supportToleranceMm??0.5,axis}):null;
   if(options.repairSelection?.length){
     const before=audit.summary;
     graph=applyJsonViewerUxmlRepairs(graph,repairPlan,options.repairSelection,{model:effective,axis});
@@ -159,7 +159,7 @@ export function buildJsonViewerUxml(model,sourceFileName='',options={}){
     audit.repairReceipt=graph.header.topologyRepair;
   }
   const sourceWarnings=diagnostics.length;
-  graph.header.connectivity={...audit.summary,sourceWarnings,auditWarnings:audit.diagnostics.length,nearToleranceMm:5,automaticRepair:false};
+  graph.header.connectivity={...audit.summary,sourceWarnings,auditWarnings:audit.diagnostics.length,nearToleranceMm:TOPOLOGY_CONNECTION_TOLERANCE_MM,automaticRepair:false};
   graph.diagnostics=[...graph.diagnostics,...audit.diagnostics];
   graph.lossContract=[{id:'3DV_CONNECTIVITY_REVIEW',scope:graph.header.topologyRepair?'Only explicit reviewed actions applied; source originals and aliases retained. No unsupported support/friction inference; independent engineering review required.':'No proximity welding, duplicate deletion or unsupported support/friction inference; run independent connectivity review before analysis.',status:audit.summary.status}];
   const stem=(text(sourceFileName||model.source?.fileName)||'3dv-model').replace(/\.[^.]+$/,'').replace(/[^a-zA-Z0-9_.-]+/g,'-')||'3dv-model';

@@ -1,6 +1,6 @@
 /** Explicit, derived-export-only topology reconciliation. Source JSON remains immutable. */
 import {planJunctionRepairs,applyJunctionRepairs} from './JsonViewerUxmlJunctionRepair.js';
-import {validateJsonViewerUxmlTopology} from './JsonViewerUxmlConnectivity.js';
+import {validateJsonViewerUxmlTopology,TOPOLOGY_CONNECTION_TOLERANCE_MM} from './JsonViewerUxmlConnectivity.js';
 import {planSupportLocations,applySupportLocations} from './JsonViewerUxmlSupportRecovery.js';
 import { distance, text, upper } from './JsonViewerUxmlGeometry.js';
 const unique=a=>[...new Set(a)];
@@ -15,9 +15,9 @@ const terminal=(ss,id)=>ss?.length&&unique(ss.map(s=>segmentEnds(s,id))).length=
 const orientation=(a,b)=>{const an=Math.hypot(...a),bn=Math.hypot(...b);return an&&bn?a.reduce((n,x,i)=>n+x*b[i],0)/(an*bn):0;};
 const vector=(a,b)=>a.map((v,i)=>v-b[i]);
 
-export function planJsonViewerUxmlRepairs(graph,audit,model,{toleranceMm=0.2,supportToleranceMm=0.5,axis}={}){
+export function planJsonViewerUxmlRepairs(graph,audit,model,{toleranceMm=TOPOLOGY_CONNECTION_TOLERANCE_MM,supportToleranceMm=0.5,axis}={}){
   if(!audit.ok)throw Error('Cannot repair invalid UXML topology.');
-  if(!Number.isFinite(toleranceMm)||toleranceMm<0||toleranceMm>5)throw Error('Connection tolerance must be 0–5 mm.');
+  if(!Number.isFinite(toleranceMm)||toleranceMm<0||toleranceMm>TOPOLOGY_CONNECTION_TOLERANCE_MM)throw Error('Connection tolerance must be 0–'+TOPOLOGY_CONNECTION_TOLERANCE_MM+' mm.');
   const anchors=byId(graph.anchors),segments=byId(graph.segments),source=byId(model.hierarchy.nodes),incident=new Map(graph.anchors.map(a=>[a.id,[]]));
   for(const s of graph.segments)for(const id of [s.startAnchorId,s.endAnchorId])incident.get(id).push(s);
   const supported=new Set(graph.supports.map(s=>s.supportAnchorId));
