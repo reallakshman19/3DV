@@ -75,7 +75,7 @@ function stageDiagnostics(primitives) {
 
 function sourceRef(entry, ledgerRecord) { return { kind: 'rvm-prim', recordOffset: Number(entry.recordOffset) || Number(ledgerRecord?.recordOffset) || 0, recordEndOffset: Number(entry.recordEndOffset) || Number(ledgerRecord?.recordEndOffset) || 0, parentPath: entry.parentPath || ledgerRecord?.parentPath || '/' }; }
 function attachPrimitiveIds(nodes, primitives, rootId) { const byId = new Map(nodes.map((node) => [node.id, node])); for (const primitive of primitives) if (primitive.nodeId !== rootId) byId.get(primitive.nodeId)?.primitiveIds.push(primitive.id); }
-function renderKindFor(code) { return ({ 2: 'BOX', 4: 'ELBOW', 7: 'FLANGE', 8: 'CYLINDER', 9: 'SPHERE', 11: 'FACET_GROUP' })[Number(code)] || 'UNKNOWN_DIAGNOSTIC'; }
+function renderKindFor(code) { return ({ 1: 'NATIVE_SHAPE', 3: 'NATIVE_SHAPE', 5: 'NATIVE_SHAPE', 6: 'NATIVE_SHAPE', 10: 'NATIVE_SHAPE', 2: 'BOX', 4: 'ELBOW', 7: 'FLANGE', 8: 'CYLINDER', 9: 'SPHERE', 11: 'FACET_GROUP' })[Number(code)] || 'UNKNOWN_DIAGNOSTIC'; }
 function rvmOnlySemantic() { return { source: 'rvm-only', confidence: 'limited' }; }
 function countBy(items, key) { return items.reduce((out, item) => { const text = String(item?.[key] ?? ''); if (text) out[text] = (out[text] || 0) + 1; return out; }, {}); }
 function countSeverity(messages) { return { info: 0, warning: messages.filter((m) => m.severity === 'warning').length, error: messages.filter((m) => m.severity === 'error').length }; }

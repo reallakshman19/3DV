@@ -18,6 +18,7 @@ export function createRvmWideRecordReaderReport(options = {}) {
     parserComplete: false,
     visualParityClaimed: false,
     records: { total: 0, byTag: emptyTagCounts() },
+    skippedRecords: {},
     hierarchy: { balanced: false, maxDepth: 0, unmatchedCntb: 0, unmatchedCnte: 0 },
     primitiveCodes: {},
     byteRanges: [],
@@ -36,6 +37,7 @@ export function readRvmWideRecords(input = {}) {
     if (!bytes.byteLength) return fail(report, 'RVM_WIDE_READER_EMPTY_BINARY', 'binary byteLength must be greater than zero');
     walkWideRecords(new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength), report, limitsOf(input));
     finishHierarchy(report);
+    for (const [tag, count] of Object.entries(report.skippedRecords)) report.warnings.push(diag('RVM_WIDE_READER_RECORD_SKIPPED', `${count} ${tag} record(s) of an unknown type were stepped over`, 'warning'));
   } catch (error) {
     report.errors.push(diag('RVM_WIDE_READER_FAILED', error?.message || String(error), 'error'));
   }
@@ -87,7 +89,12 @@ function walkWideRecords(view, report, limits) {
   let offset = findStartOffset(view, limits, report);
   while (canReadRecord(view, offset, state, limits)) {
     const record = readRecordHeader(view, offset);
-    if (!record.ok) return stop(report, record.code, record.message, 'error');
+    if (!record.ok) {
+      const next = skippedRecordEnd(view, offset, report);
+      if (!next) return stop(report, record.code, record.message, 'error');
+      state.seen.add(offset); state.index += 1; offset = next;
+      continue;
+    }
     state.seen.add(offset); state.index += 1;
     applyRecord(view, report, state, record);
     if (record.tag === 'END:') { report.hierarchy.unmatchedCntb = state.stack.length; return; }
@@ -95,6 +102,15 @@ function walkWideRecords(view, report, limits) {
     offset = record.nextOffset;
   }
   if (state.index >= limits.maxRecords) report.warnings.push(diag('RVM_WIDE_READER_RECORD_LIMIT_REACHED', `record walk stopped at maxRecords=${limits.maxRecords}`, 'warning'));
+}
+
+// A record type this reader does not know (for example INSU) is stepped over by its own stated end, and counted.
+function skippedRecordEnd(view, offset, report) {
+  const tag = readWideTag(view, offset);
+  const next = tag && offset + 20 <= view.byteLength ? view.getUint32(offset + 16, false) : 0;
+  if (next <= offset || !readWideTag(view, next)) return 0;
+  report.skippedRecords[tag] = (report.skippedRecords[tag] || 0) + 1;
+  return next;
 }
 
 function applyRecord(view, report, state, record) {

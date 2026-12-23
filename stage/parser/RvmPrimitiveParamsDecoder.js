@@ -1,6 +1,15 @@
 import { bboxDimensions } from './RvmPrimitiveTransformMath.js';
 
-export const RVM_PRIMITIVE_PARAM_SUPPORTED_CODES = Object.freeze([2, 4, 7, 8, 9, 11]);
+export const RVM_PRIMITIVE_PARAM_SUPPORTED_CODES = Object.freeze([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]);
+
+// Codes whose values are read in order: [name, scale it takes]. An angle takes none.
+const PLAIN_PARAMS = Object.freeze({
+  1: [['bottomX', 'x'], ['bottomY', 'y'], ['topX', 'x'], ['topY', 'y'], ['offsetX', 'x'], ['offsetY', 'y'], ['height', 'z']],
+  3: [['innerRadius', 'avg'], ['outerRadius', 'avg'], ['height', 'z'], ['angleRad', null]],
+  5: [['baseRadius', 'avg'], ['height', 'z']],
+  6: [['baseRadius', 'avg'], ['height', 'z']],
+  10: [['startX', 'x'], ['endX', 'x']],
+});
 
 export function isSupportedPrimitiveCode(code) {
   return RVM_PRIMITIVE_PARAM_SUPPORTED_CODES.includes(Number(code));
@@ -15,6 +24,7 @@ export function decodeRvmPrimitiveParams(code, values = [], context = {}) {
   if (nativeCode === 7) return decodeSnout(values, scale);
   if (nativeCode === 9) return decodeSphere(values, scale);
   if (nativeCode === 11) return { decoded: false, reason: 'code11-routed-to-facet-group-decoder' };
+  if (PLAIN_PARAMS[nativeCode]) return decodePlainParams(nativeCode, values, scale);
   return { decoded: false, reason: 'unsupported-native-code' };
 }
 
@@ -83,6 +93,13 @@ function decodeSphere(values, scale) {
   if (!Number.isFinite(diameter)) return { decoded: false, reason: 'code9-invalid-diameter' };
   const scaledDiameter = diameter * scale.avg;
   return { decoded: true, diameter: scaledDiameter, radius: scaledDiameter / 2, radiusSource: 'derived-from-native-diameter' };
+}
+
+function decodePlainParams(code, values, scale) {
+  const names = PLAIN_PARAMS[code];
+  const numbers = names.map((_, index) => finite(values[index]));
+  if (!numbers.every(Number.isFinite)) return { decoded: false, reason: `code${code}-requires-${names.length}-values` };
+  return { decoded: true, ...Object.fromEntries(names.map(([name, axis], index) => [name, numbers[index] * (axis ? scale[axis] : 1)])) };
 }
 
 function finite(value) {

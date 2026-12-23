@@ -17,6 +17,7 @@ export const STAGE_RENDER_RECIPES = Object.freeze([
   primitiveRecipe('primitive-tee-derived', 'TEE', 'any', false, false, 'procedural'),
   primitiveRecipe('primitive-flange-derived', 'FLANGE', 'any', false, false, 'procedural'),
   primitiveRecipe('primitive-facet-group-native', 'FACET_GROUP', 'any', true, false, 'mesh-chunk'),
+  primitiveRecipe('primitive-native-shape', 'NATIVE_SHAPE', 'any', true, false, 'procedural'),
   primitiveRecipe('primitive-mesh-chunk-native', 'MESH_CHUNK', 'any', true, false, 'mesh-chunk'),
   primitiveRecipe('primitive-unknown-diagnostic-bbox', 'UNKNOWN_DIAGNOSTIC', 'any', false, true, 'bbox'),
   Object.freeze({ id: 'primitive-hidden', scope: PRIMITIVE_SCOPE, quality: 'hidden', requiresNativeGeometry: false, diagnosticOnly: false, output: 'hidden' }),
@@ -36,6 +37,7 @@ export const STAGE_RENDER_RECIPE_BY_KIND = Object.freeze({
   TEE: recipeById('primitive-tee-derived'),
   FLANGE: recipeById('primitive-flange-derived'),
   FACET_GROUP: recipeById('primitive-facet-group-native'),
+  NATIVE_SHAPE: recipeById('primitive-native-shape'),
   MESH_CHUNK: recipeById('primitive-mesh-chunk-native'),
   UNKNOWN_DIAGNOSTIC: recipeById('primitive-unknown-diagnostic-bbox'),
 });

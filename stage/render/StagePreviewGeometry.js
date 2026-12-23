@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { facetGeometry, nativeShapeObject, snoutGeometry } from './StageNativeShapes.js';
 
 const COLORS = {
   native: 0x60a5fa,
@@ -19,6 +20,7 @@ export function createPreviewObject(entry, primitive) {
   if (entry.renderKind === RK_F) return flangeObject(entry, primitive);
   if (entry.renderKind === 'FACET_GROUP') return facetGroupObject(entry, primitive);
   if (entry.renderKind === 'ELBOW') return elbowObject(entry, primitive);
+  if (entry.renderKind === 'NATIVE_SHAPE') return nativeShapeObject(primitive?.native?.code, primitive?.nativeParams || {}, placementMatrix(primitive), COLORS.native);
   return bboxWire(entry.bboxWorld, COLORS.diagnostic);
 }
 
@@ -64,7 +66,7 @@ function placementMatrix(primitive) {
   const s2 = Math.hypot(m[6], m[7], m[8]) || 1;
   const isIdentity = s0 === 1 && s1 === 1 && s2 === 1 && m[9] === 0 && m[10] === 0 && m[11] === 0
     && m[0] === 1 && m[4] === 1 && m[8] === 1;
-  if (isIdentity) return null;
+  if (isIdentity && !(primitive?.native?.code > 0)) return null;
   return new THREE.Matrix4().set(
     m[0] / s0, m[3] / s1, m[6] / s2, m[9],
     m[1] / s0, m[4] / s1, m[7] / s2, m[10],
@@ -191,9 +193,7 @@ function flangeObject(entry, primitive) {
   // local +Z, radiusBottom at -Z) and place it with the native transform, preserving orientation.
   const placement = placementMatrix(primitive);
   if (placement && positive(height) && (positive(radiusBottom) || positive(radiusTop))) {
-    const geometry = new THREE.CylinderGeometry(Math.max(radiusTop, 0.0001), Math.max(radiusBottom, 0.0001), height, 24, 1);
-    geometry.rotateX(Math.PI / 2);
-    return placedMesh(geometry, placement, COLORS.native);
+    return placedMesh(snoutGeometry(params), placement, COLORS.native);
   }
   if (!isBbox(bbox) || !positive(height) || !(positive(radiusBottom) || positive(radiusTop))) return bboxWire(bbox, COLORS.diagnostic);
   const size = bboxSize(bbox);
@@ -221,9 +221,11 @@ function facetGroupObject(entry, primitive) {
   const params = primitive?.nativeGeometry?.nativeParams || primitive?.nativeParams || primitive?.params || {};
   const facetGroup = params.facetGroup || primitive?.geometry?.facetGroup;
   const transform3x4 = primitive?.transform?.matrix3x4 || primitive?.nativeGeometry?.transform3x4 || primitive?.transform3x4;
-  const geometry = facetGroupGeometry(facetGroup, transform3x4);
+  const geometry = facetGeometry(facetGroup);
   if (!geometry) return facetProxy(entry.bboxWorld);
+  if (isMatrix3x4(transform3x4)) geometry.applyMatrix4(matrix4FromCppMat3x4(transform3x4));
   const mesh = new THREE.Mesh(geometry, material(COLORS.box));
+  mesh.material.side = THREE.DoubleSide; // Facets in an RVM may be wound either way.
   return mesh;
 }
 
