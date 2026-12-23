@@ -9,15 +9,16 @@ export function renderHiddenList(target, rows) {
   target.replaceChildren();
   const title = document.createElement('div');
   title.className = 'json-viewer-hidden-title';
-  title.textContent = rows.length ? `Hidden (${rows.length})` : 'Hidden (0)';
+  title.textContent = `Hidden (${rows.length})`;
   target.appendChild(title);
   for (const row of rows) {
     const item = document.createElement('button');
     item.type = 'button';
     item.className = 'json-viewer-hidden-row';
-    item.dataset.restoreRefType = row.ref?.type || '';
+    item.dataset.restoreRefType = row.ref?.type || 'isolate';
     item.dataset.restoreRefId = row.ref?.id || '';
     item.textContent = row.label;
+    item.title = `Show ${row.label}`;
     target.appendChild(item);
   }
 }

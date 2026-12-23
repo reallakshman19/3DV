@@ -1,3 +1,5 @@
+import { createHiddenTest } from '../render/StagePreviewVisibilityTools.js';
+
 /**
  * Renders the Stage JSON component tree.
  * Parameters: target element, StageModel, selected ref, and optional visibility/tag/filter state.
@@ -8,8 +10,8 @@
 function row(type, id, label, depth, selectedRef, meta, title, viewState, enrichedAttributes) {
   const ref = { type, id };
   const key = `${type}:${id}`;
-  const tagged = tagKeys(viewState).has(key);
-  const hidden = isHidden(ref, viewState);
+  const tagged = viewState.tagKeySet.has(key);
+  const hidden = viewState.isHidden(ref);
   if (!passesFilter(type, key, hidden, tagged, selectedRef, viewState)) return null;
   const item = document.createElement('div');
   item.className = `json-viewer-tree-item${hidden ? ' is-hidden-row' : ''}${tagged ? ' is-tagged-row' : ''}`;
@@ -123,7 +125,8 @@ function renderNodeRows(fragment, node, context, selectedRef, depth, viewState) 
   for (const child of context.byParent.get(node.id) || []) renderNodeRows(fragment, child, context, selectedRef, depth + 1, viewState);
 }
 
-export function renderHierarchyTree(target, model, selectedRef, viewState) {
+export function renderHierarchyTree(target, model, selectedRef, state) {
+  const viewState = { ...state, isHidden: createHiddenTest(state?.visibility, model), tagKeySet: tagKeys(state) };
   target.replaceChildren();
   if (!model) {
     const empty = document.createElement('div'); empty.className = 'json-viewer-empty-state'; empty.textContent = 'No staged model loaded'; target.appendChild(empty); return;
@@ -157,13 +160,7 @@ function emptyForFilter() {
 }
 
 function tagKeys(viewState) {
-  if (viewState?.tagKeySet) return viewState.tagKeySet;
   return new Set((viewState?.tags || []).map((tag) => tag.ref?.type && tag.ref?.id ? `${tag.ref.type}:${tag.ref.id}` : '').filter(Boolean));
-}
-
-function isHidden(ref, viewState) {
-  const key = `${ref.type}:${ref.id}`;
-  return viewState?.hiddenKeys?.has?.(key) || (viewState?.isolateKeys?.size && !viewState.isolateKeys.has(key));
 }
 
 function passesFilter(type, key, hidden, tagged, selectedRef, viewState) {

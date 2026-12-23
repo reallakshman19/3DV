@@ -12,11 +12,43 @@
 .json-viewer-command-ribbon {
   align-items: stretch;
   flex-wrap: nowrap;
-  gap: 8px;
+  gap: 5px;
   padding: 7px 10px;
   background: #1a2029;
   border-bottom: 1px solid rgba(190, 206, 225, 0.16);
-  overflow-x: auto;
+  min-width: 0; /* Lets the ribbon be narrower than its groups, so the overflow can be measured. */
+}
+
+/* Command groups that do not fit on the ribbon; see JsonViewerToolbarOverflow.js. */
+.json-viewer-more { position: relative; display: flex; margin-left: auto; }
+.json-viewer-more[hidden], .json-viewer-more-menu[hidden] { display: none; }
+.json-viewer-more-toggle {
+  padding: 0 12px;
+  border: 1px solid rgba(148, 163, 184, 0.3);
+  border-radius: 8px;
+  background: #202936;
+  color: #dbe7f3;
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.json-viewer-more-toggle:hover, .json-viewer-more-toggle[aria-expanded="true"] { border-color: rgba(45, 212, 191, 0.65); background: #17313a; }
+.json-viewer-more-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 40;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  width: max-content;
+  max-width: min(620px, calc(100vw - 24px));
+  padding: 8px;
+  border: 1px solid rgba(148, 163, 184, 0.35);
+  border-radius: 8px;
+  background: #1a2029;
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.5);
 }
 
 .json-viewer-command-group {
@@ -48,8 +80,8 @@
   grid-template-rows: 18px 13px;
   place-items: center;
   gap: 3px;
-  width: 44px;
-  min-width: 44px;
+  width: 42px;
+  min-width: 42px;
   min-height: 39px;
   padding: 3px;
   border-radius: 7px;
@@ -213,6 +245,12 @@
   display: grid;
   gap: 4px;
   padding: 0 10px 8px;
+  position: sticky; /* Stays in view while the tree below scrolls. */
+  top: 0;
+  z-index: 2;
+  max-height: 150px;
+  overflow-y: auto;
+  background: #0f1622;
 }
 
 .json-viewer-hidden-title {

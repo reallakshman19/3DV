@@ -48,6 +48,7 @@ function restore(state, snap) {
   if (!snap || typeof snap !== 'object') return;
   state.selectedRef = cloneRef(snap.selectedRef);
   state.selectedRefs = (snap.selectedRefs || []).map(cloneRef).filter(Boolean);
+  state.selectedKeys = new Set(state.selectedRefs.map((ref) => `${ref.type}:${ref.id}`));
   state.visibility = { hiddenKeys: new Set(snap.visibility?.hiddenKeys || []), isolateKeys: new Set(snap.visibility?.isolateKeys || []) };
   state.clip = snap.clip || state.clip;
   state.tags = snap.tags || [];

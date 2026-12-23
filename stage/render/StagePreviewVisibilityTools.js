@@ -1,3 +1,5 @@
+import { ancestorKeys, hasAncestorIn, stageModelTree } from './StageModelTree.js';
+
 /**
  * Stage JSON preview visibility helpers.
  * Parameters: renderer state, StageModel, selection refs, and a visibility state with hiddenKeys/isolateKeys sets.
@@ -15,18 +17,43 @@ export function stageRefKey(ref) {
 }
 
 // refs may be one ref or an array, so a command applies to the whole selection in one step.
-export function createNextVisibilityState(visibility, command, refs) {
+// Hiding an item covers everything below it, so hiddenKeys keeps only the topmost hidden items.
+export function createNextVisibilityState(visibility, command, refs, model) {
   const next = { hiddenKeys: new Set(visibility?.hiddenKeys || []), isolateKeys: new Set(visibility?.isolateKeys || []) };
+  const { hiddenKeys, isolateKeys } = next;
   const keys = (Array.isArray(refs) ? refs : [refs]).map(stageRefKey).filter(Boolean);
-  if (command === 'hide') for (const key of keys) next.hiddenKeys.add(key);
-  if (command === 'unhide') for (const key of keys) next.hiddenKeys.delete(key);
+  const tree = stageModelTree(model);
+  if (command === 'hide') {
+    for (const key of keys) hiddenKeys.add(key);
+    for (const key of hiddenKeys) if (hasAncestorIn(tree, key, hiddenKeys)) hiddenKeys.delete(key);
+  }
+  if (command === 'unhide') {
+    for (const key of keys) {
+      if (hasAncestorIn(tree, key, hiddenKeys)) splitHiddenAncestor(tree, key, hiddenKeys);
+      hiddenKeys.delete(key);
+      if (key.startsWith('root:')) isolateKeys.clear();
+      else if (isolateKeys.size && !hasAncestorIn(tree, key, isolateKeys)) isolateKeys.add(key);
+    }
+    const shown = new Set(keys);
+    for (const key of hiddenKeys) if (hasAncestorIn(tree, key, shown)) hiddenKeys.delete(key);
+  }
   if (command === 'isolate' && keys.length) next.isolateKeys = new Set(keys);
   if (command === 'show-all') {
-    next.hiddenKeys.clear();
-    next.isolateKeys.clear();
+    hiddenKeys.clear();
+    isolateKeys.clear();
   }
-  if (command === 'clear-isolate') next.isolateKeys.clear();
+  if (command === 'clear-isolate') isolateKeys.clear();
   return next;
+}
+
+// To show one item inside a hidden branch, hide everything beside it instead of the branch itself.
+function splitHiddenAncestor(tree, key, hiddenKeys) {
+  const path = [key, ...ancestorKeys(tree, key)];
+  const top = path.findIndex((step, index) => index > 0 && hiddenKeys.has(step));
+  for (let i = top; i > 0; i -= 1) {
+    hiddenKeys.delete(path[i]);
+    for (const child of tree.children.get(path[i])) hiddenKeys.add(child);
+  }
 }
 
 export function applyStagePreviewVisibility(rendererState, model, visibility) {
@@ -47,7 +74,7 @@ export function collectObjectsForRef(rendererState, model, ref) {
 
 export function collectObjectsForKey(rendererState, model, key) {
   if (!rendererState?.objectIndex || !key) return [];
-  const [type, id] = key.split(':');
+  const { type, id } = refFromKey(key);
   if (type === 'root') return collectAllObjects(rendererState);
   if (type === 'primitive') return asArray(rendererState.objectIndex.primitiveId.get(id));
   if (type === 'component') return asArray(rendererState.objectIndex.componentId.get(id));
@@ -63,19 +90,26 @@ export function visibilityStats(rendererState) {
 }
 
 export function hiddenVisibilityRows(model, visibility) {
-  const rows = [];
+  const isolated = visibility?.isolateKeys?.size || 0;
+  const rows = isolated ? [{ key: 'isolate', ref: null, label: `Everything except ${isolated} isolated item${isolated === 1 ? '' : 's'}` }] : [];
   for (const key of visibility?.hiddenKeys || []) {
     const ref = refFromKey(key);
-    const item = itemForRef(model, ref);
-    rows.push({ key, ref, label: labelForItem(item, ref) });
+    rows.push({ key, ref, label: labelForRef(model, ref) });
   }
   return rows;
 }
 
-export function isRefHiddenByVisibility(ref, visibility) {
-  const key = stageRefKey(ref);
-  if (!key) return false;
-  return Boolean(visibility?.hiddenKeys?.has?.(key) || (visibility?.isolateKeys?.size && !visibility.isolateKeys.has(key)));
+// Returns a test that is true for an item with nothing left to see because of Hide or Isolate.
+export function createHiddenTest(visibility, model) {
+  const hiddenKeys = visibility?.hiddenKeys || new Set(), isolateKeys = visibility?.isolateKeys || new Set();
+  const tree = stageModelTree(model);
+  const aboveIsolated = new Set([...isolateKeys].flatMap((key) => ancestorKeys(tree, key)));
+  return (ref) => {
+    const key = stageRefKey(ref);
+    if (!key) return false;
+    if (hiddenKeys.has(key) || hasAncestorIn(tree, key, hiddenKeys)) return true;
+    return isolateKeys.size > 0 && !isolateKeys.has(key) && !aboveIsolated.has(key) && !hasAncestorIn(tree, key, isolateKeys);
+  };
 }
 
 function objectsForKeys(rendererState, model, keys) {
@@ -87,26 +121,15 @@ function objectsForKeys(rendererState, model, keys) {
 function collectNodeObjects(rendererState, model, nodeId) {
   const ids = descendantNodeIds(model, nodeId);
   const objects = [];
-  for (const id of ids) objects.push(...asArray(rendererState.objectIndex.nodeId.get(id)));
+  for (const id of ids) for (const object of asArray(rendererState.objectIndex.nodeId.get(id))) objects.push(object);
   return uniqueObjects(objects);
 }
 
 function descendantNodeIds(model, nodeId) {
-  const ids = new Set([nodeId]);
-  const children = new Map();
-  for (const node of model?.hierarchy?.nodes || []) {
-    const parent = node.parentId || model?.hierarchy?.rootId || 'node-root';
-    if (!children.has(parent)) children.set(parent, []);
-    children.get(parent).push(node.id);
-  }
-  const stack = [...(children.get(nodeId) || [])];
-  while (stack.length) {
-    const id = stack.pop();
-    if (!id || ids.has(id)) continue;
-    ids.add(id);
-    stack.push(...(children.get(id) || []));
-  }
-  return ids;
+  const { children } = stageModelTree(model);
+  const keys = new Set([`node:${nodeId}`]);
+  for (const key of keys) for (const child of children.get(key) || []) if (child.startsWith('node:')) keys.add(child);
+  return Array.from(keys, (key) => key.slice('node:'.length));
 }
 
 function collectAllObjects(rendererState) {
@@ -141,6 +164,9 @@ function itemForRef(model, ref) {
   return null;
 }
 
-function labelForItem(item, ref) {
-  return item?.name || item?.semanticType || item?.kind || item?.id || ref?.id || 'hidden item';
+function labelForRef(model, ref) {
+  const item = itemForRef(model, ref);
+  const label = item?.name || item?.semanticType || item?.kind || item?.renderKind || ref?.id || 'hidden item';
+  const owner = ref?.type === 'primitive' && model?.hierarchy?.nodes?.find((node) => node.id === item?.nodeId);
+  return owner ? `${label} of ${owner.name || owner.id}` : label;
 }

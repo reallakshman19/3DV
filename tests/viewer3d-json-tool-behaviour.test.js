@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { formatStageDistance, metresPerUnit } from '../stage/render/StageUnits.js';
 import { buildJsonSearchIndex, searchJsonIndex } from '../stage/render/StagePreviewObjectSearch.js';
-import { applyStagePreviewVisibility, createNextVisibilityState, createStageVisibilityState } from '../stage/render/StagePreviewVisibilityTools.js';
+import { applyStagePreviewVisibility, createHiddenTest, createNextVisibilityState, createStageVisibilityState, hiddenVisibilityRows } from '../stage/render/StagePreviewVisibilityTools.js';
 import { createJsonViewerHistory, pushJsonViewerUndo, undoJsonViewerState } from '../stage/ui/JsonViewerUndoHistory.js';
 import { buildRvmConverterJsonPayload } from '../stage/export/RvmConverterJsonExport.js';
 
@@ -58,6 +58,26 @@ assert.deepEqual(visibleAfter(createNextVisibilityState(start, 'hide', primitive
 const isolated = createNextVisibilityState(start, 'isolate', [node('b1'), primitive('p3')]);
 assert.deepEqual(visibleAfter(isolated), ['p1', 'p2', 'p3']);
 assert.deepEqual(visibleAfter(createNextVisibilityState(start, 'isolate', [node('b2')])), ['p3']);
+
+// Hide and Isolate follow the hierarchy: the tree, the Hidden list and the 3D view must agree.
+const change = (state, command, ...refs) => createNextVisibilityState(state, command, refs, model);
+const hiddenRefs = (state) => ['b1', 's1', 's2', 'b2', 's3'].filter((id) => createHiddenTest(state, model)(node(id)));
+const labels = (state) => hiddenVisibilityRows(model, state).map((row) => row.label);
+const branchHidden = change(start, 'hide', node('s1'), node('b1'), node('s2'));
+assert.deepEqual(hiddenRefs(branchHidden), ['b1', 's1', 's2'], 'everything below a hidden branch is hidden');
+assert.deepEqual(labels(branchHidden), ['/LINE/B1'], 'the list shows the branch once');
+const oneShown = change(branchHidden, 'unhide', node('s1'));
+assert.deepEqual([visibleAfter(oneShown), hiddenRefs(oneShown), labels(oneShown)], [['p1', 'p3'], ['s2'], ['SUPPORT 2']], 'one item can be shown inside a hidden branch');
+assert.deepEqual(visibleAfter(change(oneShown, 'unhide', node('b1'))), ['p1', 'p2', 'p3'], 'showing a branch shows everything below it');
+const deep = change(change(start, 'hide', { type: 'root', id: 'node-root' }), 'unhide', primitive('p2'));
+assert.deepEqual(visibleAfter(deep), ['p2']);
+assert.deepEqual(hiddenVisibilityRows(model, change(start, 'hide', primitive('p1'))).map((row) => row.label.endsWith(' of SUPPORT 1')), [true]);
+const branchIsolated = change(start, 'isolate', node('b1'));
+assert.deepEqual(hiddenRefs(branchIsolated), ['b2', 's3'], 'items inside an isolated branch are visible');
+assert.deepEqual(hiddenRefs(change(start, 'isolate', node('s1'))), ['s2', 'b2', 's3'], 'a branch holding an isolated item is not hidden');
+assert.deepEqual(labels(branchIsolated), ['Everything except 1 isolated item']);
+assert.deepEqual(visibleAfter(change(branchIsolated, 'unhide', node('s3'))), ['p1', 'p2', 'p3'], 'Show brings an item back into an isolated view');
+assert.deepEqual(visibleAfter(change(branchIsolated, 'clear-isolate')), ['p1', 'p2', 'p3']);
 assert.deepEqual(visibleAfter(createNextVisibilityState(isolated, 'show-all')), ['p1', 'p2', 'p3']);
 const state = { history: createJsonViewerHistory(), visibility: isolated, clip: {}, tags: [] };
 pushJsonViewerUndo(state);

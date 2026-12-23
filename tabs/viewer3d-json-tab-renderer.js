@@ -120,7 +120,7 @@ function syncPreviewTools(preview, state) {
   state.visibilityStats = applyStagePreviewVisibility(preview, state.model, state.visibility);
   state.clipResult = applyStagePreviewClip(preview, state.clip);
   renderStagePreviewTags(preview, state.tags, state.tagDraft);
-  requestStagePreviewRender(preview);
+  updateStagePreviewSelection(preview, state.model); // Redraws, and outlines only what is still visible.
 }
 
 function renderEvidencePanels(handles, state) {
@@ -159,7 +159,7 @@ function updateStatus(handles, state) {
   handles.objectsText.textContent = `objects: ${(state.renderPlan?.entries || []).filter((entry) => entry.output !== 'hidden').length}`;
   const stats = state.visibilityStats || visibilityStats(state.previewRenderer);
   handles.visibleText.textContent = `visible: ${stats.visible || 0}/${stats.total || 0}`;
-  handles.hiddenText.textContent = `hidden: ${state.visibility?.hiddenKeys?.size || stats.hidden || 0}`;
+  handles.hiddenText.textContent = `hidden: ${stats.hidden || 0}`;
   handles.clipText.textContent = state.clipResult?.summary || clipSummary(state.clip);
   handles.tagText.textContent = `tags: ${tagOverlaySummary(state.tags, state.tagDraft)}`;
   handles.unitsText.textContent = `units: ${model?.source?.units || 'mm'}`;
@@ -179,7 +179,7 @@ function renderSidePanels(handles, state) {
   renderTagsPanel(handles.tagsPanel, state.tags, state.tagDraft, state.tagCapture, state.sourceFileName);
   renderClipPanel(handles.clipPanel, state.clip, state.clipResult);
   renderDiagnostics(handles.diagnosticsPanel, state.model?.diagnostics, state.validationErrors, state.renderPlan?.diagnostics || [], state.workerDiagnostics);
-  renderHiddenList(handles.hiddenList, hiddenVisibilityRows(state.model, state));
+  renderHiddenList(handles.hiddenList, hiddenVisibilityRows(state.model, state.visibility));
   renderJsonViewerEnrichmentPanel(handles.enrichmentPanel, state.model, state.selectedRef, state.enrichment);
   for (const button of handles.shell.querySelectorAll('[data-component-filter]')) button.classList.toggle('is-active', button.dataset.componentFilter === state.componentFilter);
   renderDrawerContent(handles.bottomDrawerContent, state);
@@ -190,7 +190,7 @@ function applyPreviewSelection(input, handles, state) {
   if (Array.isArray(input)) { state.selectedRefs = input; state.selectedRef = input[0] || null; } 
   else { state.selectedRef = input; state.selectedRefs = input ? [input] : []; } 
   state.selectedKeys = new Set(state.selectedRefs.map(ref => `${ref.type}:${ref.id}`));
-  if (state.previewRenderer) updateStagePreviewSelection(state.previewRenderer, state.model); 
+  if (state.previewRenderer) { Object.assign(state.previewRenderer, { selectedRef: state.selectedRef, selectedRefs: state.selectedRefs }); updateStagePreviewSelection(state.previewRenderer, state.model); }
   updateStatus(handles, state); 
   renderSidePanels(handles, state);
   requestAnimationFrame(() => {
@@ -266,7 +266,7 @@ function loadQueryArtifact(handles, state) {
     });
 }
 function resetForWorkerFile(state, fileName, statusText) { disposeWorkerClient(state); resetToolState(state); clearLoadedModel(state, fileName); state.workerDiagnostics = []; state.workerDiagnosticKeys = new Set(); state.activePanel = 'diagnostics'; state.statusText = statusText; }
-function resetToolState(state) { state.visibility = createStageVisibilityState(); state.clip = createStageClipState(); state.clipResult = null; state.visibilityStats = { total: 0, visible: 0, hidden: 0 }; state.tags = []; state.tagDraft = null; state.tagCapture = { active: false, anchor: null }; state.componentFilter = 'all'; state.boxSelectActive = false; state.marqueeActive = false; state.measureActive = false; }
+function resetToolState(state) { state.visibility = createStageVisibilityState(); state.clip = createStageClipState(); state.clipResult = null; state.visibilityStats = { total: 0, visible: 0, hidden: 0 }; state.tags = []; state.tagDraft = null; state.tagCapture = { active: false, anchor: null }; state.componentFilter = 'all'; state.selectedKeys = new Set(); state.boxSelectActive = false; state.marqueeActive = false; state.measureActive = false; }
 async function runWorkerJob(job, handles, state, applyResult) { state.activeJobId = job.jobId; try { const result = await runStageWorkerClientJob(ensureWorkerClient(handles, state), job); if (state.activeJobId === job.jobId) await applyResult(result); } catch (error) { if (state.activeJobId === job.jobId) applyWorkerFailure({ error: { code: 'STAGE_WORKER_CLIENT_ERROR', message: error?.message || String(error) } }, handles, state, job.kind); } }
 async function hashStageJsonText(file, text) { return hashBytes(file, new TextEncoder().encode(text), 'stage-json'); }
 async function hashArrayBuffer(file, arrayBuffer, kind) { return hashBytes(file, new Uint8Array(arrayBuffer), kind); }
@@ -384,7 +384,7 @@ export function renderViewer3DJson(root) {
             m.closeSearch();
           } else if (result.action === 'hide') {
             api.recordUndo();
-            state.visibility = createNextVisibilityState(state.visibility, 'hide', result.ref);
+            state.visibility = createNextVisibilityState(state.visibility, 'hide', result.ref, state.model);
             state.statusText = `Hidden ${result.ref.type} ${result.ref.id}`;
             api.syncPreviewTools(); api.renderSidePanels();
           } else if (result.action === 'copy') {
@@ -420,7 +420,7 @@ export function renderViewer3DJson(root) {
   };
   state.controller = createJsonViewerInteractionController(handles, state, api);
   handles.qualitySelect.value = state.renderQuality; const cleanup = state.controller.wireEvents(); renderAll(handles, state); loadQueryArtifact(handles, state);
-  return () => { cleanup(); import('../stage/ui/JsonViewerSearchDialog.js').then((m) => m.closeSearch()); disposeWorkerClient(state); disposePreview(state); };
+  return () => { cleanup(); handles.disposeToolbarOverflow(); import('../stage/ui/JsonViewerSearchDialog.js').then((m) => m.closeSearch()); disposeWorkerClient(state); disposePreview(state); };
 }
 
 function applyEnrichment(handles, state, api) {

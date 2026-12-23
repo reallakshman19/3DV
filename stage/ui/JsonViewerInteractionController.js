@@ -1,6 +1,6 @@
-import { fitStagePreviewToSelection, updateStagePreviewSelection } from '../render/StageThreePreviewRenderer.js';
+import { fitStagePreviewToSelection } from '../render/StageThreePreviewRenderer.js';
 import { clipSummary, createNextClipState } from '../render/StagePreviewClipTools.js';
-import { createNextVisibilityState, isRefHiddenByVisibility } from '../render/StagePreviewVisibilityTools.js';
+import { createNextVisibilityState, createHiddenTest } from '../render/StagePreviewVisibilityTools.js';
 import { parseJsonViewerTags, serializeJsonViewerTags } from './JsonViewerTagXml.js';
 import { updateJsonViewerEnrichmentTokens } from './JsonViewerEnrichmentPanel.js';
 import { updateClipPanel } from './JsonViewerToolsPanels.js';
@@ -49,38 +49,18 @@ export function createJsonViewerInteractionController(handles, state, api) {
       const mode = action.replace('multi-select-', '');
       if (mode === 'all') {
         const visibleCheckboxes = Array.from(handles.hierarchyList.querySelectorAll('.json-viewer-tree-checkbox')).filter(cb => cb.closest('.json-viewer-tree-item').style.display !== 'none');
-        state.selectedKeys = new Set(visibleCheckboxes.map(cb => `${cb.dataset.checkType}:${cb.dataset.checkId}`));
-      } else if (mode === 'clear') {
-        state.selectedKeys = new Set();
-      } else if (mode === 'hide') {
-        if (!state.selectedKeys?.size) return;
-        state.selectedKeys.forEach(key => {
-          const [type, id] = key.split(':');
-          state.visibility = createNextVisibilityState(state.visibility, 'hide', { type, id });
-        });
-      } else if (mode === 'show') {
-        if (!state.selectedKeys?.size) return;
-        state.selectedKeys.forEach(key => {
-          const [type, id] = key.split(':');
-          state.visibility = createNextVisibilityState(state.visibility, 'unhide', { type, id });
-        });
-      } else if (mode === 'fit') {
-        if (!state.selectedKeys?.size) return;
-        const refs = Array.from(state.selectedKeys).map(key => { const [type, id] = key.split(':'); return { type, id }; });
-        api.applyPreviewSelection(refs);
-        return api.runPreviewCommand('fit-selection');
+        return api.applyPreviewSelection(visibleCheckboxes.map((cb) => ({ type: cb.dataset.checkType, id: cb.dataset.checkId })));
       }
-      api.syncPreviewTools(); api.renderSidePanels(); return;
+      if (mode === 'clear') return clearSelection(state, api);
+      if (!state.selectedKeys?.size) return;
+      if (mode === 'fit') return api.runPreviewCommand('fit-selection');
+      applyVisibilityAction(mode === 'hide' ? 'hide-selection' : 'unhide-selection', state, api);
+      return;
     }
     if (action === 'apply-quality') {
       const q = handles.qualityOverrideSelect.value;
       if (q === 'hidden') {
-        if (!state.selectedKeys?.size) return;
-        state.selectedKeys.forEach(key => {
-          const [type, id] = key.split(':');
-          state.visibility = createNextVisibilityState(state.visibility, 'hide', { type, id });
-        });
-        api.syncPreviewTools(); api.renderSidePanels();
+        if (state.selectedKeys?.size) applyVisibilityAction('hide-selection', state, api);
       } else {
         if (!state.selectedKeys?.size) return;
         state.selectedKeys.forEach(key => {
@@ -159,17 +139,7 @@ export function createJsonViewerInteractionController(handles, state, api) {
       if (isChecked) state.selectedKeys.add(key);
       else state.selectedKeys.delete(key);
     }
-    state.selectedRefs = Array.from(state.selectedKeys).map(k => { const [type, id] = k.split(':'); return { type, id }; });
-    state.selectedRef = state.selectedRefs[0] || null;
-    if (state.previewRenderer) {
-      state.previewRenderer.selectedRefs = state.selectedRefs;
-      state.previewRenderer.selectedRef = state.selectedRef;
-      // We assume updateStagePreviewSelection is called, but we can call api.applyPreviewSelection instead of manual sync.
-    }
-    // Actually, calling api.applyPreviewSelection will reset selectedKeys because we haven't updated it yet.
-    // Let's just update renderer selection manually or we should change applyPreviewSelection to accept Set.
-    // I will call api.applyPreviewSelection with the array.
-    api.applyPreviewSelection(state.selectedRefs);
+    api.applyPreviewSelection(Array.from(state.selectedKeys, (k) => ({ type: k.slice(0, k.indexOf(':')), id: k.slice(k.indexOf(':') + 1) })));
   };
   const onTreeFilter = () => {
     const query = handles.treeFilterInput.value.trim().toLowerCase();
@@ -200,8 +170,8 @@ export function createJsonViewerInteractionController(handles, state, api) {
   };
   const onHiddenClick = (event) => {
     const row = event.target?.closest?.('[data-restore-ref-type]'); if (!row) return;
-    state.visibility = createNextVisibilityState(state.visibility, 'unhide', { type: row.dataset.restoreRefType, id: row.dataset.restoreRefId });
-    api.syncPreviewTools(); api.renderSidePanels();
+    const { restoreRefType: type, restoreRefId: id } = row.dataset;
+    changeVisibility(type === 'isolate' ? 'clear-isolate' : 'unhide', { type, id }, `Shown ${row.textContent}`, state, api);
   };
   const onRightClick = (event) => {
     const panel = event.target?.dataset?.panel; if (panel) return setPanel(panel, api);
@@ -241,10 +211,11 @@ function wire(handles, events) {
 }
 
 function setPanel(panel, api) { api.setPanel(panel); api.renderSidePanels(); }
-function clearSelection(state, api) { api.recordUndo(); state.selectedRef = null; state.selectedRefs = []; state.selectedKeys = new Set(); if (state.previewRenderer) { state.previewRenderer.selectedRef = null; state.previewRenderer.selectedRefs = []; updateStagePreviewSelection(state.previewRenderer, state.model); } state.statusText = 'Selection cleared'; api.renderSidePanels(); }
-function applyVisibilityAction(action, state, api) { const command = VISIBILITY_ACTIONS[action]; if (!command) return false; if (!state.model) return status('Visibility: load a model first', state, api); const refs = selectionRefs(state); if (command !== 'show-all' && !refs.length) return status('Visibility: select a row or object first', state, api); api.recordUndo(); state.visibility = createNextVisibilityState(state.visibility, command, refs); state.statusText = command === 'show-all' ? 'Visibility: show all' : `Visibility: ${command} ${refs.length === 1 ? `${refs[0].type} ${refs[0].id}` : `${refs.length} selected items`}`; api.syncPreviewTools(); api.renderSidePanels(); return true; }
+function clearSelection(state, api) { api.recordUndo(); state.statusText = 'Selection cleared'; api.applyPreviewSelection([]); }
+function applyVisibilityAction(action, state, api) { const command = VISIBILITY_ACTIONS[action]; if (!command) return false; if (!state.model) return status('Visibility: load a model first', state, api); const refs = selectionRefs(state); if (command !== 'show-all' && !refs.length) return status('Visibility: select a row or object first', state, api); changeVisibility(command, refs, command === 'show-all' ? 'Visibility: show all' : `Visibility: ${command} ${refs.length === 1 ? `${refs[0].type} ${refs[0].id}` : `${refs.length} selected items`}`, state, api); return true; }
 function selectionRefs(state) { return state.selectedRefs?.length ? state.selectedRefs : state.selectedRef ? [state.selectedRef] : []; }
-function toggleObjectVisibility(state, ref, api) { api.recordUndo(); const command = isRefHiddenByVisibility(ref, state.visibility) ? 'unhide' : 'hide'; state.visibility = createNextVisibilityState(state.visibility, command, ref); state.statusText = `${command === 'hide' ? 'Hidden' : 'Unhidden'} ${ref.type} ${ref.id}`; api.syncPreviewTools(); api.renderSidePanels(); }
+function toggleObjectVisibility(state, ref, api) { const hidden = createHiddenTest(state.visibility, state.model)(ref); changeVisibility(hidden ? 'unhide' : 'hide', ref, `${hidden ? 'Unhidden' : 'Hidden'} ${ref.type} ${ref.id}`, state, api); }
+function changeVisibility(command, refs, statusText, state, api) { api.recordUndo(); state.visibility = createNextVisibilityState(state.visibility, command, refs, state.model); state.statusText = statusText; api.syncPreviewTools(); api.renderSidePanels(); }
 function applyClipAction(action, state, api) { if (action === 'clip-box-selection' && !selectionRefs(state).length) return status('Clip: select a row or object first', state, api); api.recordUndo(); const command = action === 'clip-clear' ? 'clear' : action.replace('clip-', ''); state.clip = createNextClipState(state.clip, command, { rendererState: state.previewRenderer, model: state.model, selectedRefs: selectionRefs(state) }); state.activePanel = 'clip'; state.statusText = state.clip.mode === 'off' ? 'Clip: off' : clipSummary(state.clip); api.syncPreviewTools(); api.renderSidePanels(); }
 function editClipPlane(field, value, handles, state, api) { state.clip = createNextClipState(createNextClipState(state.clip, field, { value }), 'plane'); state.statusText = clipSummary(state.clip); api.syncPreviewTools(); updateClipPanel(handles.clipPanel, state.clip, state.clipResult); api.updateStatus(); }
 function keepTagDraftInput(input, state) { if (!state.tagDraft) return; if (input.matches('[data-tag-draft-text]')) state.tagDraft.text = input.value; else state.tagDraft.severity = input.value; }
@@ -255,7 +226,7 @@ function saveTagDraft(form, state, api) { if (!state.tagDraft) return; api.recor
 function handleTagAction(action, handles, state, api) { if (action === 'tag-create') { startTagCapture(state, api); return true; } if (action === 'tag-view') { state.activePanel = 'tags'; api.renderSidePanels(); return true; } if (action === 'tag-hide-all' || action === 'tag-show-all') { setAllTagsHidden(action === 'tag-hide-all', state, api); return true; } if (action === 'tag-import') { handles.tagFileInput.click(); return true; } if (action === 'tag-export') { exportTags(state, api); return true; } if (action === 'tag-cancel-draft') { state.tagDraft = null; api.renderSidePanels(); return true; } return false; }
 function exportTags(state, api) { const xml = serializeJsonViewerTags(state.tags, state.sourceFileName || state.model?.source?.fileName, state.model?.source?.units); const url = URL.createObjectURL(new Blob([xml], { type: 'application/xml' })); const a = document.createElement('a'); a.href = url; a.download = 'json-viewer-tags.xml'; a.click(); URL.revokeObjectURL(url); state.statusText = `Exported ${state.tags.length} tag(s)`; api.updateStatus(); }
 async function importTagsFile(file, handles, state, api) { if (!file) return; let imported; try { imported = parseJsonViewerTags(await file.text(), state.model?.source?.units); } catch (error) { return status(`Tag import failed: ${file.name} is not a readable tag XML file`, state, api); } api.recordUndo(); const importedIds = new Set(imported.map((tag) => tag.id)); const unplaced = imported.filter((tag) => !tag.hasPosition).length; state.tags = [...state.tags.filter((tag) => !importedIds.has(tag.id)), ...imported]; state.activePanel = 'tags'; state.statusText = `Imported ${imported.length} tag(s) from ${file.name}${unplaced ? `, ${unplaced} without a 3D position placed at the origin` : ''}`; api.syncPreviewTools(); api.renderSidePanels(); }
-function focusTag(id, state, api) { const tag = state.tags.find((item) => item.id === id); if (!tag) return; state.selectedRef = tag.ref || state.selectedRef; state.selectedRefs = state.selectedRef ? [state.selectedRef] : []; if (state.previewRenderer && state.selectedRef) { state.previewRenderer.selectedRef = state.selectedRef; state.previewRenderer.selectedRefs = state.selectedRefs; updateStagePreviewSelection(state.previewRenderer, state.model); fitStagePreviewToSelection(state.previewRenderer, state.model, state.selectedRef); } state.statusText = `Focused tag: ${tag.text || tag.id}`; api.renderSidePanels(); }
+function focusTag(id, state, api) { const tag = state.tags.find((item) => item.id === id); if (!tag) return; state.statusText = `Focused tag: ${tag.text || tag.id}`; if (!tag.ref) return api.updateStatus(); api.applyPreviewSelection(tag.ref); if (state.previewRenderer) fitStagePreviewToSelection(state.previewRenderer, state.model, tag.ref); }
 function toggleTagVisibility(id, state, api) { api.recordUndo(); state.tags = state.tags.map((tag) => tag.id === id ? { ...tag, hidden: !tag.hidden } : tag); api.syncPreviewTools(); api.renderSidePanels(); }
 function setAllTagsHidden(hidden, state, api) { api.recordUndo(); state.tags = state.tags.map((tag) => ({ ...tag, hidden })); state.statusText = hidden ? 'Tags hidden' : 'Tags shown'; api.syncPreviewTools(); api.renderSidePanels(); }
 function deleteTag(id, state, api) { api.recordUndo(); state.tags = state.tags.filter((tag) => tag.id !== id); state.statusText = `Deleted tag ${id}`; api.syncPreviewTools(); api.renderSidePanels(); }

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { VIEW_PRESETS } from './StageCameraMath.js';
 import { STAGE_RENDER_PLAN_SCHEMA } from './StageRenderPlan.js';
-import { createPreviewObject, createSelectionBox } from './StagePreviewGeometry.js';
+import { createPreviewObject } from './StagePreviewGeometry.js';
 import { disposeObjectTree } from './StagePreviewDisposal.js';
 import {
   attachStagePreviewCameraControls,
@@ -17,6 +17,7 @@ import { attachStagePreviewBoxSelect, detachStagePreviewBoxSelect } from './Stag
 import { attachStagePreviewMeasureTool, detachStagePreviewMeasureTool } from './StagePreviewMeasureTool.js';
 import { disposeStagePreviewClip } from './StagePreviewClipTools.js';
 import { disposeStagePreviewTags } from './StagePreviewTagTools.js';
+import { markStagePreviewSelection } from './StagePreviewSelection.js';
 import { collectObjectsForRef } from './StagePreviewVisibilityTools.js';
 
 const SUPPORTED_RENDER_KINDS = ['CYLINDER', 'BOX', 'ELBOW', 'FACET_GROUP', 'UNKNOWN_DIAGNOSTIC', 'hidden'];
@@ -25,7 +26,7 @@ export function setStagePreviewExplode(rendererState, factor) {
   if (!rendererState || rendererState.disposed) return;
   rendererState.explodeFactor = factor;
   applyExplode(rendererState);
-  draw(rendererState);
+  updateStagePreviewSelection(rendererState);
 }
 
 export function setStagePreviewProjection(rendererState, mode) {
@@ -108,6 +109,7 @@ export function renderStagePreview(rendererState, model, renderPlan) {
   disposeObjectTree(rendererState.rootGroup);
   disposeObjectTree(rendererState.selectionGroup);
   resetObjectIndex(rendererState);
+  rendererState.markedObjects = [];
   if (!model || renderPlan?.schema !== STAGE_RENDER_PLAN_SCHEMA) return draw(rendererState);
 
   const primitiveById = new Map((model.primitives || []).map((primitive) => [primitive.id, primitive]));
@@ -117,11 +119,10 @@ export function renderStagePreview(rendererState, model, renderPlan) {
   rendererState.currentBbox = mergeBboxes(rendererState.partBboxes) || modelBbox(model);
   rendererState.lastModel = model;
   rendererState.lastRenderPlan = renderPlan;
-  updateStagePreviewSelection(rendererState, model);
   if (rendererState.forceFit || !rendererState.cameraControls?.initialized) fitStagePreviewCamera(rendererState, rendererState.partBboxes, VIEW_PRESETS.iso);
   rendererState.forceFit = false;
   applyExplode(rendererState);
-  draw(rendererState);
+  updateStagePreviewSelection(rendererState, model);
 }
 
 export function setStagePreviewSelectionCallback(rendererState, callback) {
@@ -137,11 +138,7 @@ export function setStagePreviewBoxSelectCallback(rendererState, callback) {
 export function updateStagePreviewSelection(rendererState, model = rendererState?.lastModel) {
   if (!rendererState || rendererState.disposed) return;
   disposeObjectTree(rendererState.selectionGroup);
-  if (rendererState.lastRenderPlan?.source?.quality === 'hidden') return draw(rendererState);
-  for (const ref of selectedRefs(rendererState)) {
-    const box = createSelectionBox(selectedBbox(model, ref));
-    if (box) rendererState.selectionGroup.add(box);
-  }
+  markStagePreviewSelection(rendererState, model, selectedRefs(rendererState));
   draw(rendererState);
 }
 
@@ -204,6 +201,7 @@ function createState(canvasHost, scene, camera, renderer, rootGroup, selectionGr
     forceFit: true,
     currentBbox: null,
     partBboxes: [],
+    markedObjects: [],
     lastModel: null,
     lastRenderPlan: null,
     objectIndex: createObjectIndex(),
