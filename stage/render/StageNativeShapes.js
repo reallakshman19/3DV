@@ -6,7 +6,7 @@ const ring = (fn, count = SIDES) => Array.from({ length: count }, (_, i) => new 
 
 export function nativeShapeObject(code, params, matrix, color) {
   if (Number(code) === 10) {
-    const points = [new THREE.Vector3(params.startX, 0, 0), new THREE.Vector3(params.endX, 0, 0)];
+    const points = [new THREE.Vector3(0, 0, -params.length / 2), new THREE.Vector3(0, 0, params.length / 2)];
     const line = new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(points), new THREE.LineBasicMaterial({ color }));
     line.applyMatrix4(matrix);
     return line;

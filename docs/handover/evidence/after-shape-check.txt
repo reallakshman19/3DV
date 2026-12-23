@@ -9,7 +9,7 @@ PASS 7 ECCENTRIC REDUCER    -98 71 -84 84 -70 70 cm2 958 wanted -98 71 -84 84 -7
 PASS 7 MITRED END           -57 57 -57 57 -100 124 cm2 927 wanted -57 57 -57 57 -100 124 936
 PASS 8 PIPE sloped          -251 251 -251 251 -98 98 cm2 2351 wanted -251 251 -251 251 -98 98 2360
 PASS 9 SPHERE               -100 100 -100 100 -100 100 cm2 1240 wanted -100 100 -100 100 -100 100 1257
-PASS 10 LINE                -300 300 0 0 0 0 cm2 0 wanted -300 300 0 0 0 0 0
+PASS 10 LINE                0 0 0 0 -300 300 cm2 0 wanted 0 0 0 0 -300 300 0
 PASS 11 PLATE WITH HOLE     -200 200 -200 200 0 0 cm2 1200 wanted -200 200 -200 200 0 0 1200
 PASS 8 PIPE after           -50 50 -50 50 -300 300 cm2 2035 wanted -50 50 -50 50 -300 300 2042
 PASS shapes.rvm drawn 14 missing none reader errors 0 stepped over {}
