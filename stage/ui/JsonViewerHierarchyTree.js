@@ -163,7 +163,7 @@ function tagKeys(viewState) {
 
 function isHidden(ref, viewState) {
   const key = `${ref.type}:${ref.id}`;
-  return viewState?.hiddenKeys?.has?.(key) || (viewState?.isolateKey && viewState.isolateKey !== key);
+  return viewState?.hiddenKeys?.has?.(key) || (viewState?.isolateKeys?.size && !viewState.isolateKeys.has(key));
 }
 
 function passesFilter(type, key, hidden, tagged, selectedRef, viewState) {

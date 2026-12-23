@@ -48,7 +48,7 @@ export function renderClipPanel(target, clip, clipResult) {
   target.innerHTML = `
     <h2 class="json-viewer-panel-title">Clip Tools</h2>
     <div class="json-viewer-tool-card">
-      <div class="json-viewer-card-title">${esc(clipResult?.summary || 'Clip: off')}</div>
+      <div class="json-viewer-card-title" data-clip-summary>${esc(clipResult?.summary || 'Clip: off')}</div>
       <div class="json-viewer-muted">Box clips use six planes. Plane clips use one adjustable axis plane.</div>
       <div class="json-viewer-panel-actions">
         <button type="button" class="json-viewer-mini-btn" data-action="clip-box-selection">Sel Box</button>
@@ -66,6 +66,14 @@ export function renderClipPanel(target, clip, clipResult) {
     </div>`;
 }
 
+// Syncs the clip controls in place, so the slider or number box in use keeps its focus and drag.
+export function updateClipPanel(target, clip, clipResult) {
+  target.querySelector('[data-clip-summary]').textContent = clipResult?.summary || 'Clip: off';
+  for (const input of target.querySelectorAll('[data-clip-percent], [data-clip-percent-number]')) {
+    if (input !== document.activeElement) input.value = String(clip.percent);
+  }
+}
+
 function renderCaptureHint(capture) {
   const text = capture?.active && capture?.anchor ? 'Anchor set. Click a label point in the viewport.' : capture?.active ? 'Click a model point for the tag anchor.' : 'Create Tag uses two viewport clicks: anchor, then label.';
   return `<div class="json-viewer-tag-hint${capture?.active ? ' is-active' : ''}">${esc(text)}</div>`;
@@ -74,8 +82,8 @@ function renderCaptureHint(capture) {
 function renderDraftForm(draft) {
   return `
     <form class="json-viewer-tag-draft" data-tag-draft-form>
-      <label>Text<textarea data-tag-draft-text rows="3">Manual tag</textarea></label>
-      <label>Severity<select data-tag-draft-severity><option value="info">Info</option><option value="warning">Warning</option><option value="high">High</option></select></label>
+      <label>Text<textarea data-tag-draft-text rows="3">${esc(draft.text ?? 'Manual tag')}</textarea></label>
+      <label>Severity<select data-tag-draft-severity>${[['info', 'Info'], ['warning', 'Warning'], ['high', 'High']].map(([value, label]) => `<option value="${value}"${value === draft.severity ? ' selected' : ''}>${label}</option>`).join('')}</select></label>
       <div class="json-viewer-panel-actions">
         <button type="submit" class="json-viewer-mini-btn">Save Tag</button>
         <button type="button" class="json-viewer-mini-btn" data-action="tag-cancel-draft">Cancel</button>

@@ -46,7 +46,13 @@ function stagePreviewHit(rendererState, clientX, clientY) {
   const raycaster = new THREE.Raycaster();
   raycaster.params.Line.threshold = Math.max((rendererState.cameraControls?.radius || 1) * 0.01, 0.02);
   raycaster.setFromCamera(pointer, rendererState.camera);
-  return raycaster.intersectObjects(rendererState.rootGroup.children, true)[0] || null;
+  return raycaster.intersectObjects(rendererState.rootGroup.children, true).find((hit) => isHitShown(rendererState, hit)) || null;
+}
+
+// The raycaster also returns hidden meshes and points cut away by clipping, which the user cannot see.
+function isHitShown(rendererState, hit) {
+  if (hit.object.visible === false) return false;
+  return (rendererState.renderer.clippingPlanes || []).every((plane) => plane.distanceToPoint(hit.point) >= 0);
 }
 
 export function makeStageSelectionRefFromObject(object) {
@@ -66,6 +72,10 @@ function firstStageData(object) {
     current = current.parent;
   }
   return null;
+}
+
+export function isStagePreviewDrag(rendererState, event) {
+  return Boolean(rendererState?.picking) && dragDistance(rendererState.picking, event) > 6;
 }
 
 function dragDistance(picking, event) {

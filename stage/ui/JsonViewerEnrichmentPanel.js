@@ -35,6 +35,11 @@ export function renderJsonViewerEnrichmentPanel(target, model, selectedRef, enri
     </section>`;
 }
 
+export function updateJsonViewerEnrichmentTokens(target, model, selectedRef, enrichment) {
+  const host = target?.querySelector('[data-enrich-tokens]');
+  if (host) host.innerHTML = tokenTable(tokenize(branchNameFor(model, selectedRef), enrichment.delimiter));
+}
+
 function tabBody(enrichment, branch, tokens) {
   if (enrichment.activeTab === 'masters') return mastersTab(enrichment);
   if (enrichment.activeTab === 'preview') return previewTab(enrichment, branch, tokens);
@@ -56,7 +61,7 @@ function regexTab(enrichment, branch, tokens) {
         <label>Piping Class Position<input data-enrich-input="pipingClassPosition" type="number" value="${esc(enrichment.pipingClassPosition)}"></label>
         <label>Size Position<input data-enrich-input="sizePosition" type="number" value="${esc(enrichment.sizePosition)}"></label>
       </div>
-      <div class="json-viewer-enrichment-card"><h3>Branch Preview</h3>${tokenTable(tokens)}</div>
+      <div class="json-viewer-enrichment-card"><h3>Branch Preview</h3><div data-enrich-tokens>${tokenTable(tokens)}</div></div>
     </section>`;
 }
 

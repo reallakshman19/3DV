@@ -8,7 +8,7 @@ import { setStagePreviewCameraMode, setStagePreviewView, pushStagePreviewCameraS
 import { setStagePreviewMarqueeActive } from '../stage/render/StagePreviewMarqueeZoom.js';
 import { setStagePreviewBoxSelectActive } from '../stage/render/StagePreviewBoxSelect.js';
 import { setStagePreviewMeasureActive } from '../stage/render/StagePreviewMeasureTool.js';
-import { applyStagePreviewVisibility, createStageVisibilityState, hiddenVisibilityRows, stageRefKey, visibilityStats } from '../stage/render/StagePreviewVisibilityTools.js';
+import { applyStagePreviewVisibility, createNextVisibilityState, createStageVisibilityState, hiddenVisibilityRows, stageRefKey, visibilityStats } from '../stage/render/StagePreviewVisibilityTools.js';
 import { applyStagePreviewClip, clipSummary, createStageClipState } from '../stage/render/StagePreviewClipTools.js';
 import { renderStagePreviewTags, tagOverlaySummary } from '../stage/render/StagePreviewTagTools.js';
 import { createJsonViewerShell } from '../stage/ui/JsonViewerShell.js';
@@ -329,7 +329,8 @@ function downloadConverterJson(handles, state) {
     updateStatus(handles, state);
   });
 }
-function downloadSnapshot(handles, state) { const dataUrl = state.previewRenderer?.renderer?.domElement?.toDataURL?.('image/png'); if (!dataUrl) { state.statusText = 'Snapshot unavailable'; return updateStatus(handles, state); } const a = document.createElement('a'); a.href = dataUrl; a.download = 'json-viewer-snapshot.png'; a.click(); state.statusText = 'Exported viewport snapshot'; updateStatus(handles, state); }
+// The WebGL buffer is cleared once a frame is presented, so draw immediately before reading it.
+function downloadSnapshot(handles, state) { requestStagePreviewRender(state.previewRenderer); const dataUrl = state.previewRenderer?.renderer?.domElement?.toDataURL?.('image/png'); if (!dataUrl) { state.statusText = 'Snapshot unavailable'; return updateStatus(handles, state); } const a = document.createElement('a'); a.href = dataUrl; a.download = 'json-viewer-snapshot.png'; a.click(); state.statusText = 'Exported viewport snapshot'; updateStatus(handles, state); }
 function downloadBlob(name, text, type) { const url = URL.createObjectURL(new Blob([text], { type })); const a = document.createElement('a'); a.href = url; a.download = name; a.click(); URL.revokeObjectURL(url); }
 function selectionRefs(state) { return state.selectedRefs?.length ? state.selectedRefs : state.selectedRef ? [state.selectedRef] : []; }
 
@@ -428,14 +429,14 @@ export function renderViewer3DJson(root) {
             handles.isolateButton?.dispatchEvent(evt);
             m.closeSearch();
           } else if (result.action === 'hide') {
-            const evt = { target: { closest: () => ({ dataset: { visibilityToggleType: result.ref.type, visibilityToggleId: result.ref.id } }) } };
-            // Handled via interaction controller tree click emulation or directly:
-            state.visibility = createNextVisibilityState(state.visibility, 'hide', result.ref); 
+            api.recordUndo();
+            state.visibility = createNextVisibilityState(state.visibility, 'hide', result.ref);
+            state.statusText = `Hidden ${result.ref.type} ${result.ref.id}`;
             api.syncPreviewTools(); api.renderSidePanels();
           } else if (result.action === 'copy') {
-            navigator.clipboard.writeText(result.ref.id);
-            state.statusText = 'Copied ID: ' + result.ref.id;
-            updateStatus(handles, state);
+            const report = (text) => { state.statusText = text; updateStatus(handles, state); };
+            Promise.resolve(navigator.clipboard?.writeText(result.ref.id) ?? Promise.reject(new Error('clipboard unavailable')))
+              .then(() => report(`Copied ID: ${result.ref.id}`), () => report(`Copy blocked by the browser. ID: ${result.ref.id}`));
           }
         });
       });
@@ -452,7 +453,7 @@ export function renderViewer3DJson(root) {
     applyPreviewSelection: (ref) => applyPreviewSelection(ref, handles, state),
     changeQuality: (quality) => { state.renderQuality = quality; updateRenderPlan(state); renderAll(handles, state); },
     applyQualityOverrides: () => { updateRenderPlan(state); renderAll(handles, state); },
-    changeColorBy: (colorBy) => { setStagePreviewColorBy(state.previewRenderer, colorBy); },
+    changeColorBy: (colorBy) => { if (!state.previewRenderer) return; setStagePreviewColorBy(state.previewRenderer, colorBy); syncPreviewTools(state.previewRenderer, state); updateStatus(handles, state); },
     setExplode: (factor) => { if (!state.previewRenderer) return; setStagePreviewExplode(state.previewRenderer, factor); },
     setExplodeAxis: (axis) => { 
       if (!state.previewRenderer) return; 
@@ -465,7 +466,7 @@ export function renderViewer3DJson(root) {
   };
   state.controller = createJsonViewerInteractionController(handles, state, api);
   handles.qualitySelect.value = state.renderQuality; const cleanup = state.controller.wireEvents(); renderAll(handles, state); loadQueryArtifact(handles, state);
-  return () => { cleanup(); disposeWorkerClient(state); disposePreview(state); };
+  return () => { cleanup(); import('../stage/ui/JsonViewerSearchDialog.js').then((m) => m.closeSearch()); disposeWorkerClient(state); disposePreview(state); };
 }
 
 function applyEnrichment(handles, state, api) {

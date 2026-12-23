@@ -161,7 +161,6 @@ export function createJsonViewerShell(root) {
     commandGroup('Tags', [tagCreateButton, tagViewButton, tagHideAllButton, tagShowAllButton, tagImportButton, tagExportButton]),
     commandGroup('Enrich', [enrichButton, populateAttributesButton]),
     commandGroup('Exports', [exportModelButton, exportSelectionElementButton, exportSelectionNodeButton, exportConverterJsonButton, exportSnapshotButton]),
-    measureReadout,
   );
 
   const body = el('div', 'json-viewer-body', '');
@@ -215,7 +214,7 @@ export function createJsonViewerShell(root) {
   const bottomDrawerContent = el('div', 'json-viewer-drawer-content', '');
   bottomDrawer.append(bottomDrawerHeader, bottomDrawerContent);
   
-  canvasHost.append(canvasMessage, axisHud);
+  canvasHost.append(canvasMessage, axisHud, measureReadout);
   centerPanel.append(canvasHost, bottomDrawer);
   
   const viewCubeBar = buildViewCubeBar();

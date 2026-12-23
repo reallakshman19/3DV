@@ -80,22 +80,39 @@ function itemForRef(model, ref) {
 function nodeById(model) {
   return new Map((model?.hierarchy?.nodes || []).map((node) => [node.id, node]));
 }
-function primitiveIdsForRef(model, ref) {
+function hierarchyIndex(model) {
+  const children = new Map();
+  for (const node of model?.hierarchy?.nodes || []) {
+    if (!children.has(node.parentId)) children.set(node.parentId, []);
+    children.get(node.parentId).push(node.id);
+  }
+  return { children, nodes: nodeById(model), components: new Map((model?.components || []).map((item) => [item.id, item])) };
+}
+// A node stands for everything below it, so a selected branch includes the supports of its child nodes.
+function primitiveIdsForNode(index, nodeId) {
+  const ids = [], pending = [nodeId], seen = new Set();
+  while (pending.length) {
+    const id = pending.pop();
+    if (seen.has(id)) continue;
+    seen.add(id);
+    const node = index.nodes.get(id);
+    for (const primitiveId of node?.primitiveIds || []) ids.push(primitiveId);
+    for (const componentId of node?.componentIds || []) for (const primitiveId of index.components.get(componentId)?.primitiveIds || []) ids.push(primitiveId);
+    for (const childId of index.children.get(id) || []) pending.push(childId);
+  }
+  return ids;
+}
+function primitiveIdsForRef(model, ref, index) {
   if (!model || !ref) return [];
   if (ref.type === 'root') return (model.primitives || []).map((primitive) => primitive.id);
   if (ref.type === 'primitive') return [ref.id];
   if (ref.type === 'component') return itemForRef(model, ref)?.primitiveIds || [];
-  if (ref.type === 'node') {
-    const node = itemForRef(model, ref);
-    const direct = node?.primitiveIds || [];
-    const componentIds = new Set(node?.componentIds || []);
-    const componentPrimitives = (model.components || []).filter((item) => componentIds.has(item.id)).flatMap((item) => item.primitiveIds || []);
-    return [...direct, ...componentPrimitives];
-  }
+  if (ref.type === 'node') return primitiveIdsForNode(index, ref.id);
   return [];
 }
 function selectedPrimitiveSet(model, refs) {
-  return new Set(unique((refs || []).flatMap((ref) => primitiveIdsForRef(model, ref))));
+  const index = hierarchyIndex(model);
+  return new Set((refs || []).flatMap((ref) => primitiveIdsForRef(model, ref, index)).filter(Boolean));
 }
 function supportPosition(primitive) {
   return primitive?.nativeParams?.center || primitive?.geometry?.nativeParams?.center || bboxCenter(primitive?.transform?.bboxWorld || primitive?.bboxWorld || primitive?.nativeGeometry?.bboxWorld);

@@ -1,12 +1,12 @@
 /**
  * Stage JSON preview visibility helpers.
- * Parameters: renderer state, StageModel, selection refs, and a visibility state with hidden/isolate keys.
+ * Parameters: renderer state, StageModel, selection refs, and a visibility state with hiddenKeys/isolateKeys sets.
  * Outputs: updated Three.js object visibility, row summaries, and display stats.
  * Fallback: missing renderer/model data returns empty objects and leaves geometry unchanged.
  */
 
 export function createStageVisibilityState() {
-  return { hiddenKeys: new Set(), isolateKey: '' };
+  return { hiddenKeys: new Set(), isolateKeys: new Set() };
 }
 
 export function stageRefKey(ref) {
@@ -14,31 +14,29 @@ export function stageRefKey(ref) {
   return `${ref.type}:${ref.id}`;
 }
 
-export function createNextVisibilityState(visibility, command, ref) {
-  const next = { hiddenKeys: new Set(visibility?.hiddenKeys || []), isolateKey: visibility?.isolateKey || '' };
-  const key = stageRefKey(ref);
-  if (command === 'hide' && key) next.hiddenKeys.add(key);
-  if (command === 'unhide' && key) next.hiddenKeys.delete(key);
-  if (command === 'isolate' && key) next.isolateKey = key;
+// refs may be one ref or an array, so a command applies to the whole selection in one step.
+export function createNextVisibilityState(visibility, command, refs) {
+  const next = { hiddenKeys: new Set(visibility?.hiddenKeys || []), isolateKeys: new Set(visibility?.isolateKeys || []) };
+  const keys = (Array.isArray(refs) ? refs : [refs]).map(stageRefKey).filter(Boolean);
+  if (command === 'hide') for (const key of keys) next.hiddenKeys.add(key);
+  if (command === 'unhide') for (const key of keys) next.hiddenKeys.delete(key);
+  if (command === 'isolate' && keys.length) next.isolateKeys = new Set(keys);
   if (command === 'show-all') {
     next.hiddenKeys.clear();
-    next.isolateKey = '';
+    next.isolateKeys.clear();
   }
-  if (command === 'clear-isolate') next.isolateKey = '';
+  if (command === 'clear-isolate') next.isolateKeys.clear();
   return next;
 }
 
 export function applyStagePreviewVisibility(rendererState, model, visibility) {
   if (!rendererState?.objectIndex) return visibilityStats(rendererState);
   const allObjects = collectAllObjects(rendererState);
-  const isolateObjects = collectObjectsForKey(rendererState, model, visibility?.isolateKey || '');
-  const isolateSet = new Set(isolateObjects);
-  const hiddenSet = new Set();
-  for (const key of visibility?.hiddenKeys || []) {
-    for (const object of collectObjectsForKey(rendererState, model, key)) hiddenSet.add(object);
-  }
+  const isolating = Boolean(visibility?.isolateKeys?.size);
+  const isolateSet = objectsForKeys(rendererState, model, visibility?.isolateKeys);
+  const hiddenSet = objectsForKeys(rendererState, model, visibility?.hiddenKeys);
   for (const object of allObjects) {
-    object.visible = visibility?.isolateKey ? isolateSet.has(object) && !hiddenSet.has(object) : !hiddenSet.has(object);
+    object.visible = !hiddenSet.has(object) && (!isolating || isolateSet.has(object));
   }
   return visibilityStats(rendererState);
 }
@@ -77,7 +75,13 @@ export function hiddenVisibilityRows(model, visibility) {
 export function isRefHiddenByVisibility(ref, visibility) {
   const key = stageRefKey(ref);
   if (!key) return false;
-  return visibility?.hiddenKeys?.has?.(key) || (visibility?.isolateKey && visibility.isolateKey !== key);
+  return Boolean(visibility?.hiddenKeys?.has?.(key) || (visibility?.isolateKeys?.size && !visibility.isolateKeys.has(key)));
+}
+
+function objectsForKeys(rendererState, model, keys) {
+  const objects = new Set();
+  for (const key of keys || []) for (const object of collectObjectsForKey(rendererState, model, key)) objects.add(object);
+  return objects;
 }
 
 function collectNodeObjects(rendererState, model, nodeId) {

@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { isStagePreviewDrag, pickStagePreviewPoint } from './StagePreviewPicking.js';
+import { formatStageDistance } from './StageUnits.js';
 
 export function attachStagePreviewMeasureTool(rendererState, onReadout) {
   if (!rendererState || rendererState.measureTool) return rendererState?.measureTool;
@@ -8,9 +10,9 @@ export function attachStagePreviewMeasureTool(rendererState, onReadout) {
   rendererState.scene.add(group);
   const tool = { active: false, points: [], group, onReadout };
   tool.onClick = (event) => {
-    if (!tool.active) return;
+    if (!tool.active || event.button !== 0 || isStagePreviewDrag(rendererState, event)) return;
     event.stopPropagation();
-    const hit = pickPoint(rendererState, event.clientX, event.clientY);
+    const hit = pickStagePreviewPoint(rendererState, event.clientX, event.clientY);
     if (hit) addPoint(rendererState, tool, hit);
   };
   canvas.addEventListener('pointerup', tool.onClick);
@@ -34,26 +36,15 @@ export function detachStagePreviewMeasureTool(rendererState) {
   rendererState.measureTool = null;
 }
 
-function pickPoint(rendererState, clientX, clientY) {
-  const bounds = rendererState.renderer.domElement.getBoundingClientRect();
-  const pointer = new THREE.Vector2(
-    ((clientX - bounds.left) / Math.max(bounds.width, 1)) * 2 - 1,
-    -(((clientY - bounds.top) / Math.max(bounds.height, 1)) * 2 - 1),
-  );
-  const raycaster = new THREE.Raycaster();
-  raycaster.setFromCamera(pointer, rendererState.camera);
-  const hit = raycaster.intersectObjects(rendererState.rootGroup.children, true)[0];
-  return hit?.point || null;
-}
-
 function addPoint(rendererState, tool, point) {
+  if (!tool.points.length) clearMeasure(rendererState, tool);
   tool.points.push(point.clone());
   addMarker(tool, point, rendererState);
   if (tool.points.length < 2) { tool.onReadout?.('Measure: select second point'); render(rendererState); return; }
   const [a, b] = tool.points;
   const distance = a.distanceTo(b);
   drawLine(tool, a, b);
-  tool.onReadout?.(`Distance: ${distance.toFixed(2)} units (${(distance / 1000).toFixed(3)} m)`);
+  tool.onReadout?.(`Distance: ${formatStageDistance(distance, rendererState.lastModel?.source?.units)}`);
   tool.points = [];
   render(rendererState);
 }

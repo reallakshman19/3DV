@@ -8,12 +8,13 @@ import {
   fitStagePreviewCamera,
   resetStagePreviewCamera,
 } from './StagePreviewCameraControls.js';
-import { attachStagePreviewPicking, detachStagePreviewPicking, pickStagePreviewObject, pickStagePreviewPoint } from './StagePreviewPicking.js';
+import { attachStagePreviewPicking, detachStagePreviewPicking, isStagePreviewDrag, makeStageSelectionRefFromObject, pickStagePreviewObject, pickStagePreviewPoint } from './StagePreviewPicking.js';
 import { attachStagePreviewMarqueeZoom, detachStagePreviewMarqueeZoom } from './StagePreviewMarqueeZoom.js';
 import { attachStagePreviewBoxSelect, detachStagePreviewBoxSelect } from './StagePreviewBoxSelect.js';
 import { attachStagePreviewMeasureTool, detachStagePreviewMeasureTool } from './StagePreviewMeasureTool.js';
 import { disposeStagePreviewClip } from './StagePreviewClipTools.js';
 import { disposeStagePreviewTags } from './StagePreviewTagTools.js';
+import { collectObjectsForRef } from './StagePreviewVisibilityTools.js';
 
 const SUPPORTED_RENDER_KINDS = ['CYLINDER', 'BOX', 'ELBOW', 'FACET_GROUP', 'UNKNOWN_DIAGNOSTIC', 'hidden'];
 
@@ -81,10 +82,14 @@ export function createStageThreePreviewRenderer(canvasHost) {
   attachStagePreviewBoxSelect(state, (refs) => state.boxSelectCallback?.(refs));
   attachStagePreviewMeasureTool(state, (text) => state.measureCallback?.(text));
   state.onHoverMove = (event) => state.hoverCallback?.(pickStagePreviewPoint(state, event.clientX, event.clientY));
-  state.onCanvasClick = (event) => state.canvasClickCallback?.({
-    point: pointRecord(pickStagePreviewPoint(state, event.clientX, event.clientY) || fallbackStagePoint(state, event.clientX, event.clientY)),
-    object: pickStagePreviewObject(state, event.clientX, event.clientY),
-  });
+  state.onCanvasClick = (event) => {
+    if (isStagePreviewDrag(state, event)) return;
+    state.canvasClickCallback?.({
+      point: pointRecord(pickStagePreviewPoint(state, event.clientX, event.clientY)),
+      ref: makeStageSelectionRefFromObject(pickStagePreviewObject(state, event.clientX, event.clientY)),
+      pointAtDepthOf: (anchor) => pointRecord(stagePointAtDepth(state, event.clientX, event.clientY, anchor)),
+    });
+  };
   renderer.domElement.addEventListener('pointermove', state.onHoverMove);
   renderer.domElement.addEventListener('click', state.onCanvasClick);
   resizeStagePreview(state);
@@ -157,7 +162,7 @@ export function fitStagePreviewToRenderPlan(rendererState, renderPlan = renderer
 }
 
 export function fitStagePreviewToSelection(rendererState, model = rendererState?.lastModel, ref = rendererState?.selectedRef) {
-  const bbox = selectedBbox(model, ref);
+  const bbox = selectedBbox(model, ref) || drawnBbox(rendererState, model, ref);
   fitStagePreviewCamera(rendererState, bbox || rendererState?.currentBbox);
 }
 
@@ -241,6 +246,14 @@ function selectedBbox(model, ref) {
   if (ref.type === 'component') return model.components?.find((item) => item.id === ref.id)?.bboxWorld;
   if (ref.type === 'primitive') return model.primitives?.find((item) => item.id === ref.id)?.transform?.bboxWorld;
   return modelBbox(model);
+}
+
+// ATT hierarchy nodes carry no bboxWorld, so measure what is drawn for them.
+function drawnBbox(rendererState, model, ref) {
+  if (!ref || ref.type === 'root') return null;
+  const box = new THREE.Box3();
+  for (const object of collectObjectsForRef(rendererState, model, ref)) box.expandByObject(object);
+  return box.isEmpty() ? null : [...box.min.toArray(), ...box.max.toArray()];
 }
 
 function selectedRefs(rendererState) {
@@ -335,22 +348,17 @@ function pointRecord(point) {
   return point ? { x: point.x, y: point.y, z: point.z } : null;
 }
 
-function fallbackStagePoint(state, clientX, clientY) {
-  if (!state?.currentBbox) return null;
+// Screen point projected onto the camera-facing plane through anchor, for tag labels placed in empty space.
+function stagePointAtDepth(state, clientX, clientY, anchor) {
   const bounds = state.renderer.domElement.getBoundingClientRect();
   const pointer = new THREE.Vector2(
     ((clientX - bounds.left) / Math.max(bounds.width, 1)) * 2 - 1,
     -(((clientY - bounds.top) / Math.max(bounds.height, 1)) * 2 - 1),
   );
   const raycaster = new THREE.Raycaster();
-  const center = new THREE.Vector3(
-    (state.currentBbox[0] + state.currentBbox[3]) / 2,
-    (state.currentBbox[1] + state.currentBbox[4]) / 2,
-    (state.currentBbox[2] + state.currentBbox[5]) / 2,
-  );
   const normal = new THREE.Vector3();
   state.camera.getWorldDirection(normal);
-  const plane = new THREE.Plane().setFromNormalAndCoplanarPoint(normal, center);
+  const plane = new THREE.Plane().setFromNormalAndCoplanarPoint(normal, new THREE.Vector3(anchor.x, anchor.y, anchor.z));
   raycaster.setFromCamera(pointer, state.camera);
   return raycaster.ray.intersectPlane(plane, new THREE.Vector3());
 }

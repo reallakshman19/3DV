@@ -742,3 +742,17 @@
 }
 .json-viewer-search-actions button:hover { background: #1d4ed8; color: #fff; }
 
+.json-viewer-search-dialog { color: #dbe7f3; }
+.json-viewer-search-select,
+.json-viewer-search-close {
+  min-height: 32px;
+  padding: 4px 9px;
+  border: 1px solid rgba(96, 165, 250, 0.35);
+  border-radius: 7px;
+  background: #132033;
+  color: #e5edf5;
+  font-size: 13px;
+}
+.json-viewer-search-close { cursor: pointer; }
+.json-viewer-search-note { padding: 9px 12px; color: #94a3b8; font-size: 12px; }
+

@@ -34,7 +34,7 @@ function snapshot(state) {
   return {
     selectedRef: cloneRef(state.selectedRef),
     selectedRefs: (state.selectedRefs || []).map(cloneRef).filter(Boolean),
-    visibility: { hiddenKeys: [...(state.visibility?.hiddenKeys || [])], isolateKey: state.visibility?.isolateKey || '' },
+    visibility: { hiddenKeys: [...(state.visibility?.hiddenKeys || [])], isolateKeys: [...(state.visibility?.isolateKeys || [])] },
     clip: plain(state.clip),
     tags: plain(state.tags || []),
     tagDraft: plain(state.tagDraft),
@@ -48,7 +48,7 @@ function restore(state, snap) {
   if (!snap || typeof snap !== 'object') return;
   state.selectedRef = cloneRef(snap.selectedRef);
   state.selectedRefs = (snap.selectedRefs || []).map(cloneRef).filter(Boolean);
-  state.visibility = { hiddenKeys: new Set(snap.visibility?.hiddenKeys || []), isolateKey: snap.visibility?.isolateKey || '' };
+  state.visibility = { hiddenKeys: new Set(snap.visibility?.hiddenKeys || []), isolateKeys: new Set(snap.visibility?.isolateKeys || []) };
   state.clip = snap.clip || state.clip;
   state.tags = snap.tags || [];
   state.tagDraft = snap.tagDraft || null;

@@ -2,6 +2,8 @@ import { fitStagePreviewToSelection, updateStagePreviewSelection } from '../rend
 import { clipSummary, createNextClipState } from '../render/StagePreviewClipTools.js';
 import { createNextVisibilityState, isRefHiddenByVisibility } from '../render/StagePreviewVisibilityTools.js';
 import { parseJsonViewerTags, serializeJsonViewerTags } from './JsonViewerTagXml.js';
+import { updateJsonViewerEnrichmentTokens } from './JsonViewerEnrichmentPanel.js';
+import { updateClipPanel } from './JsonViewerToolsPanels.js';
 import { parseSelectedGeometryMasterFile } from '../../enrichment/selected-geometry-master-parser.js';
 
 /**
@@ -17,6 +19,7 @@ const VISIBILITY_ACTIONS = { 'hide-selection': 'hide', 'unhide-selection': 'unhi
 const CLIP_ACTIONS = new Set(['clip-box-selection', 'clip-box-model', 'clip-plane', 'clip-clear']);
 
 export function createJsonViewerInteractionController(handles, state, api) {
+  let clipEditInput = null; // The clip control being edited: one drag or typed number is one undo step.
   const onToolbarClick = (event) => {
     const explodeBtn = event.target?.closest?.('[data-explode-axis]');
     if (explodeBtn) {
@@ -123,7 +126,7 @@ export function createJsonViewerInteractionController(handles, state, api) {
     const toggle = event.target.closest?.('[data-visibility-toggle-type]');
     if (toggle) return toggleObjectVisibility(state, { type: toggle.dataset.visibilityToggleType, id: toggle.dataset.visibilityToggleId }, api);
     const tagRow = event.target.closest?.('[data-tag-row-type]');
-    if (tagRow) { state.selectedRef = { type: tagRow.dataset.tagRowType, id: tagRow.dataset.tagRowId }; return startTagCapture(state, api); }
+    if (tagRow) return startTagCapture(state, api, { type: tagRow.dataset.tagRowType, id: tagRow.dataset.tagRowId });
     const row = event.target.closest?.('[data-ref-type][data-ref-id]'); if (!row) return;
     api.applyPreviewSelection({ type: row.dataset.refType, id: row.dataset.refId });
     if (state.previewRenderer) fitStagePreviewToSelection(state.previewRenderer, state.model, state.selectedRef);
@@ -186,8 +189,10 @@ export function createJsonViewerInteractionController(handles, state, api) {
   const onShellInput = (event) => {
     const input = event.target?.closest?.('[data-enrich-input]'); if (!input) return;
     const key = input.dataset.enrichInput; const numeric = input.type === 'number';
+    if (numeric && input.value === '') return;
     state.enrichment[key] = numeric ? Number(input.value) : input.value;
-    api.renderSidePanels();
+    // Refresh only the derived table: rebuilding the panel would drop focus after each keystroke.
+    updateJsonViewerEnrichmentTokens(handles.enrichmentPanel, state.model, state.selectedRef, state.enrichment);
   };
   const onShellChange = (event) => {
     const input = event.target?.closest?.('[data-enrich-master]'); if (!input) return;
@@ -213,13 +218,19 @@ export function createJsonViewerInteractionController(handles, state, api) {
     const action = event.target?.closest?.('[data-action]')?.dataset?.action; if (action) { event.stopPropagation(); onToolbarClick(event); }
   };
   const onRightInput = (event) => {
-    if (event.target?.matches?.('[data-clip-percent], [data-clip-percent-number]')) { state.clip = createNextClipState(state.clip, 'percent', { value: event.target.value }); applyClipAction('clip-plane', state, api); }
-    if (event.target?.matches?.('[data-clip-invert]')) { state.clip = createNextClipState(state.clip, 'invert', { value: event.target.checked }); applyClipAction('clip-plane', state, api); }
+    const target = event.target;
+    if (target?.matches?.('[data-tag-draft-text], [data-tag-draft-severity]')) return keepTagDraftInput(target, state);
+    const isPercent = target?.matches?.('[data-clip-percent], [data-clip-percent-number]');
+    if (!isPercent && !target?.matches?.('[data-clip-invert]')) return;
+    if (event.type === 'change') { clipEditInput = null; return; }
+    if (isPercent && target.value === '') return;
+    if (clipEditInput !== target) { api.recordUndo(); clipEditInput = target; }
+    editClipPlane(isPercent ? 'percent' : 'invert', isPercent ? target.value : target.checked, handles, state, api);
   };
   const onRightSubmit = (event) => { const form = event.target?.closest?.('[data-tag-draft-form]'); if (form) { event.preventDefault(); saveTagDraft(form, state, api); } };
   const onDrop = (event) => { event.preventDefault(); const file = event.dataTransfer?.files?.[0]; if (!file) return; file.name.toLowerCase().endsWith('.rvm') ? api.loadRvmFile(file) : api.loadStageFile(file); };
   const onDragOver = (event) => event.preventDefault();
-  const onKeyDown = (event) => { if (event.key === 'Escape') api.cancelActiveModes(); if (event.ctrlKey && event.key.toLowerCase() === 'z') api.restoreHistory('undo'); if (event.ctrlKey && event.key.toLowerCase() === 'y') api.restoreHistory('redo'); };
+  const onKeyDown = (event) => { if (event.key === 'Escape') api.cancelActiveModes(); if (event.target?.matches?.('input[type="text"], input[type="search"], input[type="number"], input:not([type]), textarea')) return; if (event.ctrlKey && event.key.toLowerCase() === 'z') api.restoreHistory('undo'); if (event.ctrlKey && event.key.toLowerCase() === 'y') api.restoreHistory('redo'); };
   const onShellPointerDown = (event) => startPanelResize(event, handles);
   return { wireEvents: () => wire(handles, { onToolbarClick, onNavInput, onFileChange, onRvmFileChange, onTagFileChange, onQualityChange, onColorByChange, onTreeClick, onTreeChange, onTreeFilter, onShellClick, onShellInput, onShellChange, onShellPointerDown, onHiddenClick, onRightClick, onRightInput, onRightSubmit, onDrop, onDragOver, onKeyDown }), handleTagCanvasClick: (hit) => handleTagCanvasClick(hit, state, api) };
 }
@@ -231,15 +242,19 @@ function wire(handles, events) {
 
 function setPanel(panel, api) { api.setPanel(panel); api.renderSidePanels(); }
 function clearSelection(state, api) { api.recordUndo(); state.selectedRef = null; state.selectedRefs = []; state.selectedKeys = new Set(); if (state.previewRenderer) { state.previewRenderer.selectedRef = null; state.previewRenderer.selectedRefs = []; updateStagePreviewSelection(state.previewRenderer, state.model); } state.statusText = 'Selection cleared'; api.renderSidePanels(); }
-function applyVisibilityAction(action, state, api) { const command = VISIBILITY_ACTIONS[action]; if (!command) return false; if (!state.model) return status('Visibility: load a model first', state, api); if (command !== 'show-all' && !state.selectedRef) return status('Visibility: select a row or object first', state, api); api.recordUndo(); state.visibility = createNextVisibilityState(state.visibility, command, state.selectedRef); state.statusText = command === 'show-all' ? 'Visibility: show all' : `Visibility: ${command} ${state.selectedRef.type} ${state.selectedRef.id}`; api.syncPreviewTools(); api.renderSidePanels(); return true; }
+function applyVisibilityAction(action, state, api) { const command = VISIBILITY_ACTIONS[action]; if (!command) return false; if (!state.model) return status('Visibility: load a model first', state, api); const refs = selectionRefs(state); if (command !== 'show-all' && !refs.length) return status('Visibility: select a row or object first', state, api); api.recordUndo(); state.visibility = createNextVisibilityState(state.visibility, command, refs); state.statusText = command === 'show-all' ? 'Visibility: show all' : `Visibility: ${command} ${refs.length === 1 ? `${refs[0].type} ${refs[0].id}` : `${refs.length} selected items`}`; api.syncPreviewTools(); api.renderSidePanels(); return true; }
+function selectionRefs(state) { return state.selectedRefs?.length ? state.selectedRefs : state.selectedRef ? [state.selectedRef] : []; }
 function toggleObjectVisibility(state, ref, api) { api.recordUndo(); const command = isRefHiddenByVisibility(ref, state.visibility) ? 'unhide' : 'hide'; state.visibility = createNextVisibilityState(state.visibility, command, ref); state.statusText = `${command === 'hide' ? 'Hidden' : 'Unhidden'} ${ref.type} ${ref.id}`; api.syncPreviewTools(); api.renderSidePanels(); }
-function applyClipAction(action, state, api) { api.recordUndo(); const command = action === 'clip-clear' ? 'clear' : action.replace('clip-', ''); state.clip = createNextClipState(state.clip, command, { rendererState: state.previewRenderer, model: state.model, selectedRef: state.selectedRef }); state.activePanel = 'clip'; state.statusText = state.clip.mode === 'off' ? 'Clip: off' : clipSummary(state.clip); api.syncPreviewTools(); api.renderSidePanels(); }
-function startTagCapture(state, api) { state.tagCapture = state.tagCapture.active ? { active: false, anchor: null } : { active: true, anchor: null }; state.tagDraft = state.tagCapture.active ? state.tagDraft : null; state.activePanel = 'tags'; state.statusText = state.tagCapture.active ? 'Tag: click anchor point' : 'Tag creation cancelled'; api.renderSidePanels(); }
-function handleTagCanvasClick(hit, state, api) { if (!state.tagCapture.active) return; if (!hit?.point) return status('Tag: click directly on model geometry', state, api); state.activePanel = 'tags'; if (!state.tagCapture.anchor) { state.tagCapture = { active: true, anchor: hit.point }; state.statusText = 'Tag: anchor set, click label point'; } else { state.tagDraft = { anchor: state.tagCapture.anchor, labelPoint: hit.point, ref: state.selectedRef }; state.tagCapture = { active: false, anchor: null }; state.statusText = 'Tag: draft ready'; } api.syncPreviewTools(); api.renderSidePanels(); }
+function applyClipAction(action, state, api) { if (action === 'clip-box-selection' && !selectionRefs(state).length) return status('Clip: select a row or object first', state, api); api.recordUndo(); const command = action === 'clip-clear' ? 'clear' : action.replace('clip-', ''); state.clip = createNextClipState(state.clip, command, { rendererState: state.previewRenderer, model: state.model, selectedRefs: selectionRefs(state) }); state.activePanel = 'clip'; state.statusText = state.clip.mode === 'off' ? 'Clip: off' : clipSummary(state.clip); api.syncPreviewTools(); api.renderSidePanels(); }
+function editClipPlane(field, value, handles, state, api) { state.clip = createNextClipState(createNextClipState(state.clip, field, { value }), 'plane'); state.statusText = clipSummary(state.clip); api.syncPreviewTools(); updateClipPanel(handles.clipPanel, state.clip, state.clipResult); api.updateStatus(); }
+function keepTagDraftInput(input, state) { if (!state.tagDraft) return; if (input.matches('[data-tag-draft-text]')) state.tagDraft.text = input.value; else state.tagDraft.severity = input.value; }
+// ref is set when a tree row starts the tag; otherwise the tag links to the object under the anchor click.
+function startTagCapture(state, api, ref = null) { state.tagCapture = state.tagCapture.active && !ref ? { active: false, anchor: null } : { active: true, anchor: null, ref }; state.tagDraft = state.tagCapture.active ? state.tagDraft : null; state.activePanel = 'tags'; state.statusText = state.tagCapture.active ? 'Tag: click anchor point' : 'Tag creation cancelled'; api.renderSidePanels(); }
+function handleTagCanvasClick(hit, state, api) { if (!state.tagCapture.active) return; const { anchor, ref } = state.tagCapture; if (!anchor && !hit.point) return status('Tag: click directly on model geometry', state, api); state.activePanel = 'tags'; if (!anchor) { state.tagCapture = { active: true, anchor: hit.point, ref: ref || hit.ref }; state.statusText = 'Tag: anchor set, click label point'; } else { const labelPoint = hit.point || hit.pointAtDepthOf(anchor); if (!labelPoint) return; state.tagDraft = { anchor, labelPoint, ref }; state.tagCapture = { active: false, anchor: null }; state.statusText = 'Tag: draft ready'; } api.syncPreviewTools(); api.renderSidePanels(); }
 function saveTagDraft(form, state, api) { if (!state.tagDraft) return; api.recordUndo(); const text = form.querySelector('[data-tag-draft-text]')?.value || 'Manual tag'; const severity = form.querySelector('[data-tag-draft-severity]')?.value || 'info'; state.tags = [...state.tags, { id: `tag-${Date.now()}`, text, severity, ref: state.tagDraft.ref || state.selectedRef, anchor: state.tagDraft.anchor, labelPoint: state.tagDraft.labelPoint }]; state.tagDraft = null; state.statusText = `Tag saved: ${text}`; api.syncPreviewTools(); api.renderSidePanels(); }
 function handleTagAction(action, handles, state, api) { if (action === 'tag-create') { startTagCapture(state, api); return true; } if (action === 'tag-view') { state.activePanel = 'tags'; api.renderSidePanels(); return true; } if (action === 'tag-hide-all' || action === 'tag-show-all') { setAllTagsHidden(action === 'tag-hide-all', state, api); return true; } if (action === 'tag-import') { handles.tagFileInput.click(); return true; } if (action === 'tag-export') { exportTags(state, api); return true; } if (action === 'tag-cancel-draft') { state.tagDraft = null; api.renderSidePanels(); return true; } return false; }
-function exportTags(state, api) { const xml = serializeJsonViewerTags(state.tags, state.sourceFileName || state.model?.source?.fileName); const url = URL.createObjectURL(new Blob([xml], { type: 'application/xml' })); const a = document.createElement('a'); a.href = url; a.download = 'json-viewer-tags.xml'; a.click(); URL.revokeObjectURL(url); state.statusText = `Exported ${state.tags.length} tag(s)`; api.updateStatus(); }
-async function importTagsFile(file, handles, state, api) { if (!file) return; api.recordUndo(); const imported = parseJsonViewerTags(await file.text()); state.tags = [...state.tags, ...imported]; state.activePanel = 'tags'; state.statusText = `Imported ${imported.length} tag(s) from ${file.name}`; api.syncPreviewTools(); api.renderSidePanels(); }
+function exportTags(state, api) { const xml = serializeJsonViewerTags(state.tags, state.sourceFileName || state.model?.source?.fileName, state.model?.source?.units); const url = URL.createObjectURL(new Blob([xml], { type: 'application/xml' })); const a = document.createElement('a'); a.href = url; a.download = 'json-viewer-tags.xml'; a.click(); URL.revokeObjectURL(url); state.statusText = `Exported ${state.tags.length} tag(s)`; api.updateStatus(); }
+async function importTagsFile(file, handles, state, api) { if (!file) return; let imported; try { imported = parseJsonViewerTags(await file.text(), state.model?.source?.units); } catch (error) { return status(`Tag import failed: ${file.name} is not a readable tag XML file`, state, api); } api.recordUndo(); const importedIds = new Set(imported.map((tag) => tag.id)); const unplaced = imported.filter((tag) => !tag.hasPosition).length; state.tags = [...state.tags.filter((tag) => !importedIds.has(tag.id)), ...imported]; state.activePanel = 'tags'; state.statusText = `Imported ${imported.length} tag(s) from ${file.name}${unplaced ? `, ${unplaced} without a 3D position placed at the origin` : ''}`; api.syncPreviewTools(); api.renderSidePanels(); }
 function focusTag(id, state, api) { const tag = state.tags.find((item) => item.id === id); if (!tag) return; state.selectedRef = tag.ref || state.selectedRef; state.selectedRefs = state.selectedRef ? [state.selectedRef] : []; if (state.previewRenderer && state.selectedRef) { state.previewRenderer.selectedRef = state.selectedRef; state.previewRenderer.selectedRefs = state.selectedRefs; updateStagePreviewSelection(state.previewRenderer, state.model); fitStagePreviewToSelection(state.previewRenderer, state.model, state.selectedRef); } state.statusText = `Focused tag: ${tag.text || tag.id}`; api.renderSidePanels(); }
 function toggleTagVisibility(id, state, api) { api.recordUndo(); state.tags = state.tags.map((tag) => tag.id === id ? { ...tag, hidden: !tag.hidden } : tag); api.syncPreviewTools(); api.renderSidePanels(); }
 function setAllTagsHidden(hidden, state, api) { api.recordUndo(); state.tags = state.tags.map((tag) => ({ ...tag, hidden })); state.statusText = hidden ? 'Tags hidden' : 'Tags shown'; api.syncPreviewTools(); api.renderSidePanels(); }
