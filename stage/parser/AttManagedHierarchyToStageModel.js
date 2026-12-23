@@ -85,8 +85,9 @@ function buildComponentPrimitives(rawType, rawAttrs, nodeId, nextPrimId, sourceA
   const start = pointFromAttr(rawAttrs.APOS) || pointFromAttr(rawAttrs.POS);
   const end = pointFromAttr(rawAttrs.LPOS);
   const pos = pointFromAttr(rawAttrs.POS) || start || end;
-  const arriveRadius = boreRadiusMm(rawAttrs.ABORE) ?? boreRadiusMm(rawAttrs.HBOR) ?? DEFAULT_RADIUS_MM;
-  const leaveRadius = boreRadiusMm(rawAttrs.LBORE) ?? boreRadiusMm(rawAttrs.TBOR) ?? arriveRadius;
+  const arriveRadius = boreRadiusMm(rawAttrs.ABORE) ?? boreRadiusMm(rawAttrs.OUTSIDE_DIAMETER_MM) ?? boreRadiusMm(rawAttrs.HBOR) ?? DEFAULT_RADIUS_MM;
+  const leaveRadius = boreRadiusMm(rawAttrs.LBORE) ?? boreRadiusMm(rawAttrs.OUTLET_OD_MM) ?? boreRadiusMm(rawAttrs.TBOR) ?? arriveRadius;
+  const branchRadius = boreRadiusMm(rawAttrs.BBORE) ?? boreRadiusMm(rawAttrs.BRANCH_OD_MM);
   const radius = arriveRadius;
   const spanLen = start && end ? distance(start, end) : 0;
   const hasSpan = spanLen > MIN_SEGMENT_LENGTH_MM;
@@ -119,14 +120,15 @@ function buildComponentPrimitives(rawType, rawAttrs, nodeId, nextPrimId, sourceA
       buildValve(out, emit, start, end, pos, radius, type);
       break;
     case 'TEE':
-      buildTee(out, emit, start, end, pos, radius);
+      buildTee(out, emit, start, end, pos, radius, pointFromAttr(rawAttrs.BPOS), branchRadius);
       break;
     case 'GASK':
     case 'GASKET':
       buildGasket(out, emit, start, end, pos, radius);
       break;
     case 'OLET':
-      if (hasSpan) out.push(emit((next, n) => cylinderPrimitive(next(), n, start, end, Math.max(radius * 0.9, DEFAULT_RADIUS_MM * 0.6))));
+      if (pointFromAttr(rawAttrs.BPOS) && pos && distance(pos, pointFromAttr(rawAttrs.BPOS)) > MIN_SEGMENT_LENGTH_MM) out.push(emit((next, n) => conePrimitive(next(), n, pos, pointFromAttr(rawAttrs.BPOS), (branchRadius ?? radius * 0.5) * 1.5, branchRadius ?? radius * 0.5, 'oletLeg')));
+      else if (hasSpan) out.push(emit((next, n) => cylinderPrimitive(next(), n, start, end, Math.max(radius * 0.9, DEFAULT_RADIUS_MM * 0.6))));
       break;
     case 'SUPPORT':
       buildSupport(out, emit, rawAttrs, pos, radius);
@@ -161,7 +163,7 @@ function buildElbowArc(out, emit, start, corner, end, radius) {
   const segments = 6;
   let previous = start;
   for (let i = 1; i <= segments; i += 1) {
-    const point = quadraticBezier(start, control, end, i / segments);
+    const point = arcPoint(start, control, end, i / segments) || quadraticBezier(start, control, end, i / segments);
     if (distance(previous, point) > MIN_SEGMENT_LENGTH_MM) out.push(emit((next, n) => cylinderPrimitive(next(), n, previous, point, radius)));
     previous = point;
   }
@@ -207,15 +209,13 @@ function buildValve(out, emit, start, end, pos, radius, type) {
   }
 }
 
-function buildTee(out, emit, start, end, pos, radius) {
+// The route goes through the centre, because it may enter a tee by its branch. No leg is drawn when the source does not say where it goes.
+function buildTee(out, emit, start, end, pos, radius, branchEnd, branchRadius) {
   if (start && end && distance(start, end) > MIN_SEGMENT_LENGTH_MM) {
-    out.push(emit((next, n) => cylinderPrimitive(next(), n, start, end, radius)));
-    const runAxis = normalize(subtract(end, start));
-    const branchDir = perpendicular(runAxis);
-    const branchStart = pos || midpoint(start, end);
-    const branchLength = Math.max(distance(start, end) * 0.5, radius * 3);
-    const branchEnd = addScaled(branchStart, branchDir, branchLength);
-    out.push(emit((next, n) => cylinderPrimitive(next(), n, branchStart, branchEnd, Math.max(radius * 0.92, radius - 4))));
+    const centre = pos || midpoint(start, end);
+    for (const [port, size] of [[start, radius], [end, radius], [branchEnd, branchRadius ?? radius]]) {
+      if (port && distance(centre, port) > MIN_SEGMENT_LENGTH_MM) out.push(emit((next, n) => cylinderPrimitive(next(), n, centre, port, size)));
+    }
     return;
   }
   const point = pos || start || end;
@@ -323,6 +323,18 @@ function midpoint(a, b) {
 
 function lerp(a, b, t) {
   return { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t, z: a.z + (b.z - a.z) * t };
+}
+
+// Point on the circle that touches both straight pipes. Null when the two tangent lengths differ or the pipes are in line.
+function arcPoint(start, corner, end, t) {
+  const l1 = distance(start, corner), l2 = distance(corner, end);
+  if (l1 < 1 || l2 < 1 || Math.abs(l1 - l2) > 1) return null;
+  const u = normalize(subtract(start, corner)), v = normalize(subtract(end, corner)), cosine = Math.max(-1, Math.min(1, u.x * v.x + u.y * v.y + u.z * v.z));
+  const half = Math.acos(cosine) / 2;
+  if (half < 0.01 || half > Math.PI / 2 - 0.001) return null;
+  const centre = addScaled(corner, normalize(addScaled(u, v, 1)), l1 / Math.cos(half)), sweep = Math.PI - 2 * half;
+  const a = subtract(start, centre), b = subtract(end, centre), k = Math.sin(sweep);
+  return addScaled(addScaled(centre, a, Math.sin((1 - t) * sweep) / k), b, Math.sin(t * sweep) / k);
 }
 
 function quadraticBezier(a, control, b, t) {
