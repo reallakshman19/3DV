@@ -195,28 +195,6 @@
   color: #bfdbfe;
 }
 
-.json-viewer-hierarchy-list { padding: 6px; }
-
-.json-viewer-tree-item { display: flex; align-items: center; gap: 4px; }
-.json-viewer-tree-item.is-hidden-row { opacity: 0.45; }
-.json-viewer-tree-visibility { flex: none; font-size: 10px; padding: 3px 6px; border-radius: 6px; border: 1px solid rgba(148, 163, 184, 0.3); background: rgba(30, 41, 59, 0.9); color: #94a3b8; cursor: pointer; }
-
-.json-viewer-tree-row {
-  display: flex;
-  flex: 1;
-  min-width: 0;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  margin: 2px 0;
-  padding: 7px 8px 7px calc(8px + var(--json-tree-depth, 0) * 14px);
-  border: 1px solid transparent;
-  border-radius: 8px;
-  background: transparent;
-  color: #cbd5e1;
-  text-align: left;
-}
-
 .json-viewer-tree-row:hover,
 .json-viewer-tree-row.is-selected {
   border-color: rgba(96, 165, 250, 0.5);
@@ -224,9 +202,7 @@
 }
 
 .json-viewer-tree-filter { display: block; width: calc(100% - 20px); margin: 0 10px 8px; padding: 6px 8px; border-radius: 8px; border: 1px solid rgba(148, 163, 184, 0.3); background: rgba(2, 6, 23, 0.6); color: #e2e8f0; }
-.json-viewer-tree-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-.json-viewer-tree-badge,
 .json-viewer-status-chip {
   border-radius: 999px;
   background: rgba(51, 65, 85, 0.78);

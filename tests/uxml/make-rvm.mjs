@@ -64,7 +64,7 @@ g('7 ECCENTRIC REDUCER',c=>prim(7,Zax,c,[-97,-84,-70,97,84,70],[84.15,57.15,140,
 g('7 MITRED END',c=>prim(7,Zax,c,[-57,-57,-150,57,57,150],[57.15,57.15,200,0,0,0,0,Math.PI/8,0]));
 g('8 PIPE sloped',c=>prim(8,frame([1,1,.2]),c,[-57.15,-57.15,-300,57.15,57.15,300],[57.15,600]));
 g('9 SPHERE',c=>prim(9,Zax,c,[-100,-100,-100,100,100,100],[200]));
-g('10 LINE',c=>prim(10,Zax,c,[-300,0,0,300,0,0],[-300,300]));
+g('10 LINE',c=>prim(10,Zax,c,[-5,-5,-300,5,5,300],[5,600]));
 const sq=(r,rev)=>{const p=[[-r,-r],[r,-r],[r,r],[-r,r]];return rev?p.reverse():p};
 g('11 PLATE WITH HOLE',c=>{chunks.push(['PRIM',cat([u32(1),u32(11),...Zax.flat().map(v=>f32(v*K)),...c.map(v=>f32(v*K)),...[-200,-200,0,200,200,0].map(f32),u32(1),u32(2),...[sq(200),sq(100,true)].flatMap(l=>[u32(4),...l.flatMap(([x,y])=>[x,y,0,0,0,1].map(f32))])])])});
 if(extra)chunks.push([extra,cat([u32(1),u32(8),...Zax.flat().map(v=>f32(v*K)),...at().map(v=>f32(v*K)),...[-90,-90,-300,90,90,300].map(f32),...[90,600].map(f32)])]);

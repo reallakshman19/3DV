@@ -15,3 +15,5 @@ Changed since the plan was written:
   rim diameters on flanges and valves. All are fixed; `tests/uxml/e3d-forms.rvm` holds the same forms with made-up data.
   So `RvmRoute.js`, `RvmWideRecordReader.js`, `make-rvm.mjs` and `uxml-cases.mjs` are newer than in Appendix B.
   Do not run `apply-plan.mjs` for them again.
+- A third export, with steel, showed that a line (code 10) is a width and a length along Z, not a start and an end along X
+  as A9 of the plan says. Fixed. In the same file the box of each sphere is twice the size drawn; not settled which is right.

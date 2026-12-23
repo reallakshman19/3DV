@@ -16,7 +16,7 @@ const STATUS_DOTS = {
   full: ['is-full', 'Full enrichment match'],
 };
 
-function row(type, id, label, depth, selectedRef, meta, title, viewState, enrichedAttributes) {
+function row(type, id, label, depth, selectedRef, meta, title, viewState, enrichedAttributes, parentName = '') {
   const ref = { type, id };
   const key = `${type}:${id}`;
   const tagged = viewState.tagKeySet.has(key);
@@ -38,11 +38,11 @@ function row(type, id, label, depth, selectedRef, meta, title, viewState, enrich
   node.type = 'button';
   node.className = 'json-viewer-tree-row';
   node.dataset.refType = type; node.dataset.refId = id;
-  node.setAttribute('role', 'treeitem'); if (title) node.title = title;
+  node.setAttribute('role', 'treeitem'); node.setAttribute('aria-label', label); node.title = title && title !== label ? `${label}\n${title}` : label;
   if (isSelected(type, id, selectedRef, viewState)) node.classList.add('is-selected');
   else if (viewState.partOwnerKeys.has(key)) node.classList.add('has-selected-part');
-  const name = document.createElement('span'); name.className = 'json-viewer-tree-name'; name.textContent = label;
-  const badge = document.createElement('span'); badge.className = 'json-viewer-tree-badge'; badge.textContent = meta || type;
+  const name = document.createElement('span'); name.className = 'json-viewer-tree-name'; name.append(...nameParts(label, parentName));
+  const badge = document.createElement('span'); badge.className = 'json-viewer-tree-badge'; badge.textContent = meta ?? type;
   const states = document.createElement('span'); states.className = 'json-viewer-tree-states';
   if (tagged) states.append(chip('TAG')); if (hidden) states.append(chip('HID'));
   
@@ -57,16 +57,29 @@ function row(type, id, label, depth, selectedRef, meta, title, viewState, enrich
 
   node.append(name, states, badge);
   const actions = document.createElement('span'); actions.className = 'json-viewer-tree-actions';
-  actions.append(actionButton(hidden ? 'Show' : 'Hide', type, id, 'visibility'), actionButton('Tag', type, id, 'tag'));
+  actions.append(actionButton(hidden ? 'Show' : 'Hide', type, id, 'visibility', label), actionButton('Tag', type, id, 'tag', label));
   item.append(checkbox, node, actions);
   return item;
 }
 
-function actionButton(text, type, id, action) {
+// E3D names repeat every parent: "PANEL 1 of FRMWORK 2 of STRUCTURE /X" below "FRMWORK 2 of STRUCTURE /X".
+// The repeated end gets its own span, which the style sheet leaves out where the parent's row is in view.
+function nameParts(label, parentName) {
+  const own = parentName && label.endsWith(parentName) ? /^(.*\S)\s+of\s+(?:[A-Z]+\s+)?$/.exec(label.slice(0, -parentName.length))?.[1] : '';
+  if (!own) return [label];
+  const rest = document.createElement('span'); rest.className = 'json-viewer-tree-of'; rest.textContent = label.slice(own.length);
+  return [own, rest];
+}
+
+function countText(shapes, children, weak = '') {
+  return [shapes && `P:${shapes}`, children && `C:${children}`, weak].filter(Boolean).join(' ');
+}
+
+function actionButton(text, type, id, action, label) {
   const button = document.createElement('button');
   button.type = 'button';
   button.className = `json-viewer-tree-action json-viewer-tree-${action}`;
-  button.textContent = text;
+  button.title = text; button.setAttribute('aria-label', `${text} ${label}`);
   if (action === 'visibility') {
     button.dataset.visibilityToggleType = type;
     button.dataset.visibilityToggleId = id;
@@ -108,8 +121,8 @@ function isWeak(node) {
 function renderNodeRows(fragment, node, context, selectedRef, depth, viewState) {
   const childCount = context.byParent.get(node.id)?.length || 0;
   const primCount = context.primitiveByNode.get(node.id) || 0;
-  const weak = isWeak(node) ? ' weak' : '';
-  appendRow(fragment, row('node', node.id, node.name || node.id, depth, selectedRef, `P:${primCount} C:${childCount}${weak}`, node.path || '', viewState, node.enrichedAttributes));
+  const weak = isWeak(node) ? 'weak' : '';
+  appendRow(fragment, row('node', node.id, node.name || node.id, depth, selectedRef, countText(primCount, childCount, weak), node.path || '', viewState, node.enrichedAttributes, context.nameById.get(node.parentId)));
   for (const component of context.componentByNode.get(node.id) || []) {
     const label = component.name || component.semanticType || component.id;
     appendRow(fragment, row('component', component.id, label, depth + 1, selectedRef, component.semanticType || 'component', component.id, viewState, component.enrichedAttributes));
@@ -120,6 +133,7 @@ function renderNodeRows(fragment, node, context, selectedRef, depth, viewState) 
 export function renderHierarchyTree(target, model, selectedRef, state) {
   const viewState = { ...state, partOwnerKeys: partOwnerKeys(model, state), isHidden: createHiddenTest(state?.visibility, model), tagKeySet: tagKeys(state) };
   target.replaceChildren();
+  target.classList.toggle('is-filtered', (state?.componentFilter || 'all') !== 'all');
   if (!model) {
     const empty = document.createElement('div'); empty.className = 'json-viewer-empty-state'; empty.textContent = 'No staged model loaded'; target.appendChild(empty); return;
   }
@@ -132,9 +146,9 @@ export function renderHierarchyTree(target, model, selectedRef, state) {
     if (!componentByNode.has(component.nodeId)) componentByNode.set(component.nodeId, []);
     componentByNode.get(component.nodeId).push(component);
   }
-  const context = { byParent, componentByNode, primitiveByNode: primitiveCounts(model.primitives) };
+  const context = { byParent, componentByNode, nameById: new Map(nodes.map((node) => [node.id, node.name || ''])), primitiveByNode: primitiveCounts(model.primitives) };
   const fragment = document.createDocumentFragment();
-  appendRow(fragment, row('root', rootId, rootId, 0, selectedRef, `P:${context.primitiveByNode.get(rootId) || 0} C:${byParent.get(rootId)?.length || 0}`, rootId, viewState, null));
+  appendRow(fragment, row('root', rootId, rootId, 0, selectedRef, countText(context.primitiveByNode.get(rootId), byParent.get(rootId)?.length), rootId, viewState, null));
   for (const node of byParent.get(rootId) || []) renderNodeRows(fragment, node, context, selectedRef, 1, viewState);
   if (fragment.childNodes.length === 0 && components.length) for (const component of components) appendRow(fragment, row('component', component.id, component.name || component.id, 1, selectedRef, component.semanticType || 'component', component.id, viewState, component.enrichedAttributes));
   target.appendChild(fragment.childNodes.length ? fragment : emptyForFilter());
@@ -143,6 +157,7 @@ export function renderHierarchyTree(target, model, selectedRef, state) {
 // Shows only the rows whose name, kind or state contains the search text.
 export function filterHierarchyRows(target, searchText) {
   const query = searchText.trim().toLowerCase();
+  target.classList.toggle('is-searched', Boolean(query));
   for (const item of target.querySelectorAll('.json-viewer-tree-item')) item.style.display = !query || item.querySelector('.json-viewer-tree-row').textContent.toLowerCase().includes(query) ? '' : 'none';
 }
 
@@ -150,9 +165,9 @@ export function filterHierarchyRows(target, searchText) {
 export function revealHierarchyRow(target, ref) {
   const row = [...target.querySelectorAll('.json-viewer-tree-row')].find((item) => item.dataset.refType === ref.type && item.dataset.refId === ref.id);
   if (!row?.offsetParent) return false;
-  // Scroll only the panel: scrollIntoView would also move the page behind the viewer.
-  const panel = target.parentElement, box = panel.getBoundingClientRect(), rowBox = row.getBoundingClientRect();
-  panel.scrollTop += rowBox.top + rowBox.height / 2 - box.top - box.height / 2;
+  // Scroll only the list: scrollIntoView would also move the page behind the viewer.
+  const box = target.getBoundingClientRect(), rowBox = row.getBoundingClientRect();
+  target.scrollTop += rowBox.top + rowBox.height / 2 - box.top - box.height / 2;
   return true;
 }
 

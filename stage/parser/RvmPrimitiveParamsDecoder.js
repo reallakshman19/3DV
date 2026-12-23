@@ -8,7 +8,7 @@ const PLAIN_PARAMS = Object.freeze({
   3: [['innerRadius', 'avg'], ['outerRadius', 'avg'], ['height', 'z'], ['angleRad', null]],
   5: [['baseRadius', 'avg'], ['height', 'z']],
   6: [['baseRadius', 'avg'], ['height', 'z']],
-  10: [['startX', 'x'], ['endX', 'x']],
+  10: [['width', 'avg'], ['length', 'z']], // Centred on the origin, along Z: so in all 584 lines of a real E3D export.
 });
 
 export function isSupportedPrimitiveCode(code) {

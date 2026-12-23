@@ -54,6 +54,22 @@ async function stagedCase() {
 async function rvmCase() {
   const { page, errors } = await open(`?rvm=${rvm}`), first = await shown(page);
   check('RVM is shown with its own shapes and has a UXML', first.segments > 0 && first.kind === 'rvm', first.status);
+  const tree = await page.evaluate(() => {
+    const { leftPanel, hierarchyList, body } = window.jv.handles, sideways = [];
+    let cut = 0, short = 0;
+    for (const width of ['', '240px']) { // As it opens, and as narrow as the grip allows.
+      body.style.setProperty('--json-left-width', width);
+      for (const box of [leftPanel, hierarchyList]) sideways.push(box.scrollWidth - box.clientWidth);
+      for (const row of hierarchyList.querySelectorAll('.json-viewer-tree-row')) {
+        const edge = row.getBoundingClientRect(), name = row.querySelector('.json-viewer-tree-name');
+        if (getComputedStyle(name).textOverflow === 'ellipsis' || [...name.getClientRects()].some((r) => r.right > edge.right + 1 || r.bottom > edge.bottom + 1)) cut += 1;
+        if (name.querySelector('.json-viewer-tree-of')?.offsetParent === null && row.title.startsWith(name.textContent)) short += 1;
+      }
+    }
+    body.style.removeProperty('--json-left-width');
+    return { cut, short, sideways };
+  });
+  check('the tree shows whole names and does not scroll sideways', tree.cut === 0 && tree.short > 0 && tree.sideways.every((n) => n === 0), JSON.stringify(tree));
   await press(page, 'show-uxml-route'); console.log('     ', await status(page)); await page.waitForTimeout(400); await page.screenshot({ path: `${out}/rvm-route.png` });
   const file = await save(page, 'export-uxml'); await page.locator('input[type=file][accept^=".uxml"]').setInputFiles({ name: file.name, mimeType: 'application/xml', buffer: Buffer.from(file.text) });
   await page.waitForFunction(() => window.jv.state.uxmlKind === 'uxml'); const second = await shown(page); check('the UXML saved from the RVM opens', second.segments === first.segments, second.status);

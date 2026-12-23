@@ -278,7 +278,7 @@ function startPanelResize(event, handles) {
   const initial = side === 'left' ? handles.leftPanel.getBoundingClientRect().width : handles.rightPanel.getBoundingClientRect().width;
   const move = (moveEvent) => {
     const delta = side === 'left' ? moveEvent.clientX - startX : startX - moveEvent.clientX;
-    const width = Math.max(220, Math.min(560, initial + delta));
+    const width = Math.max(240, Math.min(560, initial + delta));
     handles.body.style.setProperty(side === 'left' ? '--json-left-width' : '--json-right-width', `${width}px`);
   };
   const up = () => { document.removeEventListener('pointermove', move); document.removeEventListener('pointerup', up); };
