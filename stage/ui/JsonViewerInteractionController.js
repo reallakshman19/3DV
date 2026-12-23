@@ -2,6 +2,7 @@ import { fitStagePreviewToSelection } from '../render/StageThreePreviewRenderer.
 import { clipSummary, createNextClipState } from '../render/StagePreviewClipTools.js';
 import { createHiddenTest, createNextVisibilityState, refFromKey } from '../render/StagePreviewVisibilityTools.js';
 import { filterHierarchyRows } from './JsonViewerHierarchyTree.js';
+import { foldAllHierarchyRows, foldHierarchyRow, onTreeArrowKey, treeRowDepth } from './JsonViewerTreeFolding.js';
 import { addToSelection, removeFromSelection, toggleSelection } from './JsonViewerSelection.js';
 import { parseJsonViewerTags, serializeJsonViewerTags } from './JsonViewerTagXml.js';
 import { updateJsonViewerEnrichmentTokens } from './JsonViewerEnrichmentPanel.js';
@@ -51,6 +52,7 @@ export function createJsonViewerInteractionController(handles, state, api) {
     if (applyVisibilityAction(action, state, api)) return;
     if (CLIP_ACTIONS.has(action)) return applyClipAction(action, state, api);
     if (handleTagAction(action, handles, state, api)) return;
+    if (action === 'tree-fold-all' || action === 'tree-unfold-all') return foldAll(action === 'tree-fold-all', handles, state, api);
     if (action.startsWith('multi-select-')) {
       const mode = action.replace('multi-select-', '');
       if (mode === 'all') {
@@ -109,6 +111,8 @@ export function createJsonViewerInteractionController(handles, state, api) {
   const onQualityChange = () => api.changeQuality(handles.qualitySelect.value);
   const onColorByChange = () => api.changeColorBy(handles.colorBySelect.value);
   const onTreeClick = (event) => {
+    const fold = event.target.closest?.('button.json-viewer-tree-fold');
+    if (fold) return foldHierarchyRow(handles.hierarchyList, fold.parentElement, state.treeFolded, undefined, event.altKey);
     const toggle = event.target.closest?.('[data-visibility-toggle-type]');
     if (toggle) return toggleObjectVisibility(state, { type: toggle.dataset.visibilityToggleType, id: toggle.dataset.visibilityToggleId }, api);
     const tagRow = event.target.closest?.('[data-tag-row-type]');
@@ -126,13 +130,14 @@ export function createJsonViewerInteractionController(handles, state, api) {
     const current = Array.from(state.selectedKeys, refFromKey);
     if (!cb.checked) return api.applyPreviewSelection(removeFromSelection(state.model, current, ref));
     // Ticking a branch ticks the rows below it too.
-    const item = cb.closest('.json-viewer-tree-item'), depth = rowDepth(item), refs = [ref];
-    for (let next = item.nextElementSibling; next && rowDepth(next) > depth; next = next.nextElementSibling) {
+    const item = cb.closest('.json-viewer-tree-item'), depth = treeRowDepth(item), refs = [ref];
+    for (let next = item.nextElementSibling; next && treeRowDepth(next) > depth; next = next.nextElementSibling) {
       const { checkType, checkId } = next.querySelector('.json-viewer-tree-checkbox').dataset;
       refs.push({ type: checkType, id: checkId });
     }
     api.applyPreviewSelection(addToSelection(current, refs));
   };
+  const onTreeKeyDown = (event) => onTreeArrowKey(event, handles.hierarchyList, state.treeFolded);
   const onTreeFilter = () => filterHierarchyRows(handles.hierarchyList, handles.treeFilterInput.value);
   const onShellClick = (event) => {
     const filter = event.target?.closest?.('[data-component-filter]')?.dataset?.componentFilter;
@@ -194,18 +199,23 @@ export function createJsonViewerInteractionController(handles, state, api) {
   const onDragOver = (event) => event.preventDefault();
   const onKeyDown = (event) => { if (event.key === 'Escape') api.cancelActiveModes(); if (event.target?.matches?.('input[type="text"], input[type="search"], input[type="number"], input:not([type]), textarea')) return; if (event.ctrlKey && event.key.toLowerCase() === 'z') api.restoreHistory('undo'); if (event.ctrlKey && event.key.toLowerCase() === 'y') api.restoreHistory('redo'); };
   const onShellPointerDown = (event) => startPanelResize(event, handles);
-  return { wireEvents: () => wire(handles, { onToolbarClick, onNavInput, onFileChange, onRvmFileChange, onTagFileChange, onQualityChange, onColorByChange, onTreeClick, onTreeChange, onTreeFilter, onShellClick, onShellInput, onShellChange, onShellPointerDown, onHiddenClick, onRightClick, onRightInput, onRightSubmit, onDrop, onDragOver, onKeyDown }), handleTagCanvasClick: (hit) => handleTagCanvasClick(hit, state, api) };
+  return { wireEvents: () => wire(handles, { onToolbarClick, onNavInput, onFileChange, onRvmFileChange, onTagFileChange, onQualityChange, onColorByChange, onTreeClick, onTreeChange, onTreeKeyDown, onTreeFilter, onShellClick, onShellInput, onShellChange, onShellPointerDown, onHiddenClick, onRightClick, onRightInput, onRightSubmit, onDrop, onDragOver, onKeyDown }), handleTagCanvasClick: (hit) => handleTagCanvasClick(hit, state, api) };
 }
 
 function wire(handles, events) {
-  handles.toolbar.addEventListener('click', events.onToolbarClick); handles.navRow.addEventListener('click', events.onToolbarClick); handles.navRow.addEventListener('input', events.onNavInput); handles.fileInput.addEventListener('change', events.onFileChange); handles.rvmFileInput.addEventListener('change', events.onRvmFileChange); handles.tagFileInput.addEventListener('change', events.onTagFileChange); handles.qualitySelect.addEventListener('change', events.onQualityChange); handles.colorBySelect?.addEventListener('change', events.onColorByChange); handles.hierarchyList.addEventListener('click', events.onTreeClick); handles.hierarchyList.addEventListener('change', events.onTreeChange); handles.hiddenList.addEventListener('click', events.onHiddenClick); handles.treeFilterInput.addEventListener('input', events.onTreeFilter); handles.shell.addEventListener('click', events.onShellClick); handles.shell.addEventListener('input', events.onShellInput); handles.shell.addEventListener('change', events.onShellChange); handles.shell.addEventListener('pointerdown', events.onShellPointerDown); handles.rightPanel.addEventListener('click', events.onRightClick); handles.rightPanel.addEventListener('input', events.onRightInput); handles.rightPanel.addEventListener('change', events.onRightInput); handles.rightPanel.addEventListener('submit', events.onRightSubmit); handles.shell.addEventListener('drop', events.onDrop); handles.shell.addEventListener('dragover', events.onDragOver); document.addEventListener('keydown', events.onKeyDown);
-  return () => { handles.toolbar.removeEventListener('click', events.onToolbarClick); handles.navRow.removeEventListener('click', events.onToolbarClick); handles.navRow.removeEventListener('input', events.onNavInput); handles.fileInput.removeEventListener('change', events.onFileChange); handles.rvmFileInput.removeEventListener('change', events.onRvmFileChange); handles.tagFileInput.removeEventListener('change', events.onTagFileChange); handles.qualitySelect.removeEventListener('change', events.onQualityChange); handles.colorBySelect?.removeEventListener('change', events.onColorByChange); handles.hierarchyList.removeEventListener('click', events.onTreeClick); handles.hierarchyList.removeEventListener('change', events.onTreeChange); handles.hiddenList.removeEventListener('click', events.onHiddenClick); handles.treeFilterInput.removeEventListener('input', events.onTreeFilter); handles.shell.removeEventListener('click', events.onShellClick); handles.shell.removeEventListener('input', events.onShellInput); handles.shell.removeEventListener('change', events.onShellChange); handles.shell.removeEventListener('pointerdown', events.onShellPointerDown); handles.rightPanel.removeEventListener('click', events.onRightClick); handles.rightPanel.removeEventListener('input', events.onRightInput); handles.rightPanel.removeEventListener('change', events.onRightInput); handles.rightPanel.removeEventListener('submit', events.onRightSubmit); handles.shell.removeEventListener('drop', events.onDrop); handles.shell.removeEventListener('dragover', events.onDragOver); document.removeEventListener('keydown', events.onKeyDown); };
+  handles.toolbar.addEventListener('click', events.onToolbarClick); handles.navRow.addEventListener('click', events.onToolbarClick); handles.navRow.addEventListener('input', events.onNavInput); handles.fileInput.addEventListener('change', events.onFileChange); handles.rvmFileInput.addEventListener('change', events.onRvmFileChange); handles.tagFileInput.addEventListener('change', events.onTagFileChange); handles.qualitySelect.addEventListener('change', events.onQualityChange); handles.colorBySelect?.addEventListener('change', events.onColorByChange); handles.hierarchyList.addEventListener('click', events.onTreeClick); handles.hierarchyList.addEventListener('change', events.onTreeChange); handles.hierarchyList.addEventListener('keydown', events.onTreeKeyDown); handles.hiddenList.addEventListener('click', events.onHiddenClick); handles.treeFilterInput.addEventListener('input', events.onTreeFilter); handles.shell.addEventListener('click', events.onShellClick); handles.shell.addEventListener('input', events.onShellInput); handles.shell.addEventListener('change', events.onShellChange); handles.shell.addEventListener('pointerdown', events.onShellPointerDown); handles.rightPanel.addEventListener('click', events.onRightClick); handles.rightPanel.addEventListener('input', events.onRightInput); handles.rightPanel.addEventListener('change', events.onRightInput); handles.rightPanel.addEventListener('submit', events.onRightSubmit); handles.shell.addEventListener('drop', events.onDrop); handles.shell.addEventListener('dragover', events.onDragOver); document.addEventListener('keydown', events.onKeyDown);
+  return () => { handles.toolbar.removeEventListener('click', events.onToolbarClick); handles.navRow.removeEventListener('click', events.onToolbarClick); handles.navRow.removeEventListener('input', events.onNavInput); handles.fileInput.removeEventListener('change', events.onFileChange); handles.rvmFileInput.removeEventListener('change', events.onRvmFileChange); handles.tagFileInput.removeEventListener('change', events.onTagFileChange); handles.qualitySelect.removeEventListener('change', events.onQualityChange); handles.colorBySelect?.removeEventListener('change', events.onColorByChange); handles.hierarchyList.removeEventListener('click', events.onTreeClick); handles.hierarchyList.removeEventListener('change', events.onTreeChange); handles.hierarchyList.removeEventListener('keydown', events.onTreeKeyDown); handles.hiddenList.removeEventListener('click', events.onHiddenClick); handles.treeFilterInput.removeEventListener('input', events.onTreeFilter); handles.shell.removeEventListener('click', events.onShellClick); handles.shell.removeEventListener('input', events.onShellInput); handles.shell.removeEventListener('change', events.onShellChange); handles.shell.removeEventListener('pointerdown', events.onShellPointerDown); handles.rightPanel.removeEventListener('click', events.onRightClick); handles.rightPanel.removeEventListener('input', events.onRightInput); handles.rightPanel.removeEventListener('change', events.onRightInput); handles.rightPanel.removeEventListener('submit', events.onRightSubmit); handles.shell.removeEventListener('drop', events.onDrop); handles.shell.removeEventListener('dragover', events.onDragOver); document.removeEventListener('keydown', events.onKeyDown); };
 }
 
+function foldAll(fold, handles, state, api) {
+  if (!state.model) return status('Fold: load a model first', state, api);
+  if (handles.hierarchyList.matches('.is-filtered, .is-searched')) return status('Fold: clear the search and choose All first', state, api);
+  foldAllHierarchyRows(handles.hierarchyList, state.treeFolded, fold);
+  status(fold ? 'Tree folded' : 'Tree unfolded', state, api);
+}
 function setPanel(panel, api) { api.setPanel(panel); api.renderSidePanels(); }
 function clearSelection(state, api) { api.recordUndo(); api.applyPreviewSelection([]); }
 function applyVisibilityAction(action, state, api) { const command = VISIBILITY_ACTIONS[action]; if (!command) return false; if (!state.model) return status('Visibility: load a model first', state, api); const refs = selectionRefs(state); if (command !== 'show-all' && !refs.length) return status('Visibility: select a row or object first', state, api); changeVisibility(command, refs, command === 'show-all' ? 'Visibility: show all' : `Visibility: ${command} ${refs.length === 1 ? `${refs[0].type} ${refs[0].id}` : `${refs.length} selected items`}`, state, api); return true; }
-function rowDepth(item) { return Number(item.style.getPropertyValue('--json-tree-depth')) || 0; }
 function selectionRefs(state) { return state.selectedRefs?.length ? state.selectedRefs : state.selectedRef ? [state.selectedRef] : []; }
 function toggleObjectVisibility(state, ref, api) { const hidden = createHiddenTest(state.visibility, state.model)(ref); changeVisibility(hidden ? 'unhide' : 'hide', ref, `${hidden ? 'Unhidden' : 'Hidden'} ${ref.type} ${ref.id}`, state, api); }
 function changeVisibility(command, refs, statusText, state, api) { api.recordUndo(); state.visibility = createNextVisibilityState(state.visibility, command, refs, state.model); state.statusText = statusText; api.syncPreviewTools(); api.renderSidePanels(); }

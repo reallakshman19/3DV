@@ -39,6 +39,8 @@ async function stagedCase() {
   const started = Date.now(), { page, errors } = await open(`?stageJson=${staged}`), first = await shown(page);
   check('the JSON tab opens first and the other two are gone', await page.evaluate(() => { const text = document.body.innerText; return text.includes('3D Json Viewer') && !text.includes('3D RVM Viewer'); }));
   check('staged JSON is shown from its UXML', first.segments > 0 && first.kind === 'staged-json', `${first.status} (${Date.now() - started} ms with the dialog)`);
+  const opening = await page.evaluate(() => { const rows = [...window.jv.handles.hierarchyList.children], shown = rows.filter((row) => row.offsetParent); return { all: rows.length, shown: shown.length, deepest: Math.max(...shown.map((row) => Number(row.style.getPropertyValue('--json-tree-depth')))) }; });
+  check('a large tree opens folded', opening.all > 1000 && opening.deepest === 1, JSON.stringify(opening)); // Its branches all stand right below the root.
   await press(page, 'show-uxml-route'); console.log('     ', await status(page)); await press(page, 'show-uxml-restraints'); const drawn = await status(page); check('restraints are drawn', /[1-9]\d* shown/.test(drawn), drawn);
   await page.waitForTimeout(400); await page.screenshot({ path: `${out}/staged-overlay.png` });
   const file = await save(page, 'export-uxml'), report = JSON.parse((await save(page, 'validate-uxml')).text); check('Save UXML and UXML QA download files', /\.uxml$/.test(file.name) && report.summary.connectedGroups > 0 && report.groupReview.summary.groups === report.summary.connectedGroups, `${file.name} ${(file.text.length / 1e6).toFixed(1)} MB, ${report.counts}`);
@@ -70,6 +72,11 @@ async function rvmCase() {
     return { cut, short, sideways };
   });
   check('the tree shows whole names and does not scroll sideways', tree.cut === 0 && tree.short > 0 && tree.sideways.every((n) => n === 0), JSON.stringify(tree));
+  const list = () => page.evaluate(() => { const rows = [...window.jv.handles.hierarchyList.children]; return { all: rows.length, shown: rows.filter((row) => row.offsetParent).length, selected: window.jv.state.selectedKeys.size, selectedShown: rows.some((row) => row.offsetParent && row.querySelector('.is-selected')) }; });
+  await press(page, 'tree-fold-all'); const folded = await list(); await press(page, 'multi-select-all'); const ticked = await list();
+  await press(page, 'search-open'); await page.locator('[data-jvs-query]').fill('ELBOW'); await page.locator('[data-result-action="fit"]').first().click(); const found = await list();
+  await press(page, 'tree-unfold-all'); const unfolded = await list();
+  check('folding hides rows, All still takes them, and Find unfolds to its row', folded.shown < folded.all && ticked.selected === ticked.all && found.selectedShown && found.shown > folded.shown && unfolded.shown === unfolded.all, JSON.stringify({ folded, ticked, found, unfolded }));
   await press(page, 'show-uxml-route'); console.log('     ', await status(page)); await page.waitForTimeout(400); await page.screenshot({ path: `${out}/rvm-route.png` });
   const file = await save(page, 'export-uxml'); await page.locator('input[type=file][accept^=".uxml"]').setInputFiles({ name: file.name, mimeType: 'application/xml', buffer: Buffer.from(file.text) });
   await page.waitForFunction(() => window.jv.state.uxmlKind === 'uxml'); const second = await shown(page); check('the UXML saved from the RVM opens', second.segments === first.segments, second.status);
