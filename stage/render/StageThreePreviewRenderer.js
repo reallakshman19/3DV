@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { VIEW_PRESETS } from './StageCameraMath.js';
 import { STAGE_RENDER_PLAN_SCHEMA } from './StageRenderPlan.js';
 import { createPreviewObject, createSelectionBox } from './StagePreviewGeometry.js';
 import { disposeObjectTree } from './StagePreviewDisposal.js';
@@ -6,7 +7,9 @@ import {
   attachStagePreviewCameraControls,
   detachStagePreviewCameraControls,
   fitStagePreviewCamera,
+  refitStagePreviewCamera,
   resetStagePreviewCamera,
+  syncStagePreviewOrthoCamera,
 } from './StagePreviewCameraControls.js';
 import { attachStagePreviewPicking, detachStagePreviewPicking, isStagePreviewDrag, makeStageSelectionRefFromObject, pickStagePreviewObject, pickStagePreviewPoint } from './StagePreviewPicking.js';
 import { attachStagePreviewMarqueeZoom, detachStagePreviewMarqueeZoom } from './StagePreviewMarqueeZoom.js';
@@ -28,21 +31,9 @@ export function setStagePreviewExplode(rendererState, factor) {
 export function setStagePreviewProjection(rendererState, mode) {
   if (!rendererState || rendererState.disposed) return;
   rendererState.projectionMode = mode === 'orthographic' ? 'orthographic' : 'perspective';
-  const controls = rendererState.cameraControls;
-  if (mode === 'orthographic') {
-    const r = controls?.radius || 10;
-    const aspect = rendererState.camera.aspect || 1;
-    rendererState.orthoCamera.left   = -r * aspect;
-    rendererState.orthoCamera.right  =  r * aspect;
-    rendererState.orthoCamera.top    =  r;
-    rendererState.orthoCamera.bottom = -r;
-    rendererState.orthoCamera.position.copy(rendererState.perspCamera.position);
-    rendererState.orthoCamera.quaternion.copy(rendererState.perspCamera.quaternion);
-    rendererState.orthoCamera.updateProjectionMatrix();
-    rendererState.camera = rendererState.orthoCamera;
-  } else {
-    rendererState.camera = rendererState.perspCamera;
-  }
+  if (rendererState.projectionMode === 'orthographic') syncStagePreviewOrthoCamera(rendererState);
+  rendererState.camera = rendererState.projectionMode === 'orthographic' ? rendererState.orthoCamera : rendererState.perspCamera;
+  refitStagePreviewCamera(rendererState);
   draw(rendererState);
   rendererState.onCameraUpdate?.(rendererState.camera);
 }
@@ -69,13 +60,14 @@ export function createStageThreePreviewRenderer(canvasHost) {
   const selectionGroup = new THREE.Group();
   scene.add(rootGroup, selectionGroup, new THREE.AmbientLight(0xffffff, 0.7));
   const light = new THREE.DirectionalLight(0xffffff, 0.85);
-  light.position.set(3, 4, 5);
+  light.position.set(3, -4, 5); // Z-up: lights the faces seen in the ISO and front views.
   scene.add(light);
 
   canvasHost.appendChild(renderer.domElement);
   const state = createState(canvasHost, scene, camera, renderer, rootGroup, selectionGroup);
-  state.onResize = () => resizeStagePreview(state);
-  window.addEventListener('resize', state.onResize);
+  // Follows panel resizing, panel collapse and the bottom drawer as well as the window.
+  state.resizeObserver = new ResizeObserver(() => resizeStagePreview(state));
+  state.resizeObserver.observe(canvasHost);
   attachStagePreviewCameraControls(state);
   attachStagePreviewPicking(state, (ref) => state.selectionCallback?.(ref));
   attachStagePreviewMarqueeZoom(state);
@@ -121,11 +113,12 @@ export function renderStagePreview(rendererState, model, renderPlan) {
   const primitiveById = new Map((model.primitives || []).map((primitive) => [primitive.id, primitive]));
   const visibleBboxes = [];
   for (const entry of renderPlan.entries || []) addRenderEntry(rendererState, entry, primitiveById, visibleBboxes, rendererState.colorBy || 'default');
-  rendererState.currentBbox = mergeBboxes(visibleBboxes) || modelBbox(model);
+  rendererState.partBboxes = visibleBboxes.filter(isBbox);
+  rendererState.currentBbox = mergeBboxes(rendererState.partBboxes) || modelBbox(model);
   rendererState.lastModel = model;
   rendererState.lastRenderPlan = renderPlan;
   updateStagePreviewSelection(rendererState, model);
-  if (rendererState.forceFit || !rendererState.cameraControls?.initialized) fitStagePreviewCamera(rendererState, rendererState.currentBbox);
+  if (rendererState.forceFit || !rendererState.cameraControls?.initialized) fitStagePreviewCamera(rendererState, rendererState.partBboxes, VIEW_PRESETS.iso);
   rendererState.forceFit = false;
   applyExplode(rendererState);
   draw(rendererState);
@@ -153,17 +146,16 @@ export function updateStagePreviewSelection(rendererState, model = rendererState
 }
 
 export function fitStagePreviewToModel(rendererState, model = rendererState?.lastModel) {
-  fitStagePreviewCamera(rendererState, modelBbox(model));
+  fitStagePreviewCamera(rendererState, [modelBbox(model)].filter(isBbox));
 }
 
 export function fitStagePreviewToRenderPlan(rendererState, renderPlan = rendererState?.lastRenderPlan) {
-  const bboxes = (renderPlan?.entries || []).filter((entry) => entry.output !== 'hidden').map((entry) => entry.bboxWorld).filter(Boolean);
-  fitStagePreviewCamera(rendererState, mergeBboxes(bboxes) || rendererState?.currentBbox);
+  fitStagePreviewCamera(rendererState, (renderPlan?.entries || []).filter((entry) => entry.output !== 'hidden').map((entry) => entry.bboxWorld).filter(isBbox));
 }
 
-export function fitStagePreviewToSelection(rendererState, model = rendererState?.lastModel, ref = rendererState?.selectedRef) {
-  const bbox = selectedBbox(model, ref) || drawnBbox(rendererState, model, ref);
-  fitStagePreviewCamera(rendererState, bbox || rendererState?.currentBbox);
+export function fitStagePreviewToSelection(rendererState, model = rendererState?.lastModel, refs = rendererState?.selectedRef) {
+  const bboxes = (Array.isArray(refs) ? refs : [refs]).map((ref) => selectedBbox(model, ref) || drawnBbox(rendererState, model, ref)).filter(isBbox);
+  fitStagePreviewCamera(rendererState, bboxes.length ? bboxes : rendererState?.partBboxes);
 }
 
 export function resetStagePreview(rendererState) {
@@ -184,7 +176,7 @@ export function disposeStageThreePreviewRenderer(rendererState) {
   detachStagePreviewMeasureTool(rendererState);
   rendererState.renderer.domElement.removeEventListener('pointermove', rendererState.onHoverMove);
   rendererState.renderer.domElement.removeEventListener('click', rendererState.onCanvasClick);
-  window.removeEventListener('resize', rendererState.onResize);
+  rendererState.resizeObserver.disconnect();
   disposeStagePreviewClip(rendererState);
   disposeStagePreviewTags(rendererState);
   disposeObjectTree(rendererState.rootGroup);
@@ -211,6 +203,7 @@ function createState(canvasHost, scene, camera, renderer, rootGroup, selectionGr
     disposed: false,
     forceFit: true,
     currentBbox: null,
+    partBboxes: [],
     lastModel: null,
     lastRenderPlan: null,
     objectIndex: createObjectIndex(),
@@ -280,14 +273,7 @@ function resizeStagePreview(state) {
   const aspect = width / height;
   state.perspCamera.aspect = aspect;
   state.perspCamera.updateProjectionMatrix();
-  if (state.projectionMode === 'orthographic') {
-    const r = state.cameraControls?.radius || 10;
-    state.orthoCamera.left   = -r * aspect;
-    state.orthoCamera.right  =  r * aspect;
-    state.orthoCamera.top    =  r;
-    state.orthoCamera.bottom = -r;
-    state.orthoCamera.updateProjectionMatrix();
-  }
+  if (state.projectionMode === 'orthographic') syncStagePreviewOrthoCamera(state);
   state.renderer.setSize(width, height, false);
   draw(state);
 }
@@ -364,3 +350,7 @@ function stagePointAtDepth(state, clientX, clientY, anchor) {
 }
 
 export { SUPPORTED_RENDER_KINDS };
+
+function isBbox(bbox) {
+  return Array.isArray(bbox) && bbox.length === 6 && bbox.every(Number.isFinite);
+}

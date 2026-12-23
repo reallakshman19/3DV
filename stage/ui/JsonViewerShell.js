@@ -94,18 +94,18 @@ export function createJsonViewerShell(root) {
   toolbar.append(openStageButton, loadSampleButton, fileInput, openRvmButton, rvmFileInput, tagFileInput, downloadButton, qualityLabel, colorByLabel, diagnosticsButton);
 
   const navRow = el('div', 'json-viewer-tool-row json-viewer-command-ribbon', '');
-  const selectToolButton = iconButton('select', 'Select', 'tool-select', 'Select objects');
+  const selectToolButton = iconButton('select', 'Select', 'tool-select', 'Select objects. In any tool: right-drag to orbit, middle-drag to pan, scroll to zoom');
   const boxSelectButton = iconButton('boxSelect', 'Box Sel', 'tool-box-select', 'Box select objects');
-  const orbitToolButton = iconButton('orbit', 'Orbit', 'tool-orbit', 'Orbit camera');
-  const panToolButton = iconButton('pan', 'Pan', 'tool-pan', 'Pan camera');
+  const orbitToolButton = iconButton('orbit', 'Orbit', 'tool-orbit', 'Orbit camera (or right-drag in any tool)');
+  const panToolButton = iconButton('pan', 'Pan', 'tool-pan', 'Pan camera (or middle-drag in any tool)');
   const undoButton = iconButton('undo', 'Undo', 'undo', 'Undo last viewer command');
   const redoButton = iconButton('redo', 'Redo', 'redo', 'Redo viewer command');
   const fitButton = iconButton('fit', 'Fit', 'fit', 'Fit all');
   const fitSelectionButton = iconButton('fit', 'Fit Sel', 'fit-selection', 'Fit selected object');
   const isoViewButton = iconButton('orbit', 'ISO', 'view-iso', 'Isometric view');
   const topViewButton = iconButton('top', 'Top', 'view-top', 'Top view');
-  const frontViewButton = iconButton('top', 'Front', 'view-front', 'Front view');
-  const sideViewButton = iconButton('top', 'Side', 'view-side', 'Side view');
+  const frontViewButton = iconButton('top', 'Front', 'view-front', 'Front view, looking north (+Y)');
+  const sideViewButton = iconButton('top', 'Side', 'view-side', 'Side view, looking west (-X)');
   const orthoToggleButton = iconButton('view', 'Ortho', 'toggle-ortho', 'Toggle orthographic projection');
   const searchOpenButton = iconButton('search', 'Find', 'search-open', 'Find objects');
   const searchReindexButton = iconButton('refresh', 'Index', 'search-reindex', 'Re-index search');
@@ -219,6 +219,7 @@ export function createJsonViewerShell(root) {
   
   const viewCubeBar = buildViewCubeBar();
   canvasHost.appendChild(viewCubeBar);
+  const setActiveView = (name) => { for (const button of viewCubeBar.querySelectorAll('[data-action^="view-"]')) button.classList.toggle('is-active', button.dataset.action === `view-${name}`); };
 
   const rightPanel = el('aside', 'json-viewer-right-panel', '');
   const tabs = el('div', 'json-viewer-right-tabs', '');
@@ -263,7 +264,7 @@ export function createJsonViewerShell(root) {
   summaryPanel.append(schemaText, sourceText, nodeText, componentText, primitiveText, decodedText, unsupportedText, failedText, diagnosticsText, qualityText, planEntryText, planDiagnosticText);
   shell.append(toolbar, navRow, body, enrichmentPanel, evidenceDetails, status); root.replaceChildren(shell);
 
-  return { shell, toolbar, navRow, body, leftPanel, rightPanel, fileInput, rvmFileInput, tagFileInput, downloadButton, qualitySelect, colorBySelect, diagnosticsButton, hierarchyList, treeFilterInput, hiddenList, summaryPanel, coveragePanel, canvasHost, canvasMessage, axisHud, axisCanvas, updateAxisHud: makeAxisHudUpdater(axisCanvas), bottomDrawer, bottomDrawerContent, enrichmentPanel, propertiesTab, engDataTab, tagsTab, clipTab, diagnosticsTab, propertiesPanel, engDataPanel, tagsPanel, clipPanel, diagnosticsPanel, progressBar, statusText, schemaText, sourceText, nodeText, primitiveText, decodedText, unsupportedText, failedText, componentText, diagnosticsText, qualityText, planEntryText, planDiagnosticText, selectToolButton, boxSelectButton, orbitToolButton, panToolButton, undoButton, redoButton, viewPrevButton, viewNextButton, explodeAxisGroup, explodeSlider, explodeResetBtn, fitButton, fitSelectionButton, isoViewButton, topViewButton, frontViewButton, sideViewButton, orthoToggleButton, searchOpenButton, searchReindexButton, hideButton, unhideButton, showAllButton, isolateButton, clipSelectionButton, clipModelButton, clipPlaneButton, clipClearButton, tagCreateButton, tagViewButton, tagHideAllButton, tagShowAllButton, tagImportButton, tagExportButton, enrichButton, exportModelButton, exportSelectionElementButton, exportSelectionNodeButton, exportConverterJsonButton, exportSnapshotButton, marqueeZoomButton, measureToolButton, measureReadout, selectedText, objectsText, visibleText, hiddenText, clipText, tagText, coordText, unitsText, qualityOverrideSelect, applyQualityButton };
+  return { shell, toolbar, navRow, body, leftPanel, rightPanel, fileInput, rvmFileInput, tagFileInput, downloadButton, qualitySelect, colorBySelect, diagnosticsButton, hierarchyList, treeFilterInput, hiddenList, summaryPanel, coveragePanel, canvasHost, canvasMessage, axisHud, axisCanvas, updateAxisHud: makeAxisHudUpdater(axisCanvas), setActiveView, bottomDrawer, bottomDrawerContent, enrichmentPanel, propertiesTab, engDataTab, tagsTab, clipTab, diagnosticsTab, propertiesPanel, engDataPanel, tagsPanel, clipPanel, diagnosticsPanel, progressBar, statusText, schemaText, sourceText, nodeText, primitiveText, decodedText, unsupportedText, failedText, componentText, diagnosticsText, qualityText, planEntryText, planDiagnosticText, selectToolButton, boxSelectButton, orbitToolButton, panToolButton, undoButton, redoButton, viewPrevButton, viewNextButton, explodeAxisGroup, explodeSlider, explodeResetBtn, fitButton, fitSelectionButton, isoViewButton, topViewButton, frontViewButton, sideViewButton, orthoToggleButton, searchOpenButton, searchReindexButton, hideButton, unhideButton, showAllButton, isolateButton, clipSelectionButton, clipModelButton, clipPlaneButton, clipClearButton, tagCreateButton, tagViewButton, tagHideAllButton, tagShowAllButton, tagImportButton, tagExportButton, enrichButton, exportModelButton, exportSelectionElementButton, exportSelectionNodeButton, exportConverterJsonButton, exportSnapshotButton, marqueeZoomButton, measureToolButton, measureReadout, selectedText, objectsText, visibleText, hiddenText, clipText, tagText, coordText, unitsText, qualityOverrideSelect, applyQualityButton };
 }
 
 const VIEW_CUBE_DEFS = [
@@ -320,8 +321,9 @@ function makeAxisHudUpdater(canvas) {
     ctx.beginPath(); ctx.moveTo(cx, cy - radius); ctx.lineTo(cx, cy + radius); ctx.stroke();
     ctx.beginPath(); ctx.moveTo(cx - radius, cy); ctx.lineTo(cx + radius, cy); ctx.stroke();
     
+    const worldToView = camera.quaternion.clone().invert();
     const projected = AXIS_DEFS.map(({ dir, label, color, negColor }) => {
-      const v = dir.clone().applyQuaternion(camera.quaternion);
+      const v = dir.clone().applyQuaternion(worldToView);
       return { x: v.x * radius + cx, y: -v.y * radius + cy, z: v.z, label, color, negColor };
     });
     

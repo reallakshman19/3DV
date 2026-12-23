@@ -3,8 +3,8 @@ import { createSampleRvmStageModelV1 } from '../stage/samples/sample-rvm-stage-m
 import { buildStageRenderPlan, STAGE_RENDER_PLAN_SCHEMA, validateStageRenderPlan } from '../stage/render/StageRenderPlan.js';
 import { createRvmBinaryWorkerJob, createStageJsonWorkerJob } from '../stage/worker/StageWorkerJob.js';
 import { createStageWorkerClient, disposeStageWorkerClient, runStageWorkerClientJob } from '../stage/worker/StageWorkerClient.js';
-import { createStageThreePreviewRenderer, renderStagePreview, disposeStageThreePreviewRenderer, fitStagePreviewToRenderPlan, fitStagePreviewToSelection, resetStagePreview, updateStagePreviewSelection, setStagePreviewSelectionCallback, setStagePreviewBoxSelectCallback, setStagePreviewHoverCallback, setStagePreviewMeasureCallback, setStagePreviewCanvasClickCallback, requestStagePreviewRender, setStagePreviewColorBy, setStagePreviewExplode } from '../stage/render/StageThreePreviewRenderer.js';
-import { setStagePreviewCameraMode, setStagePreviewView, pushStagePreviewCameraSnapshot, stepStagePreviewCameraHistory } from '../stage/render/StagePreviewCameraControls.js';
+import { createStageThreePreviewRenderer, renderStagePreview, disposeStageThreePreviewRenderer, fitStagePreviewToRenderPlan, fitStagePreviewToSelection, resetStagePreview, updateStagePreviewSelection, setStagePreviewSelectionCallback, setStagePreviewBoxSelectCallback, setStagePreviewHoverCallback, setStagePreviewMeasureCallback, setStagePreviewCanvasClickCallback, requestStagePreviewRender, setStagePreviewColorBy, setStagePreviewExplode, setStagePreviewProjection } from '../stage/render/StageThreePreviewRenderer.js';
+import { activeStagePreviewView, setStagePreviewCameraMode, setStagePreviewView, stepStagePreviewCameraHistory } from '../stage/render/StagePreviewCameraControls.js';
 import { setStagePreviewMarqueeActive } from '../stage/render/StagePreviewMarqueeZoom.js';
 import { setStagePreviewBoxSelectActive } from '../stage/render/StagePreviewBoxSelect.js';
 import { setStagePreviewMeasureActive } from '../stage/render/StagePreviewMeasureTool.js';
@@ -89,7 +89,8 @@ function appendWorkerMessages(result, state) { for (const message of result?.mes
 function ensurePreviewRenderer(handles, state) {
   if (!state.previewRenderer) {
     state.previewRenderer = createStageThreePreviewRenderer(handles.canvasHost);
-    state.previewRenderer.onCameraUpdate = (camera) => syncCanvasHUD(handles, camera);
+    state.previewRenderer.onCameraUpdate = (camera) => syncCanvasHUD(handles, state.previewRenderer, camera);
+    setStagePreviewProjection(state.previewRenderer, state.projectionMode);
     setStagePreviewSelectionCallback(state.previewRenderer, (ref) => applyPreviewSelection(ref, handles, state));
     setStagePreviewBoxSelectCallback(state.previewRenderer, (refs) => applyPreviewSelection(refs, handles, state));
     setStagePreviewHoverCallback(state.previewRenderer, (point) => updateHoverCoords(handles, point));
@@ -103,53 +104,10 @@ function updateHoverCoords(handles, point) {
   handles.coordText.textContent = point ? `XYZ: ${point.x.toFixed(1)}, ${point.y.toFixed(1)}, ${point.z.toFixed(1)}` : 'XYZ: —';
 }
 
-function syncCanvasHUD(handles, camera) {
-  // Prefer the shell's optimized updater (handles.updateAxisHud) when available
-  if (handles.updateAxisHud) { handles.updateAxisHud(camera); return; }
-  // Fallback: inline axis rendering
-  const canvas = handles.axisCanvas;
-  if (!canvas || !camera) return;
-  const ctx = canvas.getContext('2d');
-  const width = canvas.width;
-  const height = canvas.height;
-  ctx.clearRect(0, 0, width, height);
-
-  const center = { x: width / 2, y: height / 2 };
-  const length = 20;
-
-  const project = (vx, vy, vz) => {
-    const m = camera.matrixWorldInverse.elements;
-    const x = vx * m[0] + vy * m[4] + vz * m[8];
-    const y = vx * m[1] + vy * m[5] + vz * m[9];
-    const z = vx * m[2] + vy * m[6] + vz * m[10];
-    return { x: center.x + x * length, y: center.y - y * length, z };
-  };
-
-  const axes = [
-    { label: 'X', color: '#f87171', p: project(1, 0, 0) },
-    { label: 'Y', color: '#34d399', p: project(0, 1, 0) },
-    { label: 'Z', color: '#60a5fa', p: project(0, 0, 1) },
-  ];
-  
-  axes.sort((a, b) => a.p.z - b.p.z);
-
-  ctx.lineWidth = 2;
-  ctx.font = 'bold 11px ui-monospace, SFMono-Regular, Consolas, monospace';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-
-  for (const axis of axes) {
-    ctx.strokeStyle = axis.color;
-    ctx.beginPath();
-    ctx.moveTo(center.x, center.y);
-    ctx.lineTo(axis.p.x, axis.p.y);
-    ctx.stroke();
-    
-    ctx.fillStyle = axis.color;
-    ctx.fillText(axis.label, axis.p.x + (axis.p.x - center.x) * 0.2, axis.p.y + (axis.p.y - center.y) * 0.2);
-  }
+function syncCanvasHUD(handles, preview, camera) {
+  handles.updateAxisHud(camera);
+  handles.setActiveView(activeStagePreviewView(preview));
 }
-
 
 function renderPreview(handles, state) {
   const message = previewText(state.renderPlan, state.model); handles.canvasHost.classList.toggle('has-model', Boolean(state.model)); handles.canvasMessage.textContent = message; handles.canvasMessage.hidden = !message;
@@ -269,10 +227,9 @@ function appendRvmDiagnostics(result, state, mode) { if (mode !== 'rvm-binary') 
 
 function runPreviewCommand(action, handles, state) { 
   if (!state.model || !state.renderPlan || !state.previewRenderer) { state.statusText = `${action} requested - no preview loaded`; return renderAll(handles, state); } 
-  pushStagePreviewCameraSnapshot(state.previewRenderer);
-  if (action === 'fit') { state.selectedRef ? fitStagePreviewToSelection(state.previewRenderer, state.model, state.selectedRef) : fitStagePreviewToRenderPlan(state.previewRenderer, state.renderPlan); state.statusText = state.selectedRef ? 'Fit applied to selection' : 'Fit applied to preview'; } 
-  if (action === 'reset') { resetStagePreview(state.previewRenderer); state.statusText = 'Preview camera reset'; } 
-  if (action === 'fit-selection') { fitStagePreviewToSelection(state.previewRenderer, state.model, state.selectedRef); state.statusText = 'Fit applied to selection'; } 
+  if (action === 'fit') { fitStagePreviewToRenderPlan(state.previewRenderer, state.renderPlan); state.statusText = 'Fit: whole model'; }
+  if (action === 'reset') { resetStagePreview(state.previewRenderer); state.statusText = 'Preview camera reset'; }
+  if (action === 'fit-selection') { const refs = selectionRefs(state); if (refs.length) fitStagePreviewToSelection(state.previewRenderer, state.model, refs); state.statusText = refs.length ? 'Fit applied to selection' : 'Fit Sel: select a row or object first'; }
   updateStatus(handles, state); 
 }
 function restoreHistory(direction, handles, state) { const ok = direction === 'undo' ? undoJsonViewerState(state) : redoJsonViewerState(state); if (!ok) { state.statusText = `${direction}: no command`; return updateStatus(handles, state); } if (state.previewRenderer) { state.previewRenderer.selectedRef = state.selectedRef; state.previewRenderer.selectedRefs = state.selectedRefs || []; updateStagePreviewSelection(state.previewRenderer, state.model); syncPreviewTools(state.previewRenderer, state); } state.statusText = `${direction}: restored`; renderSidePanels(handles, state); }
@@ -377,7 +334,6 @@ function applyToolState(handles, state) {
 const VIEW_ACTIONS = { 'view-iso': 'iso', 'view-top': 'top', 'view-front': 'front', 'view-side': 'side' };
 function applyViewPreset(action, handles, state) { 
   if (!state.previewRenderer) return; 
-  pushStagePreviewCameraSnapshot(state.previewRenderer);
   setStagePreviewView(state.previewRenderer, VIEW_ACTIONS[action]); 
   state.statusText = `View: ${VIEW_ACTIONS[action]}`; 
   updateStatus(handles, state); 
@@ -408,13 +364,11 @@ export function renderViewer3DJson(root) {
     toggleMeasure: () => toggleMeasure(handles, state),
     toggleOrtho: () => { 
       if (!state.previewRenderer) return; 
-      import('../stage/render/StageThreePreviewRenderer.js').then(m => {
-        state.projectionMode = state.projectionMode === 'orthographic' ? 'perspective' : 'orthographic';
-        m.setStagePreviewProjection(state.previewRenderer, state.projectionMode);
-        handles.orthoToggleButton?.classList.toggle('is-active', state.projectionMode === 'orthographic');
-        state.statusText = `Projection: ${state.projectionMode}`;
-        updateStatus(handles, state);
-      });
+      state.projectionMode = state.projectionMode === 'orthographic' ? 'perspective' : 'orthographic';
+      setStagePreviewProjection(state.previewRenderer, state.projectionMode);
+      handles.orthoToggleButton.classList.toggle('is-active', state.projectionMode === 'orthographic');
+      state.statusText = `Projection: ${state.projectionMode}`;
+      updateStatus(handles, state);
     },
     openSearch: () => {
       import('../stage/ui/JsonViewerSearchDialog.js').then(m => {
@@ -461,7 +415,7 @@ export function renderViewer3DJson(root) {
       setStagePreviewExplode(state.previewRenderer, state.previewRenderer.explodeFactor || 0); 
     },
     resetExplode: () => { if (!state.previewRenderer) return; setStagePreviewExplode(state.previewRenderer, 0); if (handles.explodeSlider) handles.explodeSlider.value = 0; },
-    stepViewHistory: (direction) => { if (!state.previewRenderer) return; stepStagePreviewCameraHistory(state.previewRenderer, direction); },
+    stepViewHistory: (direction) => { if (!state.previewRenderer) return; const moved = stepStagePreviewCameraHistory(state.previewRenderer, direction); state.statusText = moved ? `View: ${direction === 'prev' ? 'previous' : 'next'}` : `View: no ${direction === 'prev' ? 'earlier' : 'later'} view`; updateStatus(handles, state); },
     applyEnrichment: () => applyEnrichment(handles, state, api),
   };
   state.controller = createJsonViewerInteractionController(handles, state, api);

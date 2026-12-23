@@ -46,7 +46,7 @@ export function detachStagePreviewBoxSelect(rendererState) {
 }
 
 function startBoxSelect(event, canvas, state) {
-  if (!state.active) return;
+  if (!state.active || event.button !== 0) return;
   event.preventDefault();
   state.dragging = true;
   state.startX = event.clientX;
