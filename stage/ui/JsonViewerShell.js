@@ -95,8 +95,8 @@ export function createJsonViewerShell(root) {
   toolbar.append(openStageButton, loadSampleButton, fileInput, openRvmButton, rvmFileInput, tagFileInput, downloadButton, qualityLabel, colorByLabel, diagnosticsButton);
 
   const navRow = el('div', 'json-viewer-tool-row json-viewer-command-ribbon', '');
-  const selectToolButton = iconButton('select', 'Select', 'tool-select', 'Select objects. In any tool: right-drag to orbit, middle-drag to pan, scroll to zoom');
-  const boxSelectButton = iconButton('boxSelect', 'Box Sel', 'tool-box-select', 'Box select objects');
+  const selectToolButton = iconButton('select', 'Select', 'tool-select', 'Select objects. Ctrl-click adds or removes, Alt-click picks a single part. In any tool: right-drag to orbit, middle-drag to pan, scroll to zoom');
+  const boxSelectButton = iconButton('boxSelect', 'Box Sel', 'tool-box-select', 'Box select objects. Hold Ctrl to add to the selection');
   const orbitToolButton = iconButton('orbit', 'Orbit', 'tool-orbit', 'Orbit camera (or right-drag in any tool)');
   const panToolButton = iconButton('pan', 'Pan', 'tool-pan', 'Pan camera (or middle-drag in any tool)');
   const undoButton = iconButton('undo', 'Undo', 'undo', 'Undo last viewer command');

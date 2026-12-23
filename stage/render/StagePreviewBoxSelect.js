@@ -61,7 +61,7 @@ function finishBoxSelect(event, rendererState, state) {
   state.dragging = false;
   state.rectEl.hidden = true;
   const refs = collectRefsInDrag(rendererState, state, event.clientX, event.clientY);
-  if (refs.length) state.onSelectRefs?.(refs);
+  if (refs.length) state.onSelectRefs?.(refs, event.ctrlKey || event.shiftKey || event.metaKey);
 }
 
 function updateRect(state, x, y) {

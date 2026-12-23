@@ -12,7 +12,8 @@ import { applyStagePreviewVisibility, createNextVisibilityState, createStageVisi
 import { applyStagePreviewClip, clipSummary, createStageClipState } from '../stage/render/StagePreviewClipTools.js';
 import { renderStagePreviewTags, tagOverlaySummary } from '../stage/render/StagePreviewTagTools.js';
 import { createJsonViewerShell } from '../stage/ui/JsonViewerShell.js';
-import { renderHierarchyTree } from '../stage/ui/JsonViewerHierarchyTree.js';
+import { filterHierarchyRows, renderHierarchyTree, revealHierarchyRow } from '../stage/ui/JsonViewerHierarchyTree.js';
+import { addToSelection, toggleSelection, treeItemRef, treeItemRefs } from '../stage/ui/JsonViewerSelection.js';
 import { STAGE_WORKER_FAILURE_ID, STAGE_WORKER_PREFLIGHT_ID, createRvmUiDiagnostics } from '../stage/ui/JsonViewerDiagnostics.js';
 import { renderProperties } from '../stage/ui/JsonViewerPropertiesPanel.js';
 import { renderEngDataPanel } from '../stage/ui/JsonViewerEngDataPanel.js';
@@ -91,8 +92,8 @@ function ensurePreviewRenderer(handles, state) {
     state.previewRenderer = createStageThreePreviewRenderer(handles.canvasHost);
     state.previewRenderer.onCameraUpdate = (camera) => syncCanvasHUD(handles, state.previewRenderer, camera);
     setStagePreviewProjection(state.previewRenderer, state.projectionMode);
-    setStagePreviewSelectionCallback(state.previewRenderer, (ref) => applyPreviewSelection(ref, handles, state));
-    setStagePreviewBoxSelectCallback(state.previewRenderer, (refs) => applyPreviewSelection(refs, handles, state));
+    setStagePreviewSelectionCallback(state.previewRenderer, (picked) => selectPicked(picked, handles, state));
+    setStagePreviewBoxSelectCallback(state.previewRenderer, (refs, additive) => selectBoxed(refs, additive, handles, state));
     setStagePreviewHoverCallback(state.previewRenderer, (point) => updateHoverCoords(handles, point));
     setStagePreviewMeasureCallback(state.previewRenderer, (text) => { handles.measureReadout.hidden = false; handles.measureReadout.textContent = text; });
     setStagePreviewCanvasClickCallback(state.previewRenderer, (hit) => state.controller?.handleTagCanvasClick(hit));
@@ -174,6 +175,7 @@ function acceptModel(model, sourceName, state, statusText = `Loaded ${sourceName
 function rejectModel(errors, state) { clearLoadedModel(state); state.validationErrors = errors; state.activePanel = 'diagnostics'; state.statusText = 'Invalid staged model'; return false; }
 function renderSidePanels(handles, state) {
   renderHierarchyTree(handles.hierarchyList, state.model, state.selectedRef, state);
+  filterHierarchyRows(handles.hierarchyList, handles.treeFilterInput.value);
   renderProperties(handles.propertiesPanel, state.model, state.selectedRef);
   renderEngDataPanel(handles.engDataPanel, state.model, state.selectedRef);
   renderTagsPanel(handles.tagsPanel, state.tags, state.tagDraft, state.tagCapture, state.sourceFileName);
@@ -186,22 +188,24 @@ function renderSidePanels(handles, state) {
   updateStatus(handles, state); activatePanel(state.activePanel, handles, state);
 }
 function renderAll(handles, state) { renderEvidencePanels(handles, state); renderPreview(handles, state); renderSidePanels(handles, state); }
-function applyPreviewSelection(input, handles, state) { 
-  if (Array.isArray(input)) { state.selectedRefs = input; state.selectedRef = input[0] || null; } 
-  else { state.selectedRef = input; state.selectedRefs = input ? [input] : []; } 
-  state.selectedKeys = new Set(state.selectedRefs.map(ref => `${ref.type}:${ref.id}`));
+// reveal is the ref whose tree row should be scrolled into view, for selections made outside the tree.
+function applyPreviewSelection(refs, handles, state, reveal = null) {
+  state.selectedRefs = refs; state.selectedRef = refs[0] || null;
+  state.selectedKeys = new Set(refs.map(stageRefKey));
   if (state.previewRenderer) { Object.assign(state.previewRenderer, { selectedRef: state.selectedRef, selectedRefs: state.selectedRefs }); updateStagePreviewSelection(state.previewRenderer, state.model); }
-  updateStatus(handles, state); 
+  state.statusText = refs.length > 1 ? `Selected ${refs.length} items` : refs.length ? `Selected ${refs[0].type} ${refs[0].id}` : 'Selection cleared';
   renderSidePanels(handles, state);
-  requestAnimationFrame(() => {
-    const selected = handles.hierarchyList.querySelector('.json-viewer-tree-row.is-selected');
-    selected?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
-  });
+  if (reveal && !revealHierarchyRow(handles.hierarchyList, treeItemRef(state.model, reveal))) { state.statusText += ' (not in the current tree search or filter)'; updateStatus(handles, state); }
 }
-function normalizeSelectionInput(input) { return (Array.isArray(input) ? input : [input]).filter((ref) => ref?.type && ref?.id).map((ref) => ({ type: ref.type, id: ref.id, additive: ref.additive })); }
-function selectedLabel(ref) { return `Selected ${ref.type} ${ref.id}`; }
-function uniqueRefs(refs) { const out = new Map(); for (const ref of refs) out.set(`${ref.type}:${ref.id}`, { type: ref.type, id: ref.id }); return Array.from(out.values()); }
-function toggleSelectionRef(selectedRefs, ref) { const key = `${ref.type}:${ref.id}`; const next = new Map((selectedRefs || []).map((item) => [`${item.type}:${item.id}`, item])); next.has(key) ? next.delete(key) : next.set(key, { type: ref.type, id: ref.id }); return Array.from(next.values()); }
+// A 3D click selects the item the part belongs to; Alt-click selects the part itself.
+function selectPicked({ additive, partOnly, ...picked }, handles, state) {
+  const ref = partOnly ? picked : treeItemRef(state.model, picked);
+  applyPreviewSelection(additive ? toggleSelection(state.model, selectionRefs(state), ref) : [ref], handles, state, ref);
+}
+function selectBoxed(refs, additive, handles, state) {
+  const items = treeItemRefs(state.model, refs);
+  applyPreviewSelection(additive ? addToSelection(selectionRefs(state), items) : items, handles, state, items[0]);
+}
 
 async function applyWorkerResult(result, sourceName, handles, state, mode = 'stage-json') {
   appendWorkerMessages(result, state); if (!result?.ok) return applyWorkerFailure(result, handles, state, mode);
@@ -374,11 +378,11 @@ export function renderViewer3DJson(root) {
       import('../stage/ui/JsonViewerSearchDialog.js').then(m => {
         m.openSearch(state.searchIndex, (result) => {
           if (result.action === 'fit') {
-            applyPreviewSelection(result.ref, handles, state);
+            applyPreviewSelection([result.ref], handles, state, result.ref);
             api.runPreviewCommand('fit-selection');
             m.closeSearch();
           } else if (result.action === 'isolate') {
-            applyPreviewSelection(result.ref, handles, state);
+            applyPreviewSelection([result.ref], handles, state, result.ref);
             const evt = new CustomEvent('click', { bubbles: true });
             handles.isolateButton?.dispatchEvent(evt);
             m.closeSearch();
@@ -404,7 +408,7 @@ export function renderViewer3DJson(root) {
     },
     cancelActiveModes: () => cancelActiveModes(handles, state),
     applyViewPreset: (action) => applyViewPreset(action, handles, state),
-    applyPreviewSelection: (ref) => applyPreviewSelection(ref, handles, state),
+    applyPreviewSelection: (refs, reveal) => applyPreviewSelection(refs, handles, state, reveal),
     changeQuality: (quality) => { state.renderQuality = quality; updateRenderPlan(state); renderAll(handles, state); },
     applyQualityOverrides: () => { updateRenderPlan(state); renderAll(handles, state); },
     changeColorBy: (colorBy) => { if (!state.previewRenderer) return; setStagePreviewColorBy(state.previewRenderer, colorBy); syncPreviewTools(state.previewRenderer, state); updateStatus(handles, state); },

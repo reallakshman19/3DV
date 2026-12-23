@@ -1,4 +1,5 @@
-import { createHiddenTest } from '../render/StagePreviewVisibilityTools.js';
+import { createHiddenTest, stageRefKey } from '../render/StagePreviewVisibilityTools.js';
+import { treeItemRef } from './JsonViewerSelection.js';
 
 /**
  * Renders the Stage JSON component tree.
@@ -31,6 +32,7 @@ function row(type, id, label, depth, selectedRef, meta, title, viewState, enrich
   node.dataset.refType = type; node.dataset.refId = id;
   node.setAttribute('role', 'treeitem'); if (title) node.title = title;
   if (isSelected(type, id, selectedRef, viewState)) node.classList.add('is-selected');
+  else if (viewState.partOwnerKeys.has(key)) node.classList.add('has-selected-part');
   const name = document.createElement('span'); name.className = 'json-viewer-tree-name'; name.textContent = label;
   const badge = document.createElement('span'); badge.className = 'json-viewer-tree-badge'; badge.textContent = meta || type;
   const states = document.createElement('span'); states.className = 'json-viewer-tree-states';
@@ -126,7 +128,7 @@ function renderNodeRows(fragment, node, context, selectedRef, depth, viewState) 
 }
 
 export function renderHierarchyTree(target, model, selectedRef, state) {
-  const viewState = { ...state, isHidden: createHiddenTest(state?.visibility, model), tagKeySet: tagKeys(state) };
+  const viewState = { ...state, partOwnerKeys: partOwnerKeys(model, state), isHidden: createHiddenTest(state?.visibility, model), tagKeySet: tagKeys(state) };
   target.replaceChildren();
   if (!model) {
     const empty = document.createElement('div'); empty.className = 'json-viewer-empty-state'; empty.textContent = 'No staged model loaded'; target.appendChild(empty); return;
@@ -146,6 +148,26 @@ export function renderHierarchyTree(target, model, selectedRef, state) {
   for (const node of byParent.get(rootId) || []) renderNodeRows(fragment, node, context, selectedRef, 1, viewState);
   if (fragment.childNodes.length === 0 && components.length) for (const component of components) appendRow(fragment, row('component', component.id, component.name || component.id, 1, selectedRef, component.semanticType || 'component', component.id, viewState, component.enrichedAttributes));
   target.appendChild(fragment.childNodes.length ? fragment : emptyForFilter());
+}
+
+// Shows only the rows whose name, kind or state contains the search text.
+export function filterHierarchyRows(target, searchText) {
+  const query = searchText.trim().toLowerCase();
+  for (const item of target.querySelectorAll('.json-viewer-tree-item')) item.style.display = !query || item.querySelector('.json-viewer-tree-row').textContent.toLowerCase().includes(query) ? '' : 'none';
+}
+
+// Scrolls to an item's row. Returns false when the search or a filter leaves that row out.
+export function revealHierarchyRow(target, ref) {
+  const row = [...target.querySelectorAll('.json-viewer-tree-row')].find((item) => item.dataset.refType === ref.type && item.dataset.refId === ref.id);
+  if (!row?.offsetParent) return false;
+  // Scroll only the panel: scrollIntoView would also move the page behind the viewer.
+  const panel = target.parentElement, box = panel.getBoundingClientRect(), rowBox = row.getBoundingClientRect();
+  panel.scrollTop += rowBox.top + rowBox.height / 2 - box.top - box.height / 2;
+  return true;
+}
+
+function partOwnerKeys(model, state) {
+  return new Set((state?.selectedRefs || []).filter((ref) => ref.type === 'primitive').map((ref) => stageRefKey(treeItemRef(model, ref))));
 }
 
 function appendRow(fragment, item) {

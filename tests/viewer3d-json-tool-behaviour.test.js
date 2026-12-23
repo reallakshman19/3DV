@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { addToSelection, removeFromSelection, toggleSelection, treeItemRef, treeItemRefs } from '../stage/ui/JsonViewerSelection.js';
 import { formatStageDistance, metresPerUnit } from '../stage/render/StageUnits.js';
 import { buildJsonSearchIndex, searchJsonIndex } from '../stage/render/StagePreviewObjectSearch.js';
 import { applyStagePreviewVisibility, createHiddenTest, createNextVisibilityState, createStageVisibilityState, hiddenVisibilityRows } from '../stage/render/StagePreviewVisibilityTools.js';
@@ -91,5 +92,19 @@ assert.deepEqual(searchJsonIndex(index, '', 'component').results.map((entry) => 
 assert.equal(searchJsonIndex(index, 'support').total, 3);
 const many = searchJsonIndex(Array.from({ length: 501 }, () => index[0]), '');
 assert.deepEqual([many.results.length, many.total], [500, 501]);
+
+// Selection: a picked part selects its tree item, and Ctrl-click adds or removes items.
+const rootRef = { type: 'root', id: 'node-root' };
+const ids = (refs) => refs.map((ref) => ref.id).sort();
+assert.deepEqual(treeItemRef(model, primitive('p1')), node('s1'));
+assert.deepEqual(treeItemRef({ hierarchy: { rootId: 'node-root', nodes: [] }, primitives: [{ id: 'loose' }] }, primitive('loose')), primitive('loose'), 'a part directly under the root stays a part');
+assert.deepEqual(ids(treeItemRefs(model, [primitive('p1'), primitive('p1'), primitive('p3')])), ['s1', 's3']);
+assert.deepEqual(ids(toggleSelection(model, [rootRef], node('s1'))), ['s1'], 'adding an item replaces the root selected on load');
+assert.deepEqual(ids(toggleSelection(model, [node('s1')], node('s3'))), ['s1', 's3']);
+assert.deepEqual(ids(toggleSelection(model, [node('s1'), node('s3')], node('s1'))), ['s3']);
+assert.deepEqual(ids(toggleSelection(model, [node('b1'), node('s3')], node('s1'))), ['s2', 's3'], 'an item can be taken out of a selected branch');
+assert.deepEqual(ids(toggleSelection(model, [rootRef, node('b1'), node('s1'), node('s2'), node('b2'), node('s3')], node('s1'))), ['b2', 'c1', 's2', 's3'], 'taking an item out of everything keeps the rest');
+assert.deepEqual(ids(removeFromSelection(model, [node('b1'), node('s1'), node('s2')], node('b1'))), [], 'unticking a branch unticks the rows below it');
+assert.deepEqual(ids(addToSelection([node('s1')], [node('s1'), node('s2')])), ['s1', 's2']);
 
 console.log('3D Json Viewer tool behaviour tests passed');

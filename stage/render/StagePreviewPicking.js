@@ -11,7 +11,7 @@ export function attachStagePreviewPicking(rendererState, onSelect) {
   picking.onClick = (event) => {
     if (dragDistance(picking, event) > 6) return;
     const ref = makeStageSelectionRefFromObject(pickStagePreviewObject(rendererState, event.clientX, event.clientY));
-    if (ref) picking.onSelect?.({ ...ref, additive: event.ctrlKey || event.shiftKey || event.metaKey });
+    if (ref) picking.onSelect?.({ ...ref, additive: event.ctrlKey || event.shiftKey || event.metaKey, partOnly: event.altKey });
   };
   canvas.addEventListener('pointerdown', picking.onPointerDown);
   canvas.addEventListener('click', picking.onClick);

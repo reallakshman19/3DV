@@ -1,6 +1,8 @@
 import { fitStagePreviewToSelection } from '../render/StageThreePreviewRenderer.js';
 import { clipSummary, createNextClipState } from '../render/StagePreviewClipTools.js';
-import { createNextVisibilityState, createHiddenTest } from '../render/StagePreviewVisibilityTools.js';
+import { createHiddenTest, createNextVisibilityState, refFromKey } from '../render/StagePreviewVisibilityTools.js';
+import { filterHierarchyRows } from './JsonViewerHierarchyTree.js';
+import { addToSelection, removeFromSelection, toggleSelection } from './JsonViewerSelection.js';
 import { parseJsonViewerTags, serializeJsonViewerTags } from './JsonViewerTagXml.js';
 import { updateJsonViewerEnrichmentTokens } from './JsonViewerEnrichmentPanel.js';
 import { updateClipPanel } from './JsonViewerToolsPanels.js';
@@ -108,43 +110,26 @@ export function createJsonViewerInteractionController(handles, state, api) {
     const tagRow = event.target.closest?.('[data-tag-row-type]');
     if (tagRow) return startTagCapture(state, api, { type: tagRow.dataset.tagRowType, id: tagRow.dataset.tagRowId });
     const row = event.target.closest?.('[data-ref-type][data-ref-id]'); if (!row) return;
-    api.applyPreviewSelection({ type: row.dataset.refType, id: row.dataset.refId });
-    if (state.previewRenderer) fitStagePreviewToSelection(state.previewRenderer, state.model, state.selectedRef);
+    const ref = { type: row.dataset.refType, id: row.dataset.refId };
+    // Ctrl-click builds up a selection, so keep the view still.
+    if (event.ctrlKey || event.metaKey) return api.applyPreviewSelection(toggleSelection(state.model, selectionRefs(state), ref));
+    api.applyPreviewSelection([ref]);
+    if (state.previewRenderer) fitStagePreviewToSelection(state.previewRenderer, state.model, ref);
   };
   const onTreeChange = (event) => {
     const cb = event.target.closest('.json-viewer-tree-checkbox'); if (!cb) return;
-    const type = cb.dataset.checkType; const id = cb.dataset.checkId; const key = `${type}:${id}`;
-    if (!state.selectedKeys) state.selectedKeys = new Set();
-    const isChecked = cb.checked;
-    
-    // Cascading logic to children
-    const item = cb.closest('.json-viewer-tree-item');
-    if (item) {
-      const depth = parseInt(item.style.getPropertyValue('--json-tree-depth')) || 0;
-      const checkboxes = [cb];
-      let next = item.nextElementSibling;
-      while (next) {
-        const nextDepth = parseInt(next.style.getPropertyValue('--json-tree-depth')) || 0;
-        if (nextDepth <= depth) break;
-        const nextCb = next.querySelector('.json-viewer-tree-checkbox');
-        if (nextCb) checkboxes.push(nextCb);
-        next = next.nextElementSibling;
-      }
-      for (const box of checkboxes) {
-        const k = `${box.dataset.checkType}:${box.dataset.checkId}`;
-        if (isChecked) state.selectedKeys.add(k);
-        else state.selectedKeys.delete(k);
-      }
-    } else {
-      if (isChecked) state.selectedKeys.add(key);
-      else state.selectedKeys.delete(key);
+    const ref = { type: cb.dataset.checkType, id: cb.dataset.checkId };
+    const current = Array.from(state.selectedKeys, refFromKey);
+    if (!cb.checked) return api.applyPreviewSelection(removeFromSelection(state.model, current, ref));
+    // Ticking a branch ticks the rows below it too.
+    const item = cb.closest('.json-viewer-tree-item'), depth = rowDepth(item), refs = [ref];
+    for (let next = item.nextElementSibling; next && rowDepth(next) > depth; next = next.nextElementSibling) {
+      const { checkType, checkId } = next.querySelector('.json-viewer-tree-checkbox').dataset;
+      refs.push({ type: checkType, id: checkId });
     }
-    api.applyPreviewSelection(Array.from(state.selectedKeys, (k) => ({ type: k.slice(0, k.indexOf(':')), id: k.slice(k.indexOf(':') + 1) })));
+    api.applyPreviewSelection(addToSelection(current, refs));
   };
-  const onTreeFilter = () => {
-    const query = handles.treeFilterInput.value.trim().toLowerCase();
-    for (const item of handles.hierarchyList.querySelectorAll('.json-viewer-tree-item')) item.style.display = !query || item.textContent.toLowerCase().includes(query) ? '' : 'none';
-  };
+  const onTreeFilter = () => filterHierarchyRows(handles.hierarchyList, handles.treeFilterInput.value);
   const onShellClick = (event) => {
     const filter = event.target?.closest?.('[data-component-filter]')?.dataset?.componentFilter;
     if (filter) { state.componentFilter = filter; api.renderSidePanels(); }
@@ -211,8 +196,9 @@ function wire(handles, events) {
 }
 
 function setPanel(panel, api) { api.setPanel(panel); api.renderSidePanels(); }
-function clearSelection(state, api) { api.recordUndo(); state.statusText = 'Selection cleared'; api.applyPreviewSelection([]); }
+function clearSelection(state, api) { api.recordUndo(); api.applyPreviewSelection([]); }
 function applyVisibilityAction(action, state, api) { const command = VISIBILITY_ACTIONS[action]; if (!command) return false; if (!state.model) return status('Visibility: load a model first', state, api); const refs = selectionRefs(state); if (command !== 'show-all' && !refs.length) return status('Visibility: select a row or object first', state, api); changeVisibility(command, refs, command === 'show-all' ? 'Visibility: show all' : `Visibility: ${command} ${refs.length === 1 ? `${refs[0].type} ${refs[0].id}` : `${refs.length} selected items`}`, state, api); return true; }
+function rowDepth(item) { return Number(item.style.getPropertyValue('--json-tree-depth')) || 0; }
 function selectionRefs(state) { return state.selectedRefs?.length ? state.selectedRefs : state.selectedRef ? [state.selectedRef] : []; }
 function toggleObjectVisibility(state, ref, api) { const hidden = createHiddenTest(state.visibility, state.model)(ref); changeVisibility(hidden ? 'unhide' : 'hide', ref, `${hidden ? 'Unhidden' : 'Hidden'} ${ref.type} ${ref.id}`, state, api); }
 function changeVisibility(command, refs, statusText, state, api) { api.recordUndo(); state.visibility = createNextVisibilityState(state.visibility, command, refs, state.model); state.statusText = statusText; api.syncPreviewTools(); api.renderSidePanels(); }
@@ -226,7 +212,7 @@ function saveTagDraft(form, state, api) { if (!state.tagDraft) return; api.recor
 function handleTagAction(action, handles, state, api) { if (action === 'tag-create') { startTagCapture(state, api); return true; } if (action === 'tag-view') { state.activePanel = 'tags'; api.renderSidePanels(); return true; } if (action === 'tag-hide-all' || action === 'tag-show-all') { setAllTagsHidden(action === 'tag-hide-all', state, api); return true; } if (action === 'tag-import') { handles.tagFileInput.click(); return true; } if (action === 'tag-export') { exportTags(state, api); return true; } if (action === 'tag-cancel-draft') { state.tagDraft = null; api.renderSidePanels(); return true; } return false; }
 function exportTags(state, api) { const xml = serializeJsonViewerTags(state.tags, state.sourceFileName || state.model?.source?.fileName, state.model?.source?.units); const url = URL.createObjectURL(new Blob([xml], { type: 'application/xml' })); const a = document.createElement('a'); a.href = url; a.download = 'json-viewer-tags.xml'; a.click(); URL.revokeObjectURL(url); state.statusText = `Exported ${state.tags.length} tag(s)`; api.updateStatus(); }
 async function importTagsFile(file, handles, state, api) { if (!file) return; let imported; try { imported = parseJsonViewerTags(await file.text(), state.model?.source?.units); } catch (error) { return status(`Tag import failed: ${file.name} is not a readable tag XML file`, state, api); } api.recordUndo(); const importedIds = new Set(imported.map((tag) => tag.id)); const unplaced = imported.filter((tag) => !tag.hasPosition).length; state.tags = [...state.tags.filter((tag) => !importedIds.has(tag.id)), ...imported]; state.activePanel = 'tags'; state.statusText = `Imported ${imported.length} tag(s) from ${file.name}${unplaced ? `, ${unplaced} without a 3D position placed at the origin` : ''}`; api.syncPreviewTools(); api.renderSidePanels(); }
-function focusTag(id, state, api) { const tag = state.tags.find((item) => item.id === id); if (!tag) return; state.statusText = `Focused tag: ${tag.text || tag.id}`; if (!tag.ref) return api.updateStatus(); api.applyPreviewSelection(tag.ref); if (state.previewRenderer) fitStagePreviewToSelection(state.previewRenderer, state.model, tag.ref); }
+function focusTag(id, state, api) { const tag = state.tags.find((item) => item.id === id); if (!tag) return; if (tag.ref) { api.applyPreviewSelection([tag.ref], tag.ref); if (state.previewRenderer) fitStagePreviewToSelection(state.previewRenderer, state.model, tag.ref); } status(`Focused tag: ${tag.text || tag.id}`, state, api); }
 function toggleTagVisibility(id, state, api) { api.recordUndo(); state.tags = state.tags.map((tag) => tag.id === id ? { ...tag, hidden: !tag.hidden } : tag); api.syncPreviewTools(); api.renderSidePanels(); }
 function setAllTagsHidden(hidden, state, api) { api.recordUndo(); state.tags = state.tags.map((tag) => ({ ...tag, hidden })); state.statusText = hidden ? 'Tags hidden' : 'Tags shown'; api.syncPreviewTools(); api.renderSidePanels(); }
 function deleteTag(id, state, api) { api.recordUndo(); state.tags = state.tags.filter((tag) => tag.id !== id); state.statusText = `Deleted tag ${id}`; api.syncPreviewTools(); api.renderSidePanels(); }

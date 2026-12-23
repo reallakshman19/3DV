@@ -253,6 +253,8 @@
   background: #0f1622;
 }
 
+.json-viewer-tree-row.has-selected-part { border: 1px dashed rgba(34, 197, 94, 0.8); }
+
 .json-viewer-hidden-title {
   color: #fbbf24;
   font-size: 11px;

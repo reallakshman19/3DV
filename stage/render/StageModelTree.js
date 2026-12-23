@@ -25,6 +25,18 @@ export function hasAncestorIn(tree, key, keys) {
   return keys.size > 0 && ancestorKeys(tree, key).some((ancestor) => keys.has(ancestor));
 }
 
+// Takes one item out of the branches in keys that cover it, by listing everything beside it instead.
+export function excludeFromAncestors(tree, key, keys) {
+  const path = [key, ...ancestorKeys(tree, key)];
+  const top = path.findLastIndex((step, index) => index > 0 && keys.has(step));
+  if (top < 1) return;
+  for (let i = top; i > 0; i -= 1) {
+    keys.delete(path[i]);
+    for (const child of tree.children.get(path[i])) if (child !== path[i - 1]) keys.add(child);
+  }
+  keys.delete(key);
+}
+
 function buildTree(model) {
   const parent = new Map(), children = new Map();
   const nodes = model.hierarchy?.nodes || [], components = model.components || [];

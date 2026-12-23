@@ -1,4 +1,4 @@
-import { ancestorKeys, hasAncestorIn, stageModelTree } from './StageModelTree.js';
+import { ancestorKeys, excludeFromAncestors, hasAncestorIn, stageModelTree } from './StageModelTree.js';
 
 /**
  * Stage JSON preview visibility helpers.
@@ -29,7 +29,7 @@ export function createNextVisibilityState(visibility, command, refs, model) {
   }
   if (command === 'unhide') {
     for (const key of keys) {
-      if (hasAncestorIn(tree, key, hiddenKeys)) splitHiddenAncestor(tree, key, hiddenKeys);
+      excludeFromAncestors(tree, key, hiddenKeys);
       hiddenKeys.delete(key);
       if (key.startsWith('root:')) isolateKeys.clear();
       else if (isolateKeys.size && !hasAncestorIn(tree, key, isolateKeys)) isolateKeys.add(key);
@@ -44,16 +44,6 @@ export function createNextVisibilityState(visibility, command, refs, model) {
   }
   if (command === 'clear-isolate') isolateKeys.clear();
   return next;
-}
-
-// To show one item inside a hidden branch, hide everything beside it instead of the branch itself.
-function splitHiddenAncestor(tree, key, hiddenKeys) {
-  const path = [key, ...ancestorKeys(tree, key)];
-  const top = path.findIndex((step, index) => index > 0 && hiddenKeys.has(step));
-  for (let i = top; i > 0; i -= 1) {
-    hiddenKeys.delete(path[i]);
-    for (const child of tree.children.get(path[i])) hiddenKeys.add(child);
-  }
 }
 
 export function applyStagePreviewVisibility(rendererState, model, visibility) {
@@ -149,7 +139,7 @@ function uniqueObjects(values) {
   return Array.from(new Set((values || []).filter(Boolean)));
 }
 
-function refFromKey(key) {
+export function refFromKey(key) {
   const [type, ...rest] = String(key || '').split(':');
   const id = rest.join(':');
   return type && id ? { type, id } : null;
