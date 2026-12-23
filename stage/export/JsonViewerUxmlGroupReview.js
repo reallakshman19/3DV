@@ -90,7 +90,7 @@ export function buildJsonViewerUxmlGroupReview(graph,audit,model,axis){
     // evidence of an internal junction. Surface it for boundary review only.
     const reciprocal=records.filter(x=>x.branch===r.targetName&&x.targetName===r.branch&&x.reference);
     const mate=reciprocal.length===1?reciprocal[0]:null;
-    mk({kind:unresolved?'IN_MODEL_REFERENCE':'UNVERIFIED_BOUNDARY',status:r.status,description:r.branch+' '+r.side+(r.reference?' → '+r.reference:''),record:r,...l,groupIds:unique([...l.sourceGroupIds,...l.targetGroupIds]),pointMm:r.pointMm??null,reciprocalRecord:mate,reciprocalPointMm:mate?.pointMm??null,anchorIds:unique([...l.sourceAnchorIds,...l.targetAnchorIds,...(mate?.sourceAnchorIds||[])])});
+    mk({kind:unresolved?'IN_MODEL_REFERENCE':'UNVERIFIED_BOUNDARY',status:r.status,description:r.branch+' '+r.side+(r.reference?' → '+r.reference:''),record:r,...l,groupIds:unique([...l.sourceGroupIds,...l.targetGroupIds]),pointMm:r.pointMm??null,reciprocalRecord:mate,reciprocalPointMm:mate?.pointMm??null,declaredTerminalSeparationMm:r.pointMm&&mate?.pointMm?distance(r.pointMm,mate.pointMm):null,anchorIds:unique([...l.sourceAnchorIds,...l.targetAnchorIds,...(mate?.sourceAnchorIds||[])])});
   }
   for(const r of audit.nearUnjoinedEndpointPairs.filter(r=>r.sameLine))mk({kind:'SAME_LINE_NEAR_GAP',status:'REVIEW_ONLY_NO_SNAP',description:'Same-line separate ends, '+r.gapMm.toPrecision(5)+' mm',groupIds:groups(r.anchorIds),anchorIds:r.anchorIds,points:r.points,gapMm:r.gapMm});
   for(const r of audit.splitPipelines)mk({kind:'SPLIT_SOURCE_BRANCH',status:'REVIEW_REQUIRED',description:r.name,groupIds:r.groups,anchorIds:[],segmentIds:r.segmentIds});
@@ -100,7 +100,7 @@ export function buildJsonViewerUxmlGroupReview(graph,audit,model,axis){
     const references=records.filter(x=>x.targetSourceNodeId===r.sourceNodeId),locs=references.map(locations);
     const anchorIds=unique([r.centerAnchorId,r.terminalAnchorId,...locs.flatMap(l=>[...l.sourceAnchorIds,...l.targetAnchorIds])].filter(Boolean));
     const groupIds=unique([...groups(anchorIds),...locs.flatMap(l=>[...l.sourceGroupIds,...l.targetGroupIds]),...(!r.centerAnchorId?groups(ids(byBranch.get(r.pipelineRef))):[])]);
-    return {...r,references,anchorIds,groupIds};
+    return {...r,references,anchorIds,groupIds,sourceGroupIds:unique(locs.flatMap(l=>l.sourceGroupIds)),targetGroupIds:unique([...groups(r.centerAnchorId?[r.centerAnchorId]:ids(byBranch.get(r.pipelineRef))),...locs.flatMap(l=>l.targetGroupIds)])};
   });
   for(const r of junctions)mk({kind:'JUNCTION_REVIEW',status:r.blocked?'BLOCKED':'ELIGIBLE_NOT_APPLIED',description:r.sourceName,groupIds:r.groupIds,anchorIds:r.anchorIds,pointMm:r.centerMm,terminalMm:r.terminalMm,junctionId:r.id,blocked:r.blocked});
   const markerBySource=new Map(markers.map(m=>[m.sourceNodeId,m])),junctionBySource=new Map(junctions.map(j=>[j.sourceNodeId,j]));
