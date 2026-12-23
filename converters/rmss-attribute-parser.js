@@ -849,7 +849,11 @@ function routeBranchPipes(branchName, children, branchBore, rawRouteOptions, end
     if (extras && extras.length > 0) merged.push(...extras);
   }
   merged.push(...tailPipes);
-  return merged;
+  // Inline instruments are not routed, so a pipe is also made through them. The instrument itself owns that length.
+  const parts = children.filter((child) => child?.type !== 'SUPPORT' && child?.attributes?.APOS && child.attributes.LPOS);
+  const same = (p, q) => coordDistance(p, q) < 0.01;
+  const throughPart = (pipe) => parts.some(({ attributes: a }) => (same(pipe.APOS, a.APOS) && same(pipe.LPOS, a.LPOS)) || (same(pipe.APOS, a.LPOS) && same(pipe.LPOS, a.APOS)));
+  return merged.filter((node) => node.attributes?.AUTO_GENERATED_PIPE !== 'true' || !throughPart(node.attributes));
 }
 
 function parseRmssAttributes(content, rawRouteOptions) {
