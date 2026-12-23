@@ -509,6 +509,7 @@
 .json-viewer-enrichment-card h3 { margin: 0; color: #bfdbfe; font-size: 12px; text-transform: uppercase; }
 .json-viewer-enrichment-card label { display: grid; gap: 4px; color: #aebfd2; font-size: 11px; font-weight: 800; }
 .json-viewer-enrichment-card input,
+.json-viewer-enrichment-card select,
 .json-viewer-enrichment-card textarea { box-sizing: border-box; width: 100%; border: 1px solid rgba(148, 163, 184, 0.28); border-radius: 6px; background: #020617; color: #e5edf5; padding: 7px; }
 .json-viewer-enrichment-table { width: 100%; border-collapse: collapse; font-size: 12px; }
 .json-viewer-enrichment-table th,
@@ -796,3 +797,12 @@
 .json-viewer-search-close { cursor: pointer; }
 .json-viewer-search-note { padding: 9px 12px; color: #94a3b8; font-size: 12px; }
 
+.json-viewer-color-legend { position: absolute; top: 12px; left: 12px; z-index: 4; display: grid; gap: 6px; width: 190px; max-height: calc(100% - 100px); padding: 8px; box-sizing: border-box; border: 1px solid rgba(148, 163, 184, 0.32); border-radius: 8px; background: rgba(3, 7, 18, 0.88); color: #dbe7f3; font-size: 12px; }
+.json-viewer-color-legend[hidden] { display: none; }
+.json-viewer-color-legend-rows { display: grid; min-height: 0; max-height: 240px; overflow-y: auto; }
+.json-viewer-color-legend button { display: flex; align-items: center; gap: 7px; min-height: 24px; padding: 2px 4px; border: 0; border-radius: 5px; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.json-viewer-color-legend button:hover, .json-viewer-color-legend button:focus-visible { background: rgba(148, 163, 184, 0.22); }
+.json-viewer-color-legend i { flex: none; width: 12px; height: 12px; border-radius: 3px; }
+.json-viewer-color-legend span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.json-viewer-color-legend em { color: #94a3b8; font-style: normal; font-variant-numeric: tabular-nums; }
+.json-viewer-color-legend p { margin: 0; color: #94a3b8; font-size: 11px; line-height: 1.35; }

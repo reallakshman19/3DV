@@ -135,6 +135,8 @@ export function createJsonViewerInteractionController(handles, state, api) {
     if (filter) { state.componentFilter = filter; api.renderSidePanels(); }
     const tab = event.target?.closest?.('[data-enrich-tab]')?.dataset?.enrichTab;
     if (tab) { state.enrichment.activeTab = tab; api.renderSidePanels(); return; }
+    const colorGroup = event.target?.closest?.('[data-color-group]')?.dataset?.colorGroup;
+    if (colorGroup) return api.selectColorGroup(Number(colorGroup));
     // Only route actions that are NOT inside the toolbar or navRow (those already have dedicated listeners)
     // This routes viewcube, panel-collapse, enrichment panel and other canvas-area buttons
     if (event.target?.closest?.('.json-viewer-toolbar') || event.target?.closest?.('.json-viewer-command-ribbon')) return;
@@ -147,6 +149,7 @@ export function createJsonViewerInteractionController(handles, state, api) {
     if (numeric && input.value === '') return;
     state.enrichment[key] = numeric ? Number(input.value) : input.value;
     // Refresh only the derived table: rebuilding the panel would drop focus after each keystroke.
+    api.syncColors();
     updateJsonViewerEnrichmentTokens(handles.enrichmentPanel, state.model, state.selectedRef, state.enrichment);
   };
   const onShellChange = (event) => {
@@ -227,16 +230,12 @@ function handleEnrichmentAction(action, state, api) {
   if (action === 'enrich-open') state.enrichment.open = true;
   if (action === 'enrich-close') state.enrichment.open = false;
   if (action === 'enrich-fullscreen') state.enrichment.fullscreen = !state.enrichment.fullscreen;
-  if (action === 'enrich-run') {
-    state.enrichment.lastRun = new Date().toLocaleString();
-    if (api.applyEnrichment) api.applyEnrichment();
-  }
+  if (action === 'enrich-run') api.applyEnrichment();
   if (action === 'enrich-populate') {
     // One-click populate: run headless XML->CII enrichment when a line list is
     // loaded, otherwise open the workflow on the master import tab.
     if (Array.isArray(state.enrichment.masters?.lineList) && state.enrichment.masters.lineList.length) {
-      state.enrichment.lastRun = new Date().toLocaleString();
-      if (api.applyEnrichment) api.applyEnrichment();
+      api.applyEnrichment();
     } else {
       state.enrichment.open = true;
       state.enrichment.activeTab = 'masters';

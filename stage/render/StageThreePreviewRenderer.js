@@ -17,7 +17,7 @@ import { attachStagePreviewBoxSelect, detachStagePreviewBoxSelect } from './Stag
 import { attachStagePreviewMeasureTool, detachStagePreviewMeasureTool } from './StagePreviewMeasureTool.js';
 import { disposeStagePreviewClip } from './StagePreviewClipTools.js';
 import { disposeStagePreviewTags } from './StagePreviewTagTools.js';
-import { markStagePreviewSelection } from './StagePreviewSelection.js';
+import { clearStagePreviewSelection, markStagePreviewSelection } from './StagePreviewSelection.js';
 import { collectObjectsForRef } from './StagePreviewVisibilityTools.js';
 
 const SUPPORTED_RENDER_KINDS = ['CYLINDER', 'BOX', 'ELBOW', 'FACET_GROUP', 'UNKNOWN_DIAGNOSTIC', 'hidden'];
@@ -39,11 +39,15 @@ export function setStagePreviewProjection(rendererState, mode) {
   rendererState.onCameraUpdate?.(rendererState.camera);
 }
 
-export function setStagePreviewColorBy(rendererState, colorBy) {
+// colors maps render entry ids to hex numbers; null restores the default colours. The caller redraws.
+export function setStagePreviewColors(rendererState, colors) {
   if (!rendererState || rendererState.disposed) return;
-  if (rendererState.colorBy === colorBy) return;
-  rendererState.colorBy = colorBy;
-  renderStagePreview(rendererState, rendererState.lastModel, rendererState.lastRenderPlan);
+  clearStagePreviewSelection(rendererState);
+  rendererState.partColors = colors;
+  for (const object of rendererState.rootGroup.children) {
+    const { renderEntryId, baseColor } = object.userData;
+    object.material.color.setHex(colors?.get(renderEntryId) ?? baseColor);
+  }
 }
 
 export function createStageThreePreviewRenderer(canvasHost) {
@@ -114,7 +118,7 @@ export function renderStagePreview(rendererState, model, renderPlan) {
 
   const primitiveById = new Map((model.primitives || []).map((primitive) => [primitive.id, primitive]));
   const visibleBboxes = [];
-  for (const entry of renderPlan.entries || []) addRenderEntry(rendererState, entry, primitiveById, visibleBboxes, rendererState.colorBy || 'default');
+  for (const entry of renderPlan.entries || []) addRenderEntry(rendererState, entry, primitiveById, visibleBboxes);
   rendererState.partBboxes = visibleBboxes.filter(isBbox);
   rendererState.currentBbox = mergeBboxes(rendererState.partBboxes) || modelBbox(model);
   rendererState.lastModel = model;
@@ -210,10 +214,11 @@ function createState(canvasHost, scene, camera, renderer, rootGroup, selectionGr
   };
 }
 
-function addRenderEntry(state, entry, primitiveById, visibleBboxes, colorBy) {
+function addRenderEntry(state, entry, primitiveById, visibleBboxes) {
   if (entry.output === 'hidden') return;
-  const object = createPreviewObject(entry, primitiveById.get(entry.primitiveId), colorBy);
+  const object = createPreviewObject(entry, primitiveById.get(entry.primitiveId));
   if (!object) return;
+  object.userData.baseColor = object.material.color.getHex();
   object.userData.originalPosition = object.position.clone();
   object.userData.renderEntryId = entry.id;
   object.userData.stageRenderEntryId = entry.id;

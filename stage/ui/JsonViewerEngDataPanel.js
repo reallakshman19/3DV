@@ -42,7 +42,7 @@ export function renderEngDataPanel(target, model, selectedRef) {
       ['Fluid Density', enriched.fluidDensityKgM3 != null ? `${enriched.fluidDensityKgM3} kg/m³` : null],
       ['Fluid Density OPE', enriched.fluidDensityOpeKgM3 != null ? `${enriched.fluidDensityOpeKgM3} kg/m³` : null],
       ['Fluid Density HYD', enriched.fluidDensityHydKgM3 != null ? `${enriched.fluidDensityHydKgM3} kg/m³` : null],
-      ['Design Pressure', enriched.designPressureMpa != null ? `${enriched.designPressureMpa}` : null],
+      ['Design Pressure', designPressureText(enriched)],
       ['Design Temp (T1)', enriched.designTemperatureC != null ? `${enriched.designTemperatureC} °C` : null],
       ['Operating Temp', enriched.operatingTemperatureC != null ? `${enriched.operatingTemperatureC} °C` : null],
       ['Minimum Temp', enriched.minimumTemperatureC != null ? `${enriched.minimumTemperatureC} °C` : null],
@@ -68,7 +68,7 @@ export function renderEngDataPanel(target, model, selectedRef) {
     if (matRows.length > 0) target.appendChild(renderGroup('Material', matRows));
 
     const weightRows = [
-      ['Component Weight', enriched.componentWeightKg != null ? `${enriched.componentWeightKg} kg` : null],
+      ['Component Weight', componentWeightText(enriched)],
       ['Pipe Weight (per m)', enriched.pipeWeightKgPerM != null ? `${enriched.pipeWeightKgPerM} kg/m` : null],
       ['Fluid Weight OPE (per m)', enriched.fluidWeightOpeKgPerM != null ? `${enriched.fluidWeightOpeKgPerM} kg/m` : null],
       ['Fluid Weight HYD (per m)', enriched.fluidWeightHydKgPerM != null ? `${enriched.fluidWeightHydKgPerM} kg/m` : null],
@@ -80,7 +80,7 @@ export function renderEngDataPanel(target, model, selectedRef) {
       ['Status', enriched.status || enriched.enrichmentConfidence],
       ['Needs Review', enriched.needsReview === true ? 'YES' : 'NO'],
       ['Missing', Array.isArray(enriched.missing) ? enriched.missing.join(', ') : null],
-      ['Conflicts', Array.isArray(enriched.conflicts) ? enriched.conflicts.join(', ') : null],
+      ['Conflicts', Array.isArray(enriched.conflicts) ? enriched.conflicts.join('. ') : null],
     ].filter((row) => row[1] != null && row[1] !== '');
     if (auditRows.length) target.appendChild(renderGroup('Data Health', auditRows));
     const diagnosticRows = diagnosticsFor(item, enriched).map((diagnostic) => [diagnostic.ui?.badge || diagnostic.field || diagnostic.category, `${diagnostic.severity || 'INFO'}: ${diagnostic.message || ''}`]);
@@ -102,6 +102,22 @@ export function renderEngDataPanel(target, model, selectedRef) {
       renderEmpty(target, 'No engineering attributes found. Try running Enrichment.');
     }
   }
+}
+
+// Files enriched elsewhere may carry only the MPa value.
+function designPressureText({ designPressure, designPressureUnit, designPressureMpa }) {
+  const mpa = designPressureMpa == null ? '' : `${designPressureMpa} MPa`;
+  if (!designPressure) return mpa || null;
+  if (!designPressureUnit) return mpa || `${designPressure} (unit not stated)`;
+  const stated = /[a-z]/i.test(designPressure) ? designPressure : `${designPressure} ${designPressureUnit}`;
+  return designPressureUnit === 'MPa' ? stated : `${stated} (${mpa})`;
+}
+
+// 'master' is a row for this bore, rating and length; every other method is an estimate.
+function componentWeightText({ componentWeightKg, componentWeightMethod }) {
+  if (componentWeightKg == null) return null;
+  const estimated = componentWeightMethod && componentWeightMethod !== 'master';
+  return `${componentWeightKg} kg${estimated ? ` (estimate: ${componentWeightMethod})` : ''}`;
 }
 
 function diagnosticsFor(item, enriched) {

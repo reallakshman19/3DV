@@ -1,3 +1,4 @@
+import { enrichmentStatus, hasBlockedDiagnostic } from '../render/StageEnrichmentLookup.js';
 import { createHiddenTest, stageRefKey } from '../render/StagePreviewVisibilityTools.js';
 import { treeItemRef } from './JsonViewerSelection.js';
 
@@ -7,6 +8,13 @@ import { treeItemRef } from './JsonViewerSelection.js';
  * Outputs: DOM rows with selection, visibility, and tagging action data attributes.
  * Fallback: empty state is rendered when no staged model is loaded.
  */
+
+const STATUS_DOTS = {
+  conflict: ['is-conflict', 'Enrichment conflict'],
+  missing: ['is-missing', 'No enrichment match'],
+  partial: ['is-partial', 'Partial enrichment match'],
+  full: ['is-full', 'Full enrichment match'],
+};
 
 function row(type, id, label, depth, selectedRef, meta, title, viewState, enrichedAttributes) {
   const ref = { type, id };
@@ -41,23 +49,9 @@ function row(type, id, label, depth, selectedRef, meta, title, viewState, enrich
   if (enrichedAttributes) {
     const dot = document.createElement('span');
     dot.className = 'json-viewer-tree-enrich-dot';
-    const conf = enrichedAttributes.enrichmentConfidence;
-    const status = String(enrichedAttributes.status || conf || '').toLowerCase();
-    const diagnostics = Array.isArray(enrichedAttributes.diagnostics) ? enrichedAttributes.diagnostics : [];
-    const blocked = diagnostics.some((item) => String(item?.severity || '').toUpperCase() === 'BLOCKED');
-    if (blocked || (enrichedAttributes.conflicts && enrichedAttributes.conflicts.length > 0)) {
-      dot.classList.add('is-conflict');
-      dot.title = blocked ? `${diagnostics.length} engineering issue(s); select to inspect` : 'Enrichment conflict';
-    } else if (status === 'missing' || (!enrichedAttributes.lineNo && !isSupportEnrichment(enrichedAttributes))) {
-      dot.classList.add('is-missing');
-      dot.title = 'No enrichment match';
-    } else if (['partial', 'review'].includes(status) || enrichedAttributes.needsReview) {
-      dot.classList.add('is-partial');
-      dot.title = 'Partial enrichment match';
-    } else {
-      dot.classList.add('is-full');
-      dot.title = 'Full enrichment match';
-    }
+    const [dotClass, dotTitle] = STATUS_DOTS[enrichmentStatus(enrichedAttributes)];
+    dot.classList.add(dotClass);
+    dot.title = hasBlockedDiagnostic(enrichedAttributes) ? `${enrichedAttributes.diagnostics.length} engineering issue(s); select to inspect` : dotTitle;
     states.append(dot);
   }
 
@@ -66,10 +60,6 @@ function row(type, id, label, depth, selectedRef, meta, title, viewState, enrich
   actions.append(actionButton(hidden ? 'Show' : 'Hide', type, id, 'visibility'), actionButton('Tag', type, id, 'tag'));
   item.append(checkbox, node, actions);
   return item;
-}
-
-function isSupportEnrichment(enrichedAttributes) {
-  return String(enrichedAttributes?.componentType || '').toUpperCase() === 'SUPPORT';
 }
 
 function actionButton(text, type, id, action) {

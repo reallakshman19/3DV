@@ -5,20 +5,25 @@
  * Fallback: no selection uses the model root as the branch preview source.
  */
 
+import { tokenizeBranchName } from '../../converters/xml-cii2019-core/regex-line-key.js';
+import { branchNameForRef, lineKeyForBranch } from '../render/StageEnrichmentLookup.js';
+
+const PRESSURE_UNITS = ['MPa', 'kPa', 'bar', 'barg', 'psi', 'kg/cm2'];
+
 const TABS = [
   ['regex', '1 Regex'], ['masters', '2 Import Masters'], ['preview', '4 Preview'],
   ['diagnostics', '5 Diagnostics'], ['weight', '5A Weight Match'], ['run', '6 Run'], ['config', '8 Config'],
 ];
 
 export function createJsonViewerEnrichmentState() {
-  return { open: false, activeTab: 'regex', delimiter: '-', lineKeyPosition: 4, pipingClassPosition: 5, sizePosition: 3, masters: {}, masterFiles: {}, lastRun: null };
+  return { open: false, activeTab: 'regex', delimiter: '-', lineKeyPosition: 4, pipingClassPosition: 5, sizePosition: 3, pressureUnit: '', masters: {}, masterFiles: {}, lastRun: null };
 }
 
 export function renderJsonViewerEnrichmentPanel(target, model, selectedRef, enrichment) {
   if (!target) return;
   if (!enrichment?.open) { target.hidden = true; target.replaceChildren(); return; }
-  const branch = branchNameFor(model, selectedRef);
-  const tokens = tokenize(branch, enrichment.delimiter);
+  const branch = branchNameForRef(model, selectedRef);
+  const tokens = tokenizeBranchName(branch, enrichment.delimiter);
   target.hidden = false;
   target.innerHTML = `
     <section class="json-viewer-enrichment-dialog${enrichment.fullscreen ? ' is-fullscreen' : ''}" role="dialog" aria-label="Selected Geometry Enrichment">
@@ -37,7 +42,7 @@ export function renderJsonViewerEnrichmentPanel(target, model, selectedRef, enri
 
 export function updateJsonViewerEnrichmentTokens(target, model, selectedRef, enrichment) {
   const host = target?.querySelector('[data-enrich-tokens]');
-  if (host) host.innerHTML = tokenTable(tokenize(branchNameFor(model, selectedRef), enrichment.delimiter));
+  if (host) host.innerHTML = tokenTable(tokenizeBranchName(branchNameForRef(model, selectedRef), enrichment.delimiter));
 }
 
 function tabBody(enrichment, branch, tokens) {
@@ -70,14 +75,19 @@ function mastersTab(enrichment) {
   return `<section class="json-viewer-enrichment-grid">${masters.map(([kind, label]) => {
     const file = enrichment.masterFiles?.[kind];
     const count = Array.isArray(enrichment.masters?.[kind]) ? enrichment.masters[kind].length : 0;
-    return `<div class="json-viewer-enrichment-card"><h3>${esc(label)}</h3><input type="file" data-enrich-master="${esc(kind)}"><p>${file ? `${esc(file.fileName)} - ${count} row(s)` : 'Not loaded'}</p></div>`;
+    return `<div class="json-viewer-enrichment-card"><h3>${esc(label)}</h3><input type="file" data-enrich-master="${esc(kind)}"><p>${file ? `${esc(file.fileName)} - ${count} row(s)` : 'Not loaded'}</p>${kind === 'lineList' ? pressureUnitField(enrichment) : ''}</div>`;
   }).join('')}</section>`;
+}
+
+function pressureUnitField(enrichment) {
+  const options = [['', 'As stated in the column header'], ...PRESSURE_UNITS.map((unit) => [unit, unit])];
+  return `<label>Design pressure unit<select data-enrich-input="pressureUnit">${options.map(([value, label]) => `<option value="${esc(value)}"${value === enrichment.pressureUnit ? ' selected' : ''}>${esc(label)}</option>`).join('')}</select></label>`;
 }
 
 function previewTab(enrichment, branch, tokens) {
   return `<section class="json-viewer-enrichment-card"><h3>Preview</h3><table class="json-viewer-enrichment-table"><tbody>
     <tr><th>Branch</th><td>${esc(branch)}</td></tr>
-    <tr><th>Line Key</th><td>${esc(tokenAt(tokens, enrichment.lineKeyPosition))}</td></tr>
+    <tr><th>Line Key</th><td>${esc(lineKeyForBranch(branch, enrichment))}</td></tr>
     <tr><th>Piping Class</th><td>${esc(tokenAt(tokens, enrichment.pipingClassPosition))}</td></tr>
     <tr><th>Size</th><td>${esc(tokenAt(tokens, enrichment.sizePosition))}</td></tr>
   </tbody></table></section>`;
@@ -89,7 +99,8 @@ function diagnosticsTab(tokens) {
 }
 
 function weightTab(enrichment, tokens) {
-  return `<section class="json-viewer-enrichment-card"><h3>Weight Match</h3><table class="json-viewer-enrichment-table"><tbody><tr><th>Size basis</th><td>${esc(tokenAt(tokens, enrichment.sizePosition))}</td></tr><tr><th>Master status</th><td>Not loaded</td></tr></tbody></table></section>`;
+  const weightRows = masterCounts(enrichment).weightMaster;
+  return `<section class="json-viewer-enrichment-card"><h3>Weight Match</h3><table class="json-viewer-enrichment-table"><tbody><tr><th>Size basis</th><td>${esc(tokenAt(tokens, enrichment.sizePosition))}</td></tr><tr><th>Master status</th><td>${weightRows ? `${weightRows} row(s) loaded` : 'Not loaded'}</td></tr></tbody></table></section>`;
 }
 
 function runTab(enrichment, branch, tokens) {
@@ -103,23 +114,6 @@ function configTab(enrichment) {
 
 function tokenTable(tokens) {
   return `<table class="json-viewer-enrichment-table"><thead><tr><th>Position</th><th>Token</th></tr></thead><tbody>${tokens.map((token, index) => `<tr><td>${index + 1}</td><td>${esc(token)}</td></tr>`).join('') || '<tr><td colspan="2">No tokens</td></tr>'}</tbody></table>`;
-}
-
-function branchNameFor(model, selectedRef) {
-  const item = itemForRef(model, selectedRef);
-  return item?.path || item?.name || item?.id || model?.hierarchy?.rootId || '';
-}
-
-function itemForRef(model, ref) {
-  if (!model || !ref) return null;
-  if (ref.type === 'node') return model.hierarchy?.nodes?.find((node) => node.id === ref.id) || null;
-  if (ref.type === 'component') return model.components?.find((component) => component.id === ref.id) || null;
-  if (ref.type === 'primitive') return model.primitives?.find((primitive) => primitive.id === ref.id) || null;
-  return { id: model.hierarchy?.rootId || 'root' };
-}
-
-function tokenize(value, delimiter) {
-  return String(value || '').split(delimiter || '-').map((part) => part.trim()).filter(Boolean);
 }
 
 function tokenAt(tokens, oneBasedPosition) {

@@ -12,6 +12,8 @@ import { collectObjectsForRef, stageRefKey } from './StagePreviewVisibilityTools
 
 const SELECTED_COLOR = 0x22c55e;
 const SELECTED_GLOW = 0x0f5a2b;
+const SELECTED_OVER_COLORS = 0xffffff; // With Color By on, green already means something.
+const SELECTED_OVER_COLORS_GLOW = 0x666666;
 const MAX_OUTLINES = 50; // Beyond this the colour alone reads better than a mesh of boxes.
 
 export function markStagePreviewSelection(rendererState, model, refs) {
@@ -28,7 +30,7 @@ export function markStagePreviewSelection(rendererState, model, refs) {
   }
 }
 
-function clearStagePreviewSelection(rendererState) {
+export function clearStagePreviewSelection(rendererState) {
   for (const { object, color } of rendererState.markedObjects) {
     object.material.color.setHex(color);
     object.material.emissive?.setHex(0);
@@ -38,8 +40,8 @@ function clearStagePreviewSelection(rendererState) {
 
 function recolor(rendererState, object) {
   rendererState.markedObjects.push({ object, color: object.material.color.getHex() });
-  object.material.color.setHex(SELECTED_COLOR);
-  object.material.emissive?.setHex(SELECTED_GLOW);
+  object.material.color.setHex(rendererState.partColors ? SELECTED_OVER_COLORS : SELECTED_COLOR);
+  object.material.emissive?.setHex(rendererState.partColors ? SELECTED_OVER_COLORS_GLOW : SELECTED_GLOW);
 }
 
 function outline(rendererState, objects) {
