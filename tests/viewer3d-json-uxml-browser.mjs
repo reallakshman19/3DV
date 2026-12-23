@@ -29,8 +29,8 @@ try {
  });
  await page.goto(base,{waitUntil:'domcontentloaded'});
  await page.getByText('3D Json Viewer',{exact:true}).click();
- const btn=page.locator('[data-action="export-uxml"]'),qa=page.locator('[data-action="validate-uxml"]'),status=page.locator('.json-viewer-status-text');
- await btn.waitFor();assert.equal(await btn.isDisabled(),true);assert.equal(await qa.isDisabled(),true);checks.push('export and UXML QA disabled without accepted model');
+ const btn=page.locator('[data-action="export-uxml"]'),qa=page.locator('[data-action="validate-uxml"]'),repair=page.locator('[data-action="repair-uxml"]'),status=page.locator('.json-viewer-status-text');
+ await btn.waitFor();assert.equal(await btn.isDisabled(),true);assert.equal(await qa.isDisabled(),true);assert.equal(await repair.isDisabled(),true);checks.push('export and UXML QA disabled without accepted model');
  async function load(tree,name) {
    await page.locator('input[type=file][accept=".json,application/json"]').setInputFiles({name,mimeType:'application/json',buffer:Buffer.from(JSON.stringify(tree))});
    await page.waitForFunction(()=>!document.querySelector('[data-action="export-uxml"]')?.disabled,null,{timeout:30000});
@@ -76,12 +76,52 @@ try {
  await page.getByRole('alert').filter({hasText:'Validated UXML: REVIEW_REQUIRED'}).waitFor();
  await page.screenshot({path:path.join(out,'3dv-uxml-qa-disconnected.png')});
  checks.push('actual QA flags a 0.5 mm same-branch disconnect and downloads review evidence without snapping');
+ // Actual repair dialog: cancel leaves export unchanged; individual preview and apply,
+ // separate explicit overlap selection, review download and reset; load clears repair state.
+ const repairTree=[{type:'BRANCH',name:'/A/B1',attributes:{HPOS:p(0,0),TPOS:p(100,0),TREF:'/B/B1'},children:[{type:'PIPE',name:'A',attributes:{TYPE:'PIPE',APOS:p(0,0),LPOS:p(100,0)}}]},
+   {type:'BRANCH',name:'/B/B1',attributes:{HPOS:p(100,0),TPOS:p(200,0),HREF:'/A/B1'},children:[
+    {type:'PIPE',name:'AUTO',attributes:{TYPE:'PIPE',APOS:p(100,0),LPOS:p(200,0),AUTO_GENERATED_PIPE:true}},
+    {type:'INST',name:'I1',attributes:{TYPE:'INST',APOS:p(100,0),LPOS:p(200,0),REF:'=native1',OWNER:'/B/B1',ARRI:'1',LEAV:'2',ABORE:'100mm',LBORE:'100mm'}}]}];
+ await load(repairTree,'repair.json');
+ const dialog=page.getByRole('dialog',{name:'UXML topology repair'});
+ await repair.click();await dialog.waitFor();
+ assert.equal(await dialog.locator('input[data-repair-id^="join:"]:checked').count(),1);
+ assert.equal(await dialog.locator('input[data-repair-id^="overlap:"]:checked').count(),0);
+ assert.equal(await dialog.getByRole('button',{name:'Apply repairs'}).isDisabled(),true);
+ await dialog.getByRole('button',{name:'Cancel'}).click();
+ const original=await download('repair.uxml');assert.equal(original.doc.nodes.length,4);assert.equal(original.doc.segments.length,3);
+ await repair.click();await dialog.locator('input[data-repair-id^="overlap:"]').check();
+ await dialog.getByRole('button',{name:'Preview selected repairs'}).click();
+ assert.match(await dialog.locator('[data-repair-result]').innerText(),/Connected groups: 2 → 1; overlaps: 1 → 0/);
+ await page.screenshot({path:path.join(out,'3dv-uxml-repair-preview.png')});
+ await dialog.getByRole('button',{name:'Apply repairs'}).click();
+ const applied=await download('repair.uxml');await fs.writeFile(path.join(out,'repair-applied.uxml'),applied.raw);assert.equal(applied.doc.nodes.length,3);assert.equal(applied.doc.segments.length,2);
+ assert.ok(applied.doc.segments.some(s=>s.meta.suppressedGeneratedMembers?.length===1));
+ const repairedAudit=await auditDownload('repair-connectivity.json');assert.equal(repairedAudit.repairReceipt.actions.length,2);
+ assert.equal(repairedAudit.summary.connectedGroups,1);assert.equal(repairedAudit.summary.duplicateEndpointGroups,0);
+ await repair.click();await dialog.getByRole('button',{name:'Use original UXML'}).click();
+ const reset=await download('repair.uxml');assert.equal(reset.raw,original.raw);
+ checks.push('repair preview/cancel, explicit overlap opt-in, apply and receipt, reset original bytes verified in real browser');
+ await load(disconnected,'gap-repair.json');await repair.click();
+ await dialog.locator('[data-repair-tolerance]').fill('1');
+ await dialog.getByRole('button',{name:'Refresh candidates'}).click();
+ const gap=dialog.locator('input[data-repair-id^="gap:"]');assert.equal(await gap.isChecked(),false);assert.equal(await gap.isDisabled(),false);
+ await gap.check();await dialog.getByRole('button',{name:'Preview selected repairs'}).click();
+ assert.match(await dialog.locator('[data-repair-result]').innerText(),/Connected groups: 2 → 1/);
+ await gap.uncheck();assert.equal(await dialog.getByRole('button',{name:'Apply repairs'}).isDisabled(),true);
+ await gap.check();await dialog.getByRole('button',{name:'Preview selected repairs'}).click();await dialog.getByRole('button',{name:'Apply repairs'}).click();
+ const gapOut=await download('gap-repair.uxml');assert.equal(gapOut.doc.nodes.length,3);
+ await load(repairTree,'new-source.json');const fresh=await download('new-source.uxml');assert.equal(fresh.doc.nodes.length,4);
+ checks.push('nonzero gap explicitly selected after tolerance, changed selection invalidates preview, source load clears repair');
  if(target){
    const other=await context.newPage();other.setDefaultTimeout(90000);other.on('pageerror',error=>errors.push('target: '+error.message));
    await other.goto(target,{waitUntil:'domcontentloaded'});await other.locator('[data-module="3D Iso Draw"]').click({timeout:60000});await other.waitForSelector('#iso3d-svg',{timeout:60000});
    await other.locator('[data-iso-uxml-file]').setInputFiles({name:'3dv-cross-interop.uxml',mimeType:'application/xml',buffer:Buffer.from(raw)});
    await other.getByText('Imported UXML (4 nodes, 3 seg)',{exact:false}).waitFor({timeout:30000});
    await other.screenshot({path:path.join(out,'pipecd-import-uxml.png')});checks.push('actual PipeComponentData 3D Iso Draw Import UXML UI accepted exported file: 4 nodes, 3 segments');
+   await other.locator('[data-iso-uxml-file]').setInputFiles({name:'repaired.uxml',mimeType:'application/xml',buffer:Buffer.from(applied.raw)});
+   await other.getByText('Imported UXML (3 nodes, 2 seg)',{exact:false}).waitFor({timeout:30000});
+   await other.screenshot({path:path.join(out,'pipecd-import-repaired.png')});checks.push('actual PipeComponentData UI imported repaired UXML: 3 nodes, 2 segments');
  }
  assert.deepEqual(errors,[]);assert.deepEqual(requests,[]);
  await fs.writeFile(path.join(out,'browser-receipt.json'),JSON.stringify({checks,errors,requestFailures:requests,targetUiVerified:Boolean(target)},null,2));console.log(JSON.stringify({checks,errors,requests,targetUiVerified:Boolean(target)},null,2));

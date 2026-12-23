@@ -742,3 +742,19 @@
 }
 .json-viewer-search-actions button:hover { background: #1d4ed8; color: #fff; }
 
+
+.json-viewer-uxml-repair-dialog {
+  width: min(1050px, 92vw); max-height: 86vh; margin: auto; padding: 18px; box-sizing: border-box;
+  background: #16263a; color: #edf4fb; border: 1px solid #5a7793; border-radius: 8px;
+  font: 14px/1.45 system-ui, sans-serif; overflow: auto;
+}
+.json-viewer-uxml-repair-dialog::backdrop { background: rgba(0,0,0,.65); }
+.json-viewer-uxml-repair-dialog h2,.json-viewer-uxml-repair-dialog h3 { margin: 6px 0; }
+.json-viewer-uxml-repair-dialog button { padding: 7px 13px; margin: 4px; border: 1px solid #7495b0; border-radius: 4px; background: #233d56; color: #fff; cursor: pointer; }
+.json-viewer-uxml-repair-dialog button:disabled { opacity: .45; cursor: default; }
+.json-viewer-uxml-repair-dialog input[type="number"] { width: 90px; padding: 5px; }
+.json-viewer-uxml-repair-list { max-height: 48vh; overflow:auto; border:1px solid #55718a; padding: 8px; }
+.json-viewer-uxml-repair-list section { margin-bottom: 12px; }
+.json-viewer-uxml-repair-row { display:flex; align-items:flex-start; gap: 8px; padding: 6px; border-bottom: 1px solid #30485e; overflow-wrap:anywhere; }
+.json-viewer-uxml-repair-row:has(input:disabled) { opacity:.75; }
+.json-viewer-uxml-repair-footer { display:flex; flex-wrap:wrap; gap: 4px; }

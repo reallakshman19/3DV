@@ -49,7 +49,7 @@ assert.match(shellSource, /Open RVM/);
 assert.match(shellSource, /Download RvmStageModel JSON/);
 assert.match(shellSource, /Conv JSON/);
 assert.match(shellSource, /export-converter-json/);
-assert.match(shellSource, /commandGroup\('Exports', \[exportModelButton, exportSelectionElementButton, exportSelectionNodeButton, exportConverterJsonButton, exportUxmlButton, validateUxmlButton, exportSnapshotButton\]\)/);
+assert.match(shellSource, /commandGroup\('Exports', \[exportModelButton, exportSelectionElementButton, exportSelectionNodeButton, exportConverterJsonButton, exportUxmlButton, validateUxmlButton, repairUxmlButton, exportSnapshotButton\]\)/);
 assert.match(iconsSource, /converter:/);
 assert.match(interactionSource, /export-selection-element'\) return api\.downloadSelectionJson\('element'\)/);
 assert.match(interactionSource, /export-selection-node'\) return api\.downloadSelectionJson\('node'\)/);

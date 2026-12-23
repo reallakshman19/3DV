@@ -1,6 +1,7 @@
 import { TYPE_MAP, text, upper, sourcePoint, sourceAxes, sectionFromAttributes, circularElbow, distance } from './JsonViewerUxmlGeometry.js';
 import { associateSourceSupports } from './JsonViewerUxmlSupports.js';
 import { validateJsonViewerUxmlTopology } from './JsonViewerUxmlConnectivity.js';
+import { planJsonViewerUxmlRepairs, applyJsonViewerUxmlRepairs } from './JsonViewerUxmlRepair.js';
 
 const SECTIONS=[['sources','Sources'],['mappings','Mappings'],['pipelines','Pipelines'],['components','Components'],['anchors','Anchors'],['ports','Ports'],['segments','Segments'],['supports','Supports'],['topologyHints','TopologyHints'],['rayEvidence','RayEvidence'],['lossContract','LossContract'],['diagnostics','Diagnostics']];
 const escapeXml=value=>String(value).replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/'/g,'&apos;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
@@ -143,14 +144,24 @@ export function buildJsonViewerUxml(model,sourceFileName='',options={}){
   }
   if(!pieces.length)throw Error('No explicit piping route endpoints found. Geometry-only RVM/mesh and semantic names are not UXML piping topology.');
   const supports=associateSourceSupports(records.filter(r=>r.type==='SUPPORT'),nodes,pieces,ensureNode,diag);
-  const graph=toGraph(model,axis,nodes,pieces,supports,diagnostics,sourceFileName);
-  const audit=validateJsonViewerUxmlTopology(graph,{model:effective,axis});
+  let graph=toGraph(model,axis,nodes,pieces,supports,diagnostics,sourceFileName);
+  let audit=validateJsonViewerUxmlTopology(graph,{model:effective,axis});
   if(!audit.ok)throw Error('UXML topology validation failed: '+audit.errors.slice(0,5).join('; '));
+  const repairPlan=options.previewRepair||options.repairSelection?.length?planJsonViewerUxmlRepairs(graph,audit,effective,{toleranceMm:options.toleranceMm??0.2}):null;
+  if(options.repairSelection?.length){
+    const before=audit.summary;
+    graph=applyJsonViewerUxmlRepairs(graph,repairPlan,options.repairSelection);
+    audit=validateJsonViewerUxmlTopology(graph,{model:effective,axis});
+    if(!audit.ok)throw Error('Repaired UXML topology validation failed: '+audit.errors.slice(0,5).join('; '));
+    graph.header.topologyRepair.before=before;
+    graph.header.topologyRepair.after=audit.summary;
+    audit.repairReceipt=graph.header.topologyRepair;
+  }
   const sourceWarnings=diagnostics.length;
   graph.header.connectivity={...audit.summary,sourceWarnings,auditWarnings:audit.diagnostics.length,nearToleranceMm:5,automaticRepair:false};
   graph.diagnostics=[...diagnostics,...audit.diagnostics];
-  graph.lossContract=[{id:'3DV_CONNECTIVITY_REVIEW',scope:'No proximity welding, duplicate deletion or unsupported support/friction inference; run independent connectivity review before analysis.',status:audit.summary.status}];
+  graph.lossContract=[{id:'3DV_CONNECTIVITY_REVIEW',scope:graph.header.topologyRepair?'Only explicit reviewed actions applied; source originals and aliases retained. No unsupported support/friction inference; independent engineering review required.':'No proximity welding, duplicate deletion or unsupported support/friction inference; run independent connectivity review before analysis.',status:audit.summary.status}];
   const stem=(text(sourceFileName||model.source?.fileName)||'3dv-model').replace(/\.[^.]+$/,'').replace(/[^a-zA-Z0-9_.-]+/g,'-')||'3dv-model';
   const omitted=diagnostics.filter(d=>d.code==='MISSING_OR_ZERO_ROUTE_PORTS').length;
-  return {graph,audit,text:serializeJsonViewerUxml(graph),fileName:stem+'.uxml',summary:{nodes:nodes.length,segments:pieces.length,supports:supports.length,appliedSupports:supports.filter(s=>s.restraint!=='FREE').length,sourceWarnings,warnings:graph.diagnostics.length,omitted,connectivity:audit.summary}};
+  return {graph,audit,repairPlan,text:serializeJsonViewerUxml(graph),fileName:stem+'.uxml',summary:{nodes:graph.anchors.length,segments:graph.segments.length,supports:supports.length,appliedSupports:supports.filter(s=>s.restraint!=='FREE').length,sourceWarnings,warnings:graph.diagnostics.length,omitted,connectivity:audit.summary}};
 }

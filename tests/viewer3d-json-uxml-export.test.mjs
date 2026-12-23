@@ -127,3 +127,65 @@ test('real repository multi-branch managed-stage fixture imports without anchor 
   assert.ok(d.segments.every(s=>s.startNodeId!==s.endNodeId));assert.ok(d.nodes.every(n=>[n.x,n.y,n.z].every(Number.isFinite)));
   console.log('real managed-stage compatibility',JSON.stringify({...r.summary,branches:entries.length,arcs:d.segments.filter(s=>s.meta.arc).length}));
 });
+
+test('preview exact reciprocal references, apply only selected, preserve aliases, no geometry movement',()=>{
+  const tree=[{type:'BRANCH',name:'/A/B1',attributes:{HPOS:p(0,0),TPOS:p(100,0),TREF:'/B/B1'},children:[span('PIPE','A',p(0,0),p(100,0))]},
+    {type:'BRANCH',name:'/B/B1',attributes:{HPOS:p(100,0),TPOS:p(200,0),HREF:'/A/B1'},children:[span('PIPE','B',p(100,0),p(200,0))]}];
+  const m=stage(tree),source=JSON.stringify(m),before=buildJsonViewerUxml(m),r=buildJsonViewerUxml(m,'',{previewRepair:true});
+  assert.equal(before.text,r.text);const row=r.repairPlan.exactJoins[0];assert.equal(row.blocked,null);
+  const after=buildJsonViewerUxml(m,'',{repairSelection:[row.id]});
+  assert.equal(after.summary.connectivity.connectedGroups,1);assert.equal(after.summary.connectivity.explicitExactUnjoinedPairs,0);
+  assert.equal(after.summary.nodes,3);assert.equal(after.summary.segments,2);
+  assert.deepEqual(after.graph.anchors.find(a=>a.id===row.keep).meta.sourceAnchorAliases[0].point,row.dropPointMm);
+  assert.equal(after.graph.header.topologyRepair.actions[0].disposition,'RECIPROCAL_REFERENCE_JOIN');
+  assert.equal(after.graph.header.topologyRepair.engineeringQualified,false);
+  assert.equal(JSON.stringify(m),source);assert.equal(buildJsonViewerUxml(m).text,before.text);
+  assert.throws(()=>buildJsonViewerUxml(m,'',{repairSelection:['unlisted']}),/unavailable/);
+  assert.throws(()=>buildJsonViewerUxml(m,'',{repairSelection:[row.id,row.id]}),/unique/);
+  if(importUxml){const doc=importUxml(after.text);assert.equal(doc.nodes.length,3);assert.equal(doc.segments.length,2);assert.ok(doc.nodes.some(n=>n.meta.sourceAnchorAliases?.length));}
+  delete tree[1].attributes.HREF;
+  const unilateral=buildJsonViewerUxml(stage(tree),'',{previewRepair:true});assert.ok(unilateral.repairPlan.exactJoins[0].blocked);
+});
+test('explicit inline native source evidence allows reviewed generated pipe suppression, not native deletion',()=>{
+  const tree=[{type:'BRANCH',name:'/L/B1',children:[span('PIPE','AUTO',p(0,0),p(100,0),{AUTO_GENERATED_PIPE:true}),
+    span('INST','I1',p(0,0),p(100,0),{ARRI:'1',LEAV:'2',REF:'=native1',OWNER:'/L/B1',ABORE:'100mm',LBORE:'100mm'})]}];
+  const m=stage(tree),before=buildJsonViewerUxml(m,'',{previewRepair:true}),row=before.repairPlan.overlaps[0];assert.equal(row.blocked,null);
+  const after=buildJsonViewerUxml(m,'',{repairSelection:[row.id]});assert.equal(after.graph.segments.length,1);assert.equal(after.graph.segments[0].type,'RIGID');
+  assert.deepEqual(after.graph.segments[0].meta.suppressedGeneratedMembers[0].segment,before.graph.segments.find(s=>s.id===row.suppress));
+  assert.equal(after.graph.header.topologyRepair.actions[0].original.ports.length,2);
+  assert.equal(after.audit.summary.duplicateEndpointGroups,0);assert.equal(after.summary.nodes,2);
+  if(importUxml)assert.equal(importUxml(after.text).segments[0].meta.suppressedGeneratedMembers.length,1);
+  delete tree[0].children[1].attributes.ARRI;assert.ok(buildJsonViewerUxml(stage(tree),'',{previewRepair:true}).repairPlan.overlaps[0].blocked);
+  tree[0].children[1].attributes.ARRI='1';tree[0].children.push(support('S',p(0,0),{SUPPORT_KIND:'ANCHOR'}));
+  assert.ok(buildJsonViewerUxml(stage(tree),'',{previewRepair:true}).repairPlan.overlaps[0].blocked);
+});
+test('nonzero gap requires explicit tolerance and individual selection; no fitting or unsupported lateral move',()=>{
+  const tree=[{type:'BRANCH',name:'/L/B1',children:[span('PIPE','P1',p(0,0),p(100,0)),span('PIPE','P2',p(100.5,0),p(200,0))]}];
+  const m=stage(tree),normal=buildJsonViewerUxml(m,'',{previewRepair:true});assert.ok(normal.repairPlan.gapJoins[0].blocked);
+  const preview=buildJsonViewerUxml(m,'',{previewRepair:true,toleranceMm:1}),row=preview.repairPlan.gapJoins[0];assert.equal(row.blocked,null);
+  assert.equal(preview.audit.summary.connectedGroups,2);
+  const repaired=buildJsonViewerUxml(m,'',{toleranceMm:1,repairSelection:[row.id]});
+  assert.equal(repaired.audit.summary.connectedGroups,1);
+  assert.equal(repaired.graph.header.topologyRepair.actions[0].disposition,'USER_APPROVED_PIPE_ENDPOINT_TRANSLATION');
+  assert.equal(repaired.graph.header.topologyRepair.actions[0].gapMm,0.5);
+  assert.throws(()=>buildJsonViewerUxml(m,'',{toleranceMm:0.2,repairSelection:[row.id]}),/unavailable/);
+  assert.throws(()=>buildJsonViewerUxml(m,'',{previewRepair:true,toleranceMm:500}),/0–5/);
+  tree[0].children[1]=span('PIPE','P2',p(100,0.5),p(200,0.5));assert.ok(buildJsonViewerUxml(stage(tree),'',{previewRepair:true,toleranceMm:1}).repairPlan.gapJoins[0].blocked);
+  tree[0].children[0]=span('GASK','G',p(0,0),p(100,0));tree[0].children[1]=span('VALV','V',p(100.5,0),p(200,0));
+  assert.match(buildJsonViewerUxml(stage(tree),'',{previewRepair:true,toleranceMm:1}).repairPlan.gapJoins[0].blocked,/No movable straight pipe/);
+});
+test('real 276-branch reviewed repair: 46 exact joins, 50 eligible overlaps, 3 protected, 4 nonzero fitting candidates not moved',{skip:!importUxml},()=>{
+  const m=buildStageModelFromAttManagedHierarchy(JSON.parse(fs.readFileSync(new URL('../data/tmp-verify-managed-stage.json',import.meta.url),'utf8'))),before=buildJsonViewerUxml(m,'',{previewRepair:true}),plan=before.repairPlan;
+  const exact=plan.exactJoins.filter(x=>!x.blocked),overlap=plan.overlaps.filter(x=>!x.blocked);
+  assert.equal(exact.length,46);assert.equal(overlap.length,50);assert.equal(plan.overlaps.filter(x=>x.blocked).length,3);assert.equal(plan.gapJoins.filter(x=>!x.blocked).length,0);
+  const result=buildJsonViewerUxml(m,'',{repairSelection:[...exact,...overlap].map(x=>x.id)}),g=result.graph,d=importUxml(result.text);
+  assert.equal(result.summary.nodes,4049);assert.equal(result.summary.segments,3862);assert.equal(result.audit.summary.connectedGroups,190);assert.equal(result.audit.summary.explicitExactUnjoinedPairs,0);
+  assert.equal(result.audit.summary.duplicateEndpointGroups,3);assert.equal(result.audit.summary.splitPipelines,2);assert.equal(result.audit.summary.orphanAnchors,0);
+  assert.equal(result.audit.summary.unattachedSupportRows,78);assert.equal(result.audit.summary.omittedSourceItems,131);
+  assert.deepEqual(g.supports,before.graph.supports);assert.equal(d.segments.filter(s=>s.meta.arc).length,368);
+  assert.deepEqual(g.segments.filter(s=>s.meta.arc).map(s=>s.meta.arc),before.graph.segments.filter(s=>s.meta.arc).map(s=>s.meta.arc));
+  assert.equal(d.segments.filter(s=>s.meta.suppressedGeneratedMembers).length,50);
+  const originals=allPoints(before.graph);for(const a of g.anchors)assert.deepEqual(a.point,originals.get(a.id));
+  assert.equal(g.header.topologyRepair.actions.length,96);assert.equal(result.audit.summary.status,'REVIEW_REQUIRED');
+  console.log('real repaired export',JSON.stringify({nodes:d.nodes.length,segments:d.segments.length,connectivity:result.audit.summary,actions:g.header.topologyRepair.actions.length}));
+});
