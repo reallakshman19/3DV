@@ -27,6 +27,8 @@ import { classifyRvmWorkerResult } from '../stage/ui/RvmUiHandoff.js';
 import { buildStageModelDownload, deriveRvmStageUiSummary } from '../stage/ui/RvmStageModelUiSummary.js';
 import { buildRvmConverterJsonPayload } from '../stage/export/RvmConverterJsonExport.js';
 import { buildJsonViewerSelectionPayload } from '../stage/export/JsonViewerSelectionExport.js';
+import { showJsonViewerUxmlRepair } from '../stage/ui/JsonViewerUxmlRepairDialog.js';
+import { runJsonViewerUxmlAction } from '../stage/ui/JsonViewerUxmlActions.js';
 import { openConverterJsonDialog } from '../stage/ui/JsonViewerConverterJsonDialog.js';
 
 const SAMPLE_SOURCE_NAME = 'sample-rvm-stage-model-v1.js';
@@ -58,7 +60,7 @@ function ensureWorkerClient(handles, state) { if (!state.workerClient) state.wor
 function disposeWorkerClient(state) { disposeStageWorkerClient(state.workerClient); state.workerClient = null; }
 function disposePreview(state) { disposeStageThreePreviewRenderer(state.previewRenderer); state.previewRenderer = null; }
 function previewDiagnostic(error) { return { severity: 'error', code: 'STAGE_PREVIEW_RENDER_FAILED', message: error?.message || String(error) }; }
-function clearLoadedModel(state, sourceName = '') { state.model = null; state.renderPlan = null; state.selectedRef = null; state.selectedRefs = []; state.sourceFileName = sourceName; state.validationErrors = []; state.previewDiagnostics = []; }
+function clearLoadedModel(state, sourceName = '') { state.model = null; state.uxmlRepair = null; state.renderPlan = null; state.selectedRef = null; state.selectedRefs = []; state.sourceFileName = sourceName; state.validationErrors = []; state.previewDiagnostics = []; }
 
 function previewText() { return ''; }
 
@@ -169,7 +171,7 @@ function renderEvidencePanels(handles, state) {
   const summary = deriveRvmStageUiSummary(state.model, state.workerDiagnostics);
   renderSummary(handles.summaryPanel, summary, state.model);
   renderCoverage(handles.coveragePanel, summary.coverage, state.model);
-  handles.downloadButton.disabled = !state.model;
+  handles.downloadButton.disabled = !state.model; handles.exportUxmlButton.disabled = !state.model; handles.validateUxmlButton.disabled = !state.model; handles.repairUxmlButton.disabled = !state.model;
 }
 
 function renderSummary(target, summary, model) {
@@ -192,7 +194,7 @@ function addPair(grid, key, value) { const dt = document.createElement('dt'); co
 
 function updateStatus(handles, state) {
   const model = state.model, summary = deriveRvmStageUiSummary(model, state.workerDiagnostics);
-  handles.statusText.textContent = state.statusText; handles.schemaText.textContent = `schema: ${model?.schema || RVM_STAGE_SCHEMA}`; handles.sourceText.textContent = `source: ${state.sourceFileName || model?.source?.fileName || '—'}`;
+  handles.statusText.textContent = state.statusText; handles.statusText.title = state.statusText; handles.schemaText.textContent = `schema: ${model?.schema || RVM_STAGE_SCHEMA}`; handles.sourceText.textContent = `source: ${state.sourceFileName || model?.source?.fileName || '—'}`;
   handles.nodeText.textContent = `nodes: ${summary.counts.hierarchyNodes}`; handles.componentText.textContent = `components: ${model?.components?.length || 0}`; handles.primitiveText.textContent = `primitives: ${summary.counts.totalPrimitives}`;
   handles.decodedText.textContent = `decoded: ${summary.counts.decodedPrimitives}`; handles.unsupportedText.textContent = `unsupported: ${summary.counts.unsupportedPrimitives}`; handles.failedText.textContent = `failed: ${summary.counts.failedPrimitives}`;
   handles.diagnosticsText.textContent = `diagnostics: ${diagnosticCount(state)}`; handles.qualityText.textContent = `quality: ${state.renderQuality}`; handles.planEntryText.textContent = `plan entries: ${state.renderPlan?.summary?.totalEntries || 0}`; handles.planDiagnosticText.textContent = `render diagnostic: ${state.renderPlan?.summary?.diagnosticOnly || 0}`;
@@ -209,7 +211,7 @@ function updateStatus(handles, state) {
 
 function acceptModel(model, sourceName, state, statusText = `Loaded ${sourceName}`) {
   const validation = validateRvmStageModel(model); state.sourceFileName = sourceName; state.previewDiagnostics = []; state.previewFitPending = true;
-  if (!validation.valid) return rejectModel(validation.errors, state); state.model = model; state.selectedRef = defaultSelection(model); state.selectedRefs = state.selectedRef ? [state.selectedRef] : []; state.validationErrors = []; state.activePanel = 'properties'; state.statusText = statusText; 
+  if (!validation.valid) return rejectModel(validation.errors, state); state.model = model; state.uxmlRepair = null; state.selectedRef = defaultSelection(model); state.selectedRefs = state.selectedRef ? [state.selectedRef] : []; state.validationErrors = []; state.activePanel = 'properties'; state.statusText = statusText;
   import('../stage/render/StagePreviewObjectSearch.js').then(m => { state.searchIndex = m.buildJsonSearchIndex(model); });
   return true;
 }
@@ -397,6 +399,9 @@ export function renderViewer3DJson(root) {
     downloadStageModel: () => downloadStageModel(handles, state),
     downloadSelectionJson: (mode) => downloadSelectionJson(handles, state, mode),
     downloadConverterJson: () => downloadConverterJson(handles, state),
+    downloadUxml: () => runJsonViewerUxmlAction(state, 'export', downloadBlob, () => updateStatus(handles,state)),
+    repairUxml: () => showJsonViewerUxmlRepair(state, () => updateStatus(handles,state)),
+    validateUxml: () => runJsonViewerUxmlAction(state, 'audit', downloadBlob, () => updateStatus(handles,state)),
     downloadSnapshot: () => downloadSnapshot(handles, state),
     recordUndo: () => pushJsonViewerUndo(state),
     restoreHistory: (direction) => restoreHistory(direction, handles, state),
