@@ -150,7 +150,6 @@
 }
 
 .json-viewer-panel-resizer:hover { background: rgba(45, 212, 191, 0.2); }
-.json-viewer-panel-resizer.is-left { right: -4px; }
 .json-viewer-panel-resizer.is-right { left: -4px; }
 
 .json-viewer-shell-revamp .json-viewer-center-panel {
@@ -229,7 +228,7 @@
 }
 
 .json-viewer-filter-chip {
-  padding: 4px 8px;
+  padding: 4px 6px;
   font-size: 11px;
   font-weight: 700;
 }
@@ -245,9 +244,6 @@
   display: grid;
   gap: 4px;
   padding: 0 10px 8px;
-  position: sticky; /* Stays in view while the tree below scrolls. */
-  top: 0;
-  z-index: 2;
   max-height: 150px;
   overflow-y: auto;
   background: #0f1622;
@@ -266,32 +262,81 @@
   padding: 5px 7px;
   overflow: hidden;
   color: #ffd98a;
+  font-size: 12px;
   text-align: left;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+/* The tree scrolls by itself, up and down only; the controls above it stay in view. */
+.json-viewer-left-panel {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden auto;
+}
+
+.json-viewer-left-panel > * { flex: none; }
+.json-viewer-left-panel > .json-viewer-panel-head { padding: 5px 8px 5px 0; }
+.json-viewer-left-panel .json-viewer-panel-collapse { min-width: 30px !important; }
+.json-viewer-left-panel .json-viewer-panel-collapse > :not(.json-viewer-tool-icon) { display: none; }
+.json-viewer-left-panel > .json-viewer-hidden-list:not(:has(.json-viewer-hidden-row)) { display: none; }
+.json-viewer-panel-resizer.is-left { right: 0; width: 5px; }
+
+.json-viewer-left-panel > .json-viewer-hierarchy-list {
+  flex: 1 1 0;
+  min-height: 140px;
+  margin-right: 5px; /* Room for the resize grip beside the scrollbar. */
+  padding: 4px 2px 8px 8px;
+  overflow: hidden auto;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(148, 163, 184, 0.45) transparent;
 }
 
 .json-viewer-tree-item {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 4px;
-  /* Use depth indent on the item so checkbox + row + actions all indent together */
-  padding-left: calc(var(--json-tree-depth, 0) * 14px);
+  padding-left: min(var(--json-tree-depth, 0) * 12px, 45%);
 }
+
+.json-viewer-tree-item.is-hidden-row { opacity: 0.45; }
+.json-viewer-tree-item > .json-viewer-tree-checkbox { margin: 6px 0 0; }
+
+/* A found or filtered row stands without its parents: no indent, and its whole name. */
+.is-filtered > .json-viewer-tree-item,
+.is-searched > .json-viewer-tree-item { padding-left: 0; }
 
 .json-viewer-tree-row {
   flex: 1;
   min-width: 0;
-  min-height: 34px;
-  border-radius: 7px;
-  /* Remove depth-based padding from the row itself since tree-item handles it */
-  padding-left: 8px !important;
+  padding: 4px 6px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: #cbd5e1;
+  font-size: 12px;
+  line-height: 17px;
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
-.json-viewer-tree-states {
+.json-viewer-tree-of { display: none; color: #8fa3ba; }
+.is-filtered .json-viewer-tree-of,
+.is-searched .json-viewer-tree-of,
+.json-viewer-tree-row.is-selected .json-viewer-tree-of { display: inline; }
+
+.json-viewer-tree-badge {
+  margin-left: 6px;
+  color: #8fa3ba;
+  font-size: 10px;
+  white-space: nowrap;
+}
+
+.json-viewer-tree-states:not(:empty) {
   display: inline-flex;
   gap: 4px;
-  margin-left: auto;
+  margin-left: 6px;
 }
 
 .json-viewer-tree-state {
@@ -301,24 +346,43 @@
   color: #fcd34d;
   font-size: 9px;
   font-weight: 900;
+  line-height: 13px;
 }
 
 .json-viewer-tree-actions {
   display: flex;
-  gap: 4px;
-  padding-right: 6px;
+  flex: none;
+  opacity: 0.55;
 }
+
+.json-viewer-tree-item:hover > .json-viewer-tree-actions,
+.json-viewer-tree-item:focus-within > .json-viewer-tree-actions { opacity: 1; }
 
 .json-viewer-tree-action {
-  min-width: 38px;
-  padding: 4px 6px;
-  font-size: 10px;
-  font-weight: 800;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 26px;
+  padding: 0;
+  border-color: transparent;
+  background: transparent;
+  cursor: pointer;
 }
 
-.json-viewer-tree-tag {
-  color: #a7f3d0;
+.json-viewer-tree-action:hover { background: #1f2933; }
+.json-viewer-tree-action::before {
+  content: '';
+  width: 15px;
+  height: 15px;
+  background: currentColor;
+  -webkit-mask: var(--json-tree-icon) center / contain no-repeat;
+  mask: var(--json-tree-icon) center / contain no-repeat;
 }
+
+/* The eye shows the present state: struck through when the item is hidden. Same drawings as JsonViewerToolIcons.js. */
+.json-viewer-tree-visibility { --json-tree-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2'%3E%3Cpath d='M3 12s3-6 9-6 9 6 9 6-3 6-9 6-9-6-9-6z'/%3E%3Ccircle cx='12' cy='12' r='3'/%3E%3C/svg%3E"); }
+.json-viewer-tree-visibility[aria-pressed='true'] { --json-tree-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2'%3E%3Cpath d='M3 12s3-6 9-6 9 6 9 6-3 6-9 6-9-6-9-6z'/%3E%3Cpath d='m4 4 16 16'/%3E%3C/svg%3E"); }
+.json-viewer-tree-tag { --json-tree-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2'%3E%3Cpath d='M20 12 12 20 4 12V4h8z'/%3E%3Ccircle cx='9' cy='9' r='1.5'/%3E%3C/svg%3E"); color: #a7f3d0; }
 
 .json-viewer-tag-hint,
 .json-viewer-tool-card,
@@ -681,6 +745,7 @@
   width: 14px;
   height: 14px;
   accent-color: #60a5fa;
+  color-scheme: dark;
   cursor: pointer;
 }
 
