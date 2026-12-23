@@ -165,7 +165,7 @@ export function validateJsonViewerUxmlTopology(graph,{model,axis,nearToleranceMm
   for(const x of branch.emptyBranches)warn('SOURCE_BRANCH_NO_EXPORTED_ROUTE','Source branch has no exportable distinct route ports.',{name:x});
   for(const x of branch.records)if(!['EXACT_SHARED_ANCHOR','DECLARED_TERMINAL','REFERENCE_OUTSIDE_LOADED_MODEL'].includes(x.status))
     warn(x.status,'Review declared source branch terminal/reference; no automatic connection inferred.',x);
-  return {ok:true,errors:[],summary:{...summary,status:diagnostics.length||orphans.length||omitted.length?'REVIEW_REQUIRED':'STRUCTURALLY_VALID'},diagnostics,groups,freeEndpointAnchorIds:free,
+  return {ok:true,errors:[],summary:{...summary,status:diagnostics.length||orphans.length||omitted.length||source.some(d=>['SOURCE_REFERENCED_TEE_PORT_RECOVERED_REVIEW_REQUIRED','SOURCE_REFERENCED_OLET_PORT_RECOVERED_REVIEW_REQUIRED'].includes(d.code))?'REVIEW_REQUIRED':'STRUCTURALLY_VALID'},diagnostics,groups,freeEndpointAnchorIds:free,
     singleSegmentGroups:single,uniqueNeighbourTerminalAnchorIds:physicalFree,parallelMaskedTerminalAnchorIds:parallelTerminal,explicitExactUnjoinedPairs:exactRefPairs,splitLines:c.splitLines,splitPipelines:c.splitPipelines,duplicateEndpointGroups:c.duplicateEndpointGroups,
     nearUnjoinedEndpointPairs:near,sourceBranchEvidence:branch,unattachedSupportRows:orphans,omittedSourceItems:omitted};
 }

@@ -1,4 +1,6 @@
 /** Explicit, derived-export-only topology reconciliation. Source JSON remains immutable. */
+import {planJunctionRepairs,applyJunctionRepairs} from './JsonViewerUxmlJunctionRepair.js';
+import {validateJsonViewerUxmlTopology} from './JsonViewerUxmlConnectivity.js';
 import {planSupportLocations,applySupportLocations} from './JsonViewerUxmlSupportRecovery.js';
 import { distance, text, upper } from './JsonViewerUxmlGeometry.js';
 const unique=a=>[...new Set(a)];
@@ -13,7 +15,7 @@ const terminal=(ss,id)=>ss?.length&&unique(ss.map(s=>segmentEnds(s,id))).length=
 const orientation=(a,b)=>{const an=Math.hypot(...a),bn=Math.hypot(...b);return an&&bn?a.reduce((n,x,i)=>n+x*b[i],0)/(an*bn):0;};
 const vector=(a,b)=>a.map((v,i)=>v-b[i]);
 
-export function planJsonViewerUxmlRepairs(graph,audit,model,{toleranceMm=0.2,supportToleranceMm=0.5}={}){
+export function planJsonViewerUxmlRepairs(graph,audit,model,{toleranceMm=0.2,supportToleranceMm=0.5,axis}={}){
   if(!audit.ok)throw Error('Cannot repair invalid UXML topology.');
   if(!Number.isFinite(toleranceMm)||toleranceMm<0||toleranceMm>5)throw Error('Connection tolerance must be 0–5 mm.');
   const anchors=byId(graph.anchors),segments=byId(graph.segments),source=byId(model.hierarchy.nodes),incident=new Map(graph.anchors.map(a=>[a.id,[]]));
@@ -89,12 +91,12 @@ export function planJsonViewerUxmlRepairs(graph,audit,model,{toleranceMm=0.2,sup
     }
     return {id:pairId('gap',p.anchorIds),kind:'gap',keep,drop,pointMm:a.point,dropPointMm:b.point,gapMm:p.gapMm,sourceMembers:[...ks,...ds].map(x=>({id:x.id,type:x.type,name:x.meta.sourceName})),blocked};
   });
-  return {schema:'3dv-uxml-repair-plan/v2',toleranceMm,exactJoins,overlaps,protectedOverlaps,gapJoins,...planSupportLocations(graph,audit,model,{supportToleranceMm})};
+  return {schema:'3dv-uxml-repair-plan/v2',toleranceMm,exactJoins,overlaps,protectedOverlaps,gapJoins,...planSupportLocations(graph,audit,model,{supportToleranceMm}),...planJunctionRepairs(graph,audit,model,axis)};
 }
 
-export function applyJsonViewerUxmlRepairs(graph,plan,selectedIds){
+export function applyJsonViewerUxmlRepairs(graph,plan,selectedIds,{model,axis}={}){
   if(!Array.isArray(selectedIds)||new Set(selectedIds).size!==selectedIds.length)throw Error('Repair selection must contain unique candidate IDs.');
-  const rows=byId([...plan.exactJoins,...plan.overlaps,...plan.protectedOverlaps,...plan.gapJoins,...plan.supportLocations]),chosen=selectedIds.map(id=>{
+  const rows=byId([...plan.exactJoins,...plan.overlaps,...plan.protectedOverlaps,...plan.gapJoins,...plan.supportLocations,...plan.teePorts,...plan.oletJunctions]),chosen=selectedIds.map(id=>{
     const r=rows.get(id);if(!r||r.blocked)throw Error('Repair candidate is unavailable: '+id);return r;
   });
   const next=structuredClone(graph),anchors=byId(next.anchors),segments=byId(next.segments),remap=new Map(),used=new Set(),suppressed=new Set(),receipt=[];
@@ -137,6 +139,14 @@ export function applyJsonViewerUxmlRepairs(graph,plan,selectedIds){
     }
   }
   applySupportLocations(next,chosen.filter(r=>r.kind==='support-location'),receipt);
+  const junctions=chosen.filter(r=>r.kind==='tee-port'||r.kind==='olet-junction');
+  if(junctions.length){
+    const latest=validateJsonViewerUxmlTopology(next,{model,axis});
+    if(!latest.ok)throw Error('Cannot apply junctions to invalid intermediate topology.');
+    const p=planJunctionRepairs(next,latest,model,axis),fresh=byId([...p.teePorts,...p.oletJunctions]);
+    const approved=junctions.map(r=>{const f=fresh.get(r.id);if(!f||f.blocked||f.centerAnchorId!==r.centerAnchorId||f.terminalAnchorId!==r.terminalAnchorId||JSON.stringify(f.centerMm)!==JSON.stringify(r.centerMm)||JSON.stringify(f.terminalMm)!==JSON.stringify(r.terminalMm)||f.role!==r.role)throw Error('Junction evidence changed after other selected repairs: '+r.sourceName+'. Review separately.');return f;});
+    applyJunctionRepairs(next,approved,receipt);
+  }
   // Keep source facts even on a re-import that ignores top-level repair records.
   next.header.topologyRepair={schema:'3dv-uxml-repair-receipt/v1',userApproved:true,toleranceMm:plan.toleranceMm,supportToleranceMm:plan.supportToleranceMm,referenceMarkers:plan.supportReferences.map(r=>({sourceRows:r.sourceRows,disposition:'SREF_REFERENCE_ONLY_NOT_A_MECHANICAL_SUPPORT',hostCandidate:r.hostId??null,originalPointMm:r.sourceRows[0].sourcePointMm})),actions:receipt,engineeringQualified:false};
   return next;

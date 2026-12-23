@@ -260,3 +260,56 @@ test('support recovery refuses simultaneous translation of its host and never si
   const gap=preview.repairPlan.gapJoins.find(x=>!x.blocked),loc=preview.repairPlan.supportLocations.find(x=>!x.blocked);
   assert.ok(gap&&loc);assert.throws(()=>buildJsonViewerUxml(m,'',{toleranceMm:1,repairSelection:[gap.id,loc.id]}),/Support host geometry changed/);
 });
+
+const junctionTree=(arrival='1',leave='2')=>{
+  const main=arrival==='3'?p(100,100):p(0,0),branch=arrival==='3'?p(0,0):p(100,100);
+  return [{type:'BRANCH',name:'/TEE-HOST/B1',children:[span('TEE','T',main,p(200,0),{POS:p(100,0),REF:'=TEE1',ARRI:arrival,LEAV:leave})]},
+    {type:'BRANCH',name:'/TEE-REF/B1',attributes:{HPOS:branch,HREF:'=TEE1'},children:[span('PIPE','T-OUT',branch,arrival==='3'?p(-100,0):p(100,200))]},
+    {type:'BRANCH',name:'/OLET-HOST/B1',children:[span('PIPE','L',p(500,0),p(600,0)),span('OLET','O',p(600,0),p(600,0),{POS:p(600,0),REF:'=OLET1'}),span('PIPE','R',p(600,0),p(700,0))]},
+    {type:'BRANCH',name:'/OLET-REF/B1',attributes:{HPOS:p(600,100),HREF:'=OLET1'},children:[span('PIPE','O-OUT',p(600,100),p(600,200))]}];
+};
+test('explicit missing tee port and zero-route OLET are separately selectable; original points and source remain exact',()=>{
+  for(const arrival of ['1','3']){
+    const m=stage(junctionTree(arrival)),source=JSON.stringify(m),b=buildJsonViewerUxml(m,'',{previewRepair:true}),{teePorts,oletJunctions}=b.repairPlan;
+    assert.equal(teePorts.length,1);assert.equal(oletJunctions.length,1);
+    const t=teePorts[0],o=oletJunctions[0];assert.equal(t.blocked,null);assert.equal(o.blocked,null);
+    assert.equal(t.role,arrival==='3'?'run':'branch');assert.equal(t.sourcePort,arrival==='3'?'1':'3');
+    assert.equal(buildJsonViewerUxml(m).text,b.text);
+    const tee=buildJsonViewerUxml(m,'',{repairSelection:[t.id]});assert.equal(tee.audit.summary.connectedGroups,3);
+    const r=buildJsonViewerUxml(m,'',{repairSelection:[t.id,o.id]}),g=r.graph;
+    assert.equal(r.audit.summary.connectedGroups,2);assert.equal(r.audit.summary.omittedSourceItems,0);
+    assert.deepEqual(allPoints(g),allPoints(b.graph));assert.equal(JSON.stringify(m),source);
+    assert.equal(g.header.engineeringQualified,false);assert.equal(g.header.topologyRepair.actions.length,2);
+    const added=g.header.topologyRepair.actions.map(x=>g.segments.find(s=>s.id===x.addedSegmentId));
+    assert.deepEqual(added.map(s=>s.type),['TEE','OLET']);assert.ok(added.every(s=>s.diameter===null&&s.thickness===null&&s.material===null&&s.meta.sectionUnavailable&&s.meta.geometryReviewRequired));
+    assert.deepEqual(g.segments.filter(s=>s.type==='TEE').map(s=>s.meta.teePortRole).sort(),['BP','EP1','EP2']);
+    for(const s of b.graph.segments){const n=g.segments.find(x=>x.id===s.id);assert.deepEqual([n.startAnchorId,n.endAnchorId,n.diameter,n.thickness,n.material],[s.startAnchorId,s.endAnchorId,s.diameter,s.thickness,s.material]);}
+    assert.equal(g.diagnostics.filter(d=>d.originalDiagnostic).length,2);
+    if(importUxml){const d=importUxml(r.text);assert.equal(d.nodes.length,g.anchors.length);assert.equal(d.segments.length,g.segments.length);for(const s of added){const x=d.segments.find(x=>x.id===s.id);assert.equal(x.diameter,null);assert.equal(x.thickness,null);assert.equal(x.type,s.type);}}
+  }
+});
+test('junction candidates reject mismatched port identities, protected and misaligned endpoints, explicit BPOS and ambiguous references',()=>{
+  const plans=tree=>buildJsonViewerUxml(stage(tree),'',{previewRepair:true}).repairPlan;
+  let f=junctionTree();f[0].children[0].attributes.ARRI='3';assert.ok(plans(f).teePorts[0].blocked);
+  f=junctionTree();f[1].children.push(support('protected',p(100,100),{SUPPORT_KIND:'ANCHOR'}));assert.ok(plans(f).teePorts[0].blocked);
+  f=junctionTree();f[3].children[0].attributes.LPOS=p(620,200);assert.ok(plans(f).oletJunctions[0].blocked);
+  f=junctionTree();f[0].children[0].attributes.BPOS=p(100,100);assert.equal(plans(f).teePorts.length,0);
+  f=junctionTree();f.push({...structuredClone(f[1]),name:'/DUP/B1'});assert.ok(plans(f).teePorts[0].blocked);
+  f=junctionTree();f[2].children.push(support('protected',p(600,0),{SUPPORT_KIND:'ANCHOR'}));assert.ok(plans(f).oletJunctions[0].blocked);
+  const m=stage(f),b=buildJsonViewerUxml(m,'',{previewRepair:true});assert.throws(()=>buildJsonViewerUxml(m,'',{repairSelection:[b.repairPlan.oletJunctions[0].id]}),/unavailable/);
+});
+test('real 276-branch source-referenced junction repair: 148 tee ports then 47 OLET; exact import and no geometry alteration',{skip:!importUxml},()=>{
+  const m=stage(JSON.parse(fs.readFileSync(new URL('../data/tmp-verify-managed-stage.json',import.meta.url),'utf8'))),b=buildJsonViewerUxml(m,'',{previewRepair:true}),p=b.repairPlan;
+  const ids=keys=>keys.flatMap(k=>p[k].filter(r=>!r.blocked).map(r=>r.id)),baseIds=ids(['exactJoins','overlaps','protectedOverlaps','supportLocations']),teeIds=ids(['teePorts']),oletIds=ids(['oletJunctions']);
+  assert.equal(teeIds.length,148);assert.equal(oletIds.length,47);assert.equal(p.teePorts.filter(r=>!r.blocked&&r.role==='run').length,8);assert.equal(p.oletJunctions.filter(r=>r.blocked).length,18);
+  const base=buildJsonViewerUxml(m,'',{repairSelection:baseIds}),tee=buildJsonViewerUxml(m,'',{repairSelection:[...baseIds,...teeIds]});
+  assert.equal(base.audit.summary.connectedGroups,190);assert.equal(tee.audit.summary.connectedGroups,65);assert.equal(tee.audit.sourceBranchEvidence.counts.TARGET_ENDPOINT_NOT_COINCIDENT,4);
+  const r=buildJsonViewerUxml(m,'',{repairSelection:[...baseIds,...teeIds,...oletIds]}),g=r.graph,d=importUxml(r.text);
+  assert.equal(r.audit.summary.connectedGroups,33);assert.equal(r.summary.omitted,84);assert.equal(r.audit.summary.duplicateEndpointGroups,0);assert.equal(r.audit.summary.orphanAnchors,0);assert.equal(r.summary.appliedSupports,0);
+  assert.deepEqual(allPoints(g),allPoints(base.graph));assert.deepEqual(g.supports,base.graph.supports);assert.equal(d.nodes.length,4087);assert.equal(d.segments.length,4092);
+  assert.equal(r.graph.header.topologyRepair.actions.length,333);assert.equal(g.diagnostics.filter(x=>x.code==='SOURCE_REFERENCED_TEE_PORT_RECOVERED_REVIEW_REQUIRED').length,148);assert.equal(g.diagnostics.filter(x=>x.code==='SOURCE_REFERENCED_OLET_PORT_RECOVERED_REVIEW_REQUIRED').length,47);
+  const byId=new Map(g.segments.map(s=>[s.id,s])),imported=new Map(d.segments.map(s=>[s.id,s]));
+  for(const s of base.graph.segments){const n=byId.get(s.id);assert.deepEqual([n.type,n.startAnchorId,n.endAnchorId,n.diameter,n.thickness,n.material,n.meta.arc],[s.type,s.startAnchorId,s.endAnchorId,s.diameter,s.thickness,s.material,s.meta.arc]);}
+  for(const r of g.header.topologyRepair.actions.filter(x=>['tee-port','olet-junction'].includes(x.kind))){const s=byId.get(r.addedSegmentId),i=imported.get(s.id);assert.equal(s.diameter,null);assert.equal(i.diameter,null);assert.equal(i.thickness,null);assert.equal(i.meta.sourceJunctionTopologyOnly,true);assert.equal(i.type,r.kind==='tee-port'?'TEE':'OLET');}
+  console.log('actual junction repair',JSON.stringify({tee:148,olet:47,groups:[190,65,33],nodes:d.nodes.length,segments:d.segments.length,supports:g.supports.length,omitted:r.summary.omitted,references:r.audit.sourceBranchEvidence.counts,arcs:g.segments.filter(s=>s.meta.arc).length}));
+});

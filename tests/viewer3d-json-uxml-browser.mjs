@@ -150,6 +150,28 @@ try {
  await dialog.getByRole('button',{name:'Apply repairs'}).click();const protectedOut=await download('protected-overlap.uxml');
  assert.equal(protectedOut.doc.nodes.length,4);assert.equal(protectedOut.doc.segments.length,3);assert.equal(protectedOut.doc.nodes.filter(n=>n.restraint==='FREE'&&n.meta.sourceSupportRows?.length===1).length,1);
  checks.push('protected FREE ATTA overlap separate opt-in; original support remains unchanged');
+ const jspan=(type,name,a,b,extra={})=>({type,name,attributes:{TYPE:type,APOS:a,LPOS:b,...extra}});
+ const junctionTree=[{type:'BRANCH',name:'/TH/B1',children:[jspan('TEE','T',p(100,100),p(200,0),{POS:p(100,0),REF:'=T1',ARRI:'3',LEAV:'2'})]},
+   {type:'BRANCH',name:'/TR/B1',attributes:{HPOS:p(0,0),HREF:'=T1'},children:[jspan('PIPE','TP',p(0,0),p(-100,0))]},
+   {type:'BRANCH',name:'/OH/B1',children:[jspan('PIPE','L',p(500,0),p(600,0)),jspan('OLET','O',p(600,0),p(600,0),{POS:p(600,0),REF:'=O1'}),jspan('PIPE','R',p(600,0),p(700,0))]},
+   {type:'BRANCH',name:'/OR/B1',attributes:{HPOS:p(600,100),HREF:'=O1'},children:[jspan('PIPE','OP',p(600,100),p(600,200))]}];
+ await load(junctionTree,'junction-repair.json');const junctionOriginal=await download('junction-repair.uxml');
+ await repair.click();const tee=dialog.locator('input[data-repair-id^="tee-port:"]'),olet=dialog.locator('input[data-repair-id^="olet-junction:"]');
+ assert.equal(await tee.isChecked(),false);assert.equal(await olet.isChecked(),false);
+ await tee.check();await dialog.getByRole('button',{name:'Preview selected repairs'}).click();
+ assert.match(await dialog.locator('[data-repair-result]').innerText(),/Connected groups: 4 → 3/);
+ assert.match(await tee.locator('..').innerText(),/source port 1 \(run\)/);
+ await olet.check();assert.equal(await dialog.getByRole('button',{name:'Apply repairs'}).isDisabled(),true);
+ await dialog.getByRole('button',{name:'Preview selected repairs'}).click();assert.match(await dialog.locator('[data-repair-result]').innerText(),/Connected groups: 4 → 2/);
+ await page.screenshot({path:path.join(out,'3dv-junction-preview.png')});
+ await dialog.getByRole('button',{name:'Cancel'}).click();assert.equal((await download('junction-repair.uxml')).raw,junctionOriginal.raw);
+ await repair.click();await tee.check();await olet.check();await dialog.getByRole('button',{name:'Preview selected repairs'}).click();await dialog.getByRole('button',{name:'Apply repairs'}).click();
+ const junctionOut=await download('junction-repair.uxml');await fs.writeFile(path.join(out,'junction-repaired.uxml'),junctionOut.raw);
+ const junctionAudit=await auditDownload('junction-repair-connectivity.json');assert.equal(junctionAudit.summary.connectedGroups,2);assert.equal(junctionAudit.summary.omittedSourceItems,0);assert.equal(junctionAudit.repairReceipt.actions.length,2);
+ assert.equal(junctionOut.doc.nodes.length,junctionOriginal.doc.nodes.length);assert.equal(junctionOut.doc.segments.length,junctionOriginal.doc.segments.length+2);
+ assert.equal(junctionOut.doc.segments.filter(s=>s.meta.sourceJunctionTopologyOnly&&s.diameter===null&&s.thickness===null).length,4);
+ await repair.click();await dialog.getByRole('button',{name:'Use original UXML'}).click();assert.equal((await download('junction-repair.uxml')).raw,junctionOriginal.raw);
+ checks.push('Tee main-run and OLET graph repairs opt-in independently, preview invalidation, cancel/reset byte parity, actual target codec and QA receipt');
  if(target){
    const other=await context.newPage();other.setDefaultTimeout(90000);other.on('pageerror',error=>errors.push('target: '+error.message));
    await other.goto(target,{waitUntil:'domcontentloaded'});await other.locator('[data-module="3D Iso Draw"]').click({timeout:60000});await other.waitForSelector('#iso3d-svg',{timeout:60000});
@@ -162,6 +184,9 @@ try {
    await other.locator('[data-iso-uxml-file]').setInputFiles({name:'support-recovered.uxml',mimeType:'application/xml',buffer:Buffer.from(recovered.raw)});
    await other.getByText('Imported UXML (4 nodes, 3 seg)',{exact:false}).waitFor({timeout:30000});
    await other.screenshot({path:path.join(out,'pipecd-import-support-recovered.png')});checks.push('actual PipeComponentData UI imported recovered support locations: 4 nodes, 3 segments');
+   await other.locator('[data-iso-uxml-file]').setInputFiles({name:'junction-repaired.uxml',mimeType:'application/xml',buffer:Buffer.from(junctionOut.raw)});
+   await other.getByText(`Imported UXML (${junctionOut.doc.nodes.length} nodes, ${junctionOut.doc.segments.length} seg)`,{exact:false}).waitFor({timeout:30000});
+   await other.screenshot({path:path.join(out,'pipecd-import-junction-repaired.png')});checks.push('actual PipeComponentData UI accepted source-referenced tee and OLET repaired export');
  }
  assert.deepEqual(errors,[]);assert.deepEqual(requests,[]);
  await fs.writeFile(path.join(out,'browser-receipt.json'),JSON.stringify({checks,errors,requestFailures:requests,targetUiVerified:Boolean(target)},null,2));console.log(JSON.stringify({checks,errors,requests,targetUiVerified:Boolean(target)},null,2));
