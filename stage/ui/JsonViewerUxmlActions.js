@@ -1,26 +1,44 @@
-import { buildJsonViewerUxml, requiresJsonViewerUxmlSourceAxis } from '../export/JsonViewerUxmlExport.js';
-import { currentUxmlRepair } from './JsonViewerUxmlRepairDialog.js';
+import { buildJsonViewerUxml } from '../export/JsonViewerUxmlExport.js';
+import { serializeUxml } from '../uxml/UxmlFile.js';
+import { buildUxmlDocument, sourceModelOf } from '../uxml/UxmlDocument.js';
+import { keepEnrichment } from '../uxml/UxmlToStagedTree.js';
 import { showToast } from '../../core/toast.js';
 
-// Browser actions are explicit; QA only writes a review report, never modifies
-// the loaded model or performs a topology repair.
-export function runJsonViewerUxmlAction(state,mode,download,updateStatus){
+// Save UXML and UXML QA. Both use the document made when the file was opened; neither changes it.
+export function runJsonViewerUxmlAction(state, mode, download, updateStatus) {
   try {
-    const repair=currentUxmlRepair(state);
-    const sourceUp = repair?repair.sourceUp:requiresJsonViewerUxmlSourceAxis(state.model) ? window.prompt('UXML source elevation axis: enter +Z or +Y (no default). Cancel to keep the model unchanged.', '') : undefined;
-    if(sourceUp===null){state.statusText='UXML export/validation cancelled';return updateStatus();}
-    const result=buildJsonViewerUxml(state.model,state.sourceFileName,{sourceUp:sourceUp?.trim().toUpperCase(),repairSelection:repair?.ids,toleranceMm:repair?.toleranceMm,supportToleranceMm:repair?.supportToleranceMm,reviewTopology:mode==='audit'});
-    if(repair&&JSON.stringify(result.graph.header.topologyRepair)!==JSON.stringify(repair.receipt))throw Error('Source/repair evidence changed; reopen UXML Repair and preview again.');
-    const n=result.summary,c=n.connectivity;
-    if(mode==='audit'){
-      const name=result.fileName.replace(/\.uxml$/i,'-connectivity.json');
-      download(name,JSON.stringify({schema:'3dv-uxml-connectivity-review/v1',source:state.sourceFileName,engineeringQualified:false,...result.audit,groupReview:result.groupReview},null,2),'application/json');
-      state.statusText=`Validated UXML: ${c.status}. ${c.connectedGroups} groups, ${c.orphanAnchors} orphan nodes, ${c.splitPipelines} split branches, ${c.duplicateEndpointGroups} overlaps, ${c.explicitExactUnjoinedPairs} exact reference pairs unjoined, ${c.unattachedSupportRows} unhosted supports. Downloaded ${name}; no automatic repairs.`+(repair?' '+repair.ids.length+' reviewed actions applied to export.':'');
-    }else{
-      download(result.fileName,result.text,'application/xml');
-      state.statusText=`Exported ${result.fileName}: ${n.segments} segments, ${c.connectedGroups} connected groups, ${c.splitPipelines} split branches, ${c.duplicateEndpointGroups} overlap groups, ${c.unattachedSupportRows} unattached support rows; ${n.warnings} review warnings, ${n.omitted} omitted. See UXML Diagnostics; not analysis-qualified.`+(repair?' '+repair.ids.length+' reviewed actions applied to export.':'');
+    const doc = keepEnrichment(state.uxml, state.model), stem = (state.sourceFileName || '3dv-model').replace(/\.[^.]+$/, '').replace(/[^a-zA-Z0-9_.-]+/g, '-') || '3dv-model';
+    const c = doc.header.connectivity, repairs = doc.header.topologyRepair?.actions?.length || 0;
+    const counts = `${doc.segments.length} segments, ${doc.supports.length} supports${c ? `, ${c.connectedGroups} connected groups` : ''}, ${repairs} repairs applied`;
+    if (mode === 'audit') {
+      const name = `${stem}-connectivity.json`;
+      download(name, JSON.stringify({ schema: '3dv-uxml-connectivity-review/v1', source: state.sourceFileName, engineeringQualified: false, summary: c || null, counts, ...sourceReview(state, doc), joinedEnds: doc.header.joinedEnds || null, notes: state.uxmlNotes, leftOut: doc.lossContract, diagnostics: doc.diagnostics }, null, 2), 'application/json');
+      state.statusText = `Validated UXML: ${c?.status || 'no connection data in the file'}. ${counts}. Downloaded ${name}`;
+    } else {
+      download(`${stem}.uxml`, serializeUxml(doc), 'application/xml');
+      state.statusText = `Exported ${stem}.uxml: ${counts}`;
     }
-    showToast(state.statusText,n.warnings?'warn':'success',10000);
-  }catch(error){state.statusText=`UXML ${mode==='audit'?'validation':'export'} unavailable: ${error?.message||error}`;showToast(state.statusText,'error',10000);}
+    showToast(state.statusText, state.uxmlNotes.length ? 'warn' : 'success', 8000);
+  } catch (error) {
+    state.statusText = `UXML ${mode === 'audit' ? 'validation' : 'export'} failed: ${error?.message || error}`;
+    showToast(state.statusText, 'error', 10000);
+  }
   updateStatus();
+}
+
+// The full review of connections and groups needs the staged source. Other files get the figures they carry themselves.
+function sourceReview(state, doc) {
+  const source = repairSource(state);
+  if (!source) return {};
+  const ids = (doc.header.topologyRepair?.actions || []).map((action) => action.id), { toleranceMm, supportToleranceMm } = state.uxmlRepair || {};
+  const result = buildJsonViewerUxml(source, state.sourceFileName, { withoutText: true, repairSelection: ids, toleranceMm, supportToleranceMm, reviewTopology: true });
+  return { ...result.audit, groupReview: result.groupReview };
+}
+
+export function repairSource(state) { return state.uxmlKind === 'staged-json' && state.uxml ? sourceModelOf(state.uxml) : null; }
+
+export function rebuildUxml(state, source, selection) {
+  const made = buildUxmlDocument(source, state.sourceFileName, selection);
+  state.uxml = made.doc;
+  return made;
 }

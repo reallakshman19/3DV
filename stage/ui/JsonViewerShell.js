@@ -68,10 +68,10 @@ export function createJsonViewerShell(root) {
   shell.setAttribute('aria-label', '3D Json Viewer');
 
   const toolbar = el('header', 'json-viewer-toolbar', '');
-  const openStageButton = button('json-viewer-button is-primary', 'Open Stage JSON', 'open-stage-json');
+  const openStageButton = button('json-viewer-button is-primary', 'Open UXML / Staged JSON', 'open-stage-json');
   const loadSampleButton = button('json-viewer-button', 'Load Sample', 'load-sample');
   const fileInput = el('input', 'json-viewer-file-input', '');
-  fileInput.type = 'file'; fileInput.accept = '.json,application/json'; fileInput.hidden = true;
+  fileInput.type = 'file'; fileInput.accept = '.uxml,.json,application/json'; fileInput.hidden = true;
   const openRvmButton = button('json-viewer-button', 'Open RVM', 'open-rvm');
   const rvmFileInput = el('input', 'json-viewer-file-input', '');
   rvmFileInput.type = 'file'; rvmFileInput.accept = '.rvm'; rvmFileInput.hidden = true;
@@ -131,6 +131,11 @@ export function createJsonViewerShell(root) {
   const exportSelectionElementButton = iconButton('export', 'Sel-E', 'export-selection-element', 'Export selected element SelJson');
   const exportSelectionNodeButton = iconButton('export', 'Sel-N', 'export-selection-node', 'Export selected node SelJson');
   const exportConverterJsonButton = iconButton('converter', 'Conv JSON', 'export-converter-json', 'Export converter-ready RVM+ATT JSON');
+  const exportUxmlButton = iconButton('export', 'Save UXML', 'export-uxml', 'Save the model as a UXML file');
+  const validateUxmlButton = iconButton('export', 'UXML QA', 'validate-uxml', 'Save a check of the UXML: connections, joins and what was left out');
+  const repairUxmlButton = iconButton('export', 'UXML Repair', 'repair-uxml', 'Review and choose repairs. Only for a staged JSON opened in this session');
+  const uxmlRouteButton = iconButton('axis', 'Route', 'show-uxml-route', 'Show the pipe route of the UXML as lines over the model');
+  const uxmlRestraintsButton = iconButton('axis', 'Restraints', 'show-uxml-restraints', 'Show the restraints of the UXML as symbols');
   const exportSnapshotButton = iconButton('snapshot', 'Image', 'export-snapshot', 'Export viewport snapshot');
   const marqueeZoomButton = iconButton('fit', 'Marquee', 'tool-marquee', 'Marquee zoom');
   const measureToolButton = iconButton('axis', 'Measure', 'tool-measure', 'Measure distance');
@@ -161,6 +166,7 @@ export function createJsonViewerShell(root) {
     commandGroup('Explode', [explodeAxisGroup, explodeSlider, explodeResetBtn]),
     commandGroup('Tags', [tagCreateButton, tagViewButton, tagHideAllButton, tagShowAllButton, tagImportButton, tagExportButton]),
     commandGroup('Enrich', [enrichButton, populateAttributesButton]),
+    commandGroup('UXML', [exportUxmlButton, validateUxmlButton, repairUxmlButton, uxmlRouteButton, uxmlRestraintsButton]),
     commandGroup('Exports', [exportModelButton, exportSelectionElementButton, exportSelectionNodeButton, exportConverterJsonButton, exportSnapshotButton]),
   );
 
@@ -267,7 +273,7 @@ export function createJsonViewerShell(root) {
   shell.append(toolbar, navRow, body, enrichmentPanel, evidenceDetails, status); root.replaceChildren(shell);
   const disposeToolbarOverflow = attachToolbarOverflow(navRow);
 
-  return { shell, toolbar, navRow, disposeToolbarOverflow, body, leftPanel, rightPanel, fileInput, rvmFileInput, tagFileInput, downloadButton, qualitySelect, colorBySelect, colorLegend, diagnosticsButton, hierarchyList, treeFilterInput, hiddenList, summaryPanel, coveragePanel, canvasHost, canvasMessage, axisHud, axisCanvas, updateAxisHud: makeAxisHudUpdater(axisCanvas), setActiveView, bottomDrawer, bottomDrawerContent, enrichmentPanel, propertiesTab, engDataTab, tagsTab, clipTab, diagnosticsTab, propertiesPanel, engDataPanel, tagsPanel, clipPanel, diagnosticsPanel, progressBar, statusText, schemaText, sourceText, nodeText, primitiveText, decodedText, unsupportedText, failedText, componentText, diagnosticsText, qualityText, planEntryText, planDiagnosticText, selectToolButton, boxSelectButton, orbitToolButton, panToolButton, undoButton, redoButton, viewPrevButton, viewNextButton, explodeAxisGroup, explodeSlider, explodeResetBtn, fitButton, fitSelectionButton, isoViewButton, topViewButton, frontViewButton, sideViewButton, orthoToggleButton, searchOpenButton, searchReindexButton, hideButton, unhideButton, showAllButton, isolateButton, clipSelectionButton, clipModelButton, clipPlaneButton, clipClearButton, tagCreateButton, tagViewButton, tagHideAllButton, tagShowAllButton, tagImportButton, tagExportButton, enrichButton, exportModelButton, exportSelectionElementButton, exportSelectionNodeButton, exportConverterJsonButton, exportSnapshotButton, marqueeZoomButton, measureToolButton, measureReadout, selectedText, objectsText, visibleText, hiddenText, clipText, tagText, coordText, unitsText, qualityOverrideSelect, applyQualityButton };
+  return { shell, toolbar, navRow, exportUxmlButton, validateUxmlButton, repairUxmlButton, uxmlRouteButton, uxmlRestraintsButton, disposeToolbarOverflow, body, leftPanel, rightPanel, fileInput, rvmFileInput, tagFileInput, downloadButton, qualitySelect, colorBySelect, colorLegend, diagnosticsButton, hierarchyList, treeFilterInput, hiddenList, summaryPanel, coveragePanel, canvasHost, canvasMessage, axisHud, axisCanvas, updateAxisHud: makeAxisHudUpdater(axisCanvas), setActiveView, bottomDrawer, bottomDrawerContent, enrichmentPanel, propertiesTab, engDataTab, tagsTab, clipTab, diagnosticsTab, propertiesPanel, engDataPanel, tagsPanel, clipPanel, diagnosticsPanel, progressBar, statusText, schemaText, sourceText, nodeText, primitiveText, decodedText, unsupportedText, failedText, componentText, diagnosticsText, qualityText, planEntryText, planDiagnosticText, selectToolButton, boxSelectButton, orbitToolButton, panToolButton, undoButton, redoButton, viewPrevButton, viewNextButton, explodeAxisGroup, explodeSlider, explodeResetBtn, fitButton, fitSelectionButton, isoViewButton, topViewButton, frontViewButton, sideViewButton, orthoToggleButton, searchOpenButton, searchReindexButton, hideButton, unhideButton, showAllButton, isolateButton, clipSelectionButton, clipModelButton, clipPlaneButton, clipClearButton, tagCreateButton, tagViewButton, tagHideAllButton, tagShowAllButton, tagImportButton, tagExportButton, enrichButton, exportModelButton, exportSelectionElementButton, exportSelectionNodeButton, exportConverterJsonButton, exportSnapshotButton, marqueeZoomButton, measureToolButton, measureReadout, selectedText, objectsText, visibleText, hiddenText, clipText, tagText, coordText, unitsText, qualityOverrideSelect, applyQualityButton };
 }
 
 const VIEW_CUBE_DEFS = [

@@ -1,6 +1,8 @@
 import {TOPOLOGY_CONNECTION_TOLERANCE_MM} from '../export/JsonViewerUxmlConnectivity.js';
 import {showJsonViewerUxmlGroupReview} from './JsonViewerUxmlGroupReview.js';
-import { buildJsonViewerUxml, requiresJsonViewerUxmlSourceAxis } from '../export/JsonViewerUxmlExport.js';
+import { buildJsonViewerUxml } from '../export/JsonViewerUxmlExport.js';
+import { STATED_REPAIRS } from '../uxml/UxmlDocument.js';
+import { rebuildUxml, repairSource } from './JsonViewerUxmlActions.js';
 import { showToast } from '../../core/toast.js';
 
 const element=(tag,txt='')=>{const el=document.createElement(tag);el.textContent=txt;return el;};
@@ -10,11 +12,10 @@ const summary=(before,after)=>`Connected groups: ${before.connectedGroups} → $
 export function currentUxmlRepair(state){return state.uxmlRepair?.model===state.model?state.uxmlRepair:null;}
 export function showJsonViewerUxmlRepair(state,updateStatus){
   try{
-    const model=state.model,previous=currentUxmlRepair(state);
-    const up=previous?.sourceUp??(requiresJsonViewerUxmlSourceAxis(model)?window.prompt('UXML source elevation axis: enter +Z or +Y (no default).',''):undefined);
-    if(up===null)return;
-    const sourceUp=up?.trim().toUpperCase(),options={sourceUp,previewRepair:true,toleranceMm:previous?.toleranceMm??TOPOLOGY_CONNECTION_TOLERANCE_MM,supportToleranceMm:previous?.supportToleranceMm??0.5};
-    let base=buildJsonViewerUxml(model,state.sourceFileName,options),preview=null;
+    const model=state.model,previous=currentUxmlRepair(state),source=repairSource(state);
+    if(!source)throw Error('only a staged JSON opened in this session can be repaired');
+    const options={previewRepair:true,toleranceMm:previous?.toleranceMm??TOPOLOGY_CONNECTION_TOLERANCE_MM,supportToleranceMm:previous?.supportToleranceMm??0.5};
+    let base=buildJsonViewerUxml(source,state.sourceFileName,options),preview=null;
     const dialog=element('dialog');dialog.className='json-viewer-uxml-repair-dialog';dialog.setAttribute('aria-label','UXML topology repair');
     const head=element('h2','UXML topology repair');
     const note=element('p','Repairs affect only the derived UXML export, never the loaded 3D JSON. Exact reference joins move no geometry. Suppressing a duplicate retains the original source member as evidence. Nonzero gaps require individual selection; unsupported fitting moves stay blocked. Support recovery records locations only (FREE/unassessed); reference markers never create extra nodes. Tee and OLET junction candidates use exact source references, not proximity: added legs have unknown engineering section and require review. A separate support-preserving OLET action retains exact FREE attachment records and never activates restraints.');
@@ -39,7 +40,8 @@ export function showJsonViewerUxmlRepair(state,updateStatus){
         const rows=base.repairPlan[key],section=element('section'),h=element('h3',`${title} (${rows.filter(r=>!r.blocked).length} eligible / ${rows.length})`);section.append(h);
         if(key==='supportPreservingOlets')section.append(element('p','Select only after reviewing exact source CREF and HREF/TREF, radial geometry, nominal bore evidence and unchanged FREE attachments. No support, pipe or fitting coordinates move; no mechanical restraints or section are inferred.'));
         if(key==='supportLocations')section.append(element('p',rows.filter(r=>!r.blocked).reduce((n,r)=>n+r.sourceRows.length,0)+' eligible source rows grouped into reviewed locations. No mechanical restraint applied.'));
-        if(key!=='gapJoins'&&key!=='supportReferences'){
+        if(STATED_REPAIRS.includes(key))section.append(element('p','Always applied: two references in the source agree on each of these.'));
+        else if(key!=='gapJoins'&&key!=='supportReferences'){
           const all=button('Select eligible','select-'+key),none=button('Clear','clear-'+key);
           all.onclick=()=>{section.querySelectorAll('input:not(:disabled)').forEach(c=>c.checked=true);invalidate();};
           none.onclick=()=>{section.querySelectorAll('input').forEach(c=>c.checked=false);invalidate();};
@@ -47,8 +49,8 @@ export function showJsonViewerUxmlRepair(state,updateStatus){
         }
         if(!rows.length)section.append(element('p','No candidates.'));
         for(const row of rows){
-          const line=element('label');line.className='json-viewer-uxml-repair-row';const input=element('input');input.type='checkbox';input.dataset.repairId=row.id;input.disabled=Boolean(row.blocked);
-          input.checked=!row.blocked&&(initialIds?initialIds.includes(row.id):key==='exactJoins');input.onchange=invalidate;
+          const line=element('label');line.className='json-viewer-uxml-repair-row';const input=element('input');input.type='checkbox';input.dataset.repairId=row.id;const stated=STATED_REPAIRS.includes(key);input.disabled=Boolean(row.blocked)||stated;
+          input.checked=!row.blocked&&(stated||Boolean(initialIds?.includes(row.id)));input.onchange=invalidate;
           let details;
           if(row.kind==='exact')details=`${row.drop} → ${row.keep}, 0 mm · ${row.records.map(r=>r.branch+' '+r.side+' → '+r.targetName).join(' | ')}`;
           else if(row.kind==='overlap'||row.kind==='protected-overlap')details=`Suppress ${row.suppress??'—'}; retain ${row.retain??'—'} · ${row.sourceMembers.map(s=>s.sourceName).join(' | ')} · ${row.inlineEvidence.description??''} · ports ${row.inlineEvidence.arrivalPort??'?'} / ${row.inlineEvidence.leavePort??'?'} · ref ${row.inlineEvidence.reference??'?'}`+(row.kind==='protected-overlap'?' · retain FREE attachment '+row.attachmentEvidence.map(e=>e.anchorId+' '+e.sourceRow.sourceRef).join(', '):'');
@@ -64,25 +66,26 @@ export function showJsonViewerUxmlRepair(state,updateStatus){
     renderPlan(previous?.ids);
     const checkModel=()=>{if(state.model!==model)throw Error('Loaded model changed. Reopen repair preview.');};
     tol.oninput=supportTol.oninput=()=>{invalidate();previewBtn.disabled=true;reviewBtn.disabled=true;};
-    refresh.onclick=()=>{try{checkModel();if(tol.value.trim()===''||supportTol.value.trim()==='')throw Error('Enter explicit tolerances.');const ids=selected();options.toleranceMm=Number(tol.value);options.supportToleranceMm=Number(supportTol.value);base=buildJsonViewerUxml(model,state.sourceFileName,options);renderPlan(ids);invalidate();previewBtn.disabled=false;reviewBtn.disabled=false;}catch(e){result.textContent=e.message;}};
+    refresh.onclick=()=>{try{checkModel();if(tol.value.trim()===''||supportTol.value.trim()==='')throw Error('Enter explicit tolerances.');const ids=selected();options.toleranceMm=Number(tol.value);options.supportToleranceMm=Number(supportTol.value);base=buildJsonViewerUxml(source,state.sourceFileName,options);renderPlan(ids);invalidate();previewBtn.disabled=false;reviewBtn.disabled=false;}catch(e){result.textContent=e.message;}};
     previewBtn.onclick=()=>{try{
       checkModel();const ids=selected();
-      const r=buildJsonViewerUxml(model,state.sourceFileName,{...options,repairSelection:ids});
+      const r=buildJsonViewerUxml(source,state.sourceFileName,{...options,repairSelection:ids});
       preview={ids,receipt:r.graph.header.topologyRepair??null};
       result.textContent=summary(count(base),count(r))+` ${ids.length} selected actions. Remaining issues require engineering review.`;
       apply.disabled=ids.length===0;
     }catch(e){invalidate();result.textContent=e.message;}};
     reviewBtn.onclick=()=>{try{
-      checkModel();const ids=selected(),review=buildJsonViewerUxml(model,state.sourceFileName,{...options,repairSelection:ids,reviewTopology:true});
+      checkModel();const ids=selected(),review=buildJsonViewerUxml(source,state.sourceFileName,{...options,repairSelection:ids,reviewTopology:true});
       const alreadyApplied=previous&&JSON.stringify(review.graph.header.topologyRepair)===JSON.stringify(previous.receipt);
       showJsonViewerUxmlGroupReview(review,{basis:alreadyApplied?'Current applied derived export':ids.length?'Selected repair preview — not applied':'Original derived export'});
     }catch(e){result.textContent=e.message;}};
     apply.onclick=()=>{try{checkModel();if(!preview||JSON.stringify(selected())!==JSON.stringify(preview.ids))throw Error('Preview the current selection first.');
-      state.uxmlRepair={model,sourceUp,toleranceMm:options.toleranceMm,supportToleranceMm:options.supportToleranceMm,ids:preview.ids,receipt:preview.receipt};
+      rebuildUxml(state,source,{repairSelection:preview.ids,toleranceMm:options.toleranceMm,supportToleranceMm:options.supportToleranceMm});
+      state.uxmlRepair={model,toleranceMm:options.toleranceMm,supportToleranceMm:options.supportToleranceMm,ids:preview.ids,receipt:preview.receipt};
       state.statusText='Applied '+preview.ids.length+' reviewed UXML export repairs. Original Stage JSON unchanged. Use UXML to download, UXML QA to review, or UXML Repair to reset.';
       showToast(state.statusText,'success',10000);dialog.close();updateStatus();
     }catch(e){result.textContent=e.message;}};
-    reset.onclick=()=>{state.uxmlRepair=null;state.statusText='Original UXML export restored; source JSON unchanged.';dialog.close();updateStatus();};
+    reset.onclick=()=>{state.uxmlRepair=null;rebuildUxml(state,source,{});state.statusText='Original UXML export restored; source JSON unchanged.';dialog.close();updateStatus();};
     cancel.onclick=()=>dialog.close();
     dialog.addEventListener('close',()=>dialog.remove(),{once:true});document.body.append(dialog);dialog.showModal();
   }catch(e){state.statusText='UXML repair unavailable: '+e.message;showToast(state.statusText,'error',10000);updateStatus();}

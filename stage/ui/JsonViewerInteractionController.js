@@ -37,6 +37,10 @@ export function createJsonViewerInteractionController(handles, state, api) {
     if (action === 'export-selection' || action === 'export-selection-element') return api.downloadSelectionJson('element');
     if (action === 'export-selection-node') return api.downloadSelectionJson('node');
     if (action === 'export-converter-json') return api.downloadConverterJson();
+    if (action === 'export-uxml') return api.downloadUxml();
+    if (action === 'validate-uxml') return api.validateUxml();
+    if (action === 'repair-uxml') return api.repairUxml();
+    if (action === 'show-uxml-route' || action === 'show-uxml-restraints') return api.toggleUxmlOverlay(action === 'show-uxml-route' ? 'route' : 'restraints');
     if (action === 'export-snapshot') return api.downloadSnapshot();
     if (action === 'undo' || action === 'redo') return api.restoreHistory(action);
     if (action === 'load-sample') return api.loadSample();
