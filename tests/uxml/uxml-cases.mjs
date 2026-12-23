@@ -1,5 +1,6 @@
 // Cases that must hold for every input. Prints PASS or FAIL per case. args: checkout root, benchmark JSON, known RVM
 import { readFileSync } from 'node:fs';
+import path from 'node:path';
 const [root, benchFile, rvmFile] = process.argv.slice(-3), load = (path) => import(`${root}/${path}`);
 const { openStagedTree, openUxmlText, uxmlFromRvm } = await load('stage/uxml/UxmlPipeline.js'), { serializeUxml, parseUxml } = await load('stage/uxml/UxmlFile.js'), { buildUxmlDocument, sourceModelOf } = await load('stage/uxml/UxmlDocument.js'), { runStageRvmEvidencePipeline } = await load('stage/worker/StageRvmEvidencePipeline.js'), { problems } = await load('vendor/uxml-axes/uxml-axes.mjs');
 let failed = 0; const check = (name, ok, detail = '') => { if (!ok) failed += 1; console.log(ok ? 'PASS' : 'FAIL', name, detail); };
@@ -36,6 +37,12 @@ if (route.uxml) {
   console.log('     types', route.uxml.segments.map((s) => s.type).join(' '), 'groups', route.uxml.header.connectivity.connectedGroups, 'diameters', [...new Set(route.uxml.segments.map((s) => s.diameter))].join(' '));
   const shown = openUxmlText(serializeUxml(route.uxml), context); check('that UXML opens and is drawn', shown.stageModel.primitives.length >= route.uxml.segments.length - 2, `${shown.stageModel.primitives.length} shapes from ${route.uxml.segments.length} segments`);
 }
+const e3d = runStageRvmEvidencePipeline({ arrayBuffer: Uint8Array.from(readFileSync(path.join(path.dirname(rvmFile), 'e3d-forms.rvm'))).buffer, fileName: 'e3d-forms.rvm' }), real = uxmlFromRvm(e3d.stageModel, 'e3d-forms.rvm').uxml, lengths = {};
+const realPoints = points(real); for (const s of real.segments) { const a = realPoints.get(s.startAnchorId), b = realPoints.get(s.endAnchorId); (lengths[s.type] ||= []).push(Math.round(Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z))); }
+check('names end where the file says they end', e3d.stageModel.hierarchy.nodes.every((n) => !/G$/.test(n.name)) && e3d.stageModel.hierarchy.nodes.some((n) => n.name === '/S-1'));
+check('parts as E3D writes them make one connected route', real.header.connectivity.connectedGroups === 1 && JSON.stringify(lengths) === JSON.stringify({ PIPE: [500, 500, 337, 445], ELBOW: [215], FLANGE: [76, 76, 76, 76, 76], GASKET: [3, 3, 3, 3], RIGID: [230, 20] }), JSON.stringify(lengths));
+check('flanges and valves carry the pipe size, not their rim', real.segments.every((s) => s.diameter === 114.3), [...new Set(real.segments.map((s) => s.diameter))].join(' '));
+check('a support disc, a weld mark and a gasket at an open end are left out with a reason', ['lies on a pipe', 'neither end meets', 'open end'].every((why) => real.lossContract.filter((row) => row.message?.includes(why)).length === 1));
 const mesh = structuredClone(rvm.stageModel); mesh.hierarchy.nodes.forEach((n) => { n.name = 'STEEL'; });
 const none = uxmlFromRvm(mesh, 'steel.rvm'); check('an RVM without pipes gives no UXML and says why', none.uxml === null && none.uxmlNotes.length === 1, none.uxmlNotes[0]?.message);
 

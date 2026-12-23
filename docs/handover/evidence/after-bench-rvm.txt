@@ -1,6 +1,6 @@
-read RVM 439 ms
-route 246 ms
-uxml 242 ms
+read RVM 1125 ms
+route 1077 ms
+uxml 543 ms
 bytes 730108 shapes 3908 joins {
   joined: 3420,
   largestGapMm: 0.37408952605372364,

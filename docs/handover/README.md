@@ -10,3 +10,8 @@ Changed since the plan was written:
 - PR #1 was merged into `main` on 2026-12-23, before the plan was carried out. `main` then held the same files as the
   commit merged here.
 - The import into PipeComponentData, unproven in A8 point 2, passes: `evidence/after-import-check.txt`.
+- Two real E3D exports were tried after the plan. They showed five faults that the made-up files had not: names that ran
+  on into the bytes behind them, elbows written twice, gaskets as empty items, support discs taken for route parts, and
+  rim diameters on flanges and valves. All are fixed; `tests/uxml/e3d-forms.rvm` holds the same forms with made-up data.
+  So `RvmRoute.js`, `RvmWideRecordReader.js`, `make-rvm.mjs` and `uxml-cases.mjs` are newer than in Appendix B.
+  Do not run `apply-plan.mjs` for them again.

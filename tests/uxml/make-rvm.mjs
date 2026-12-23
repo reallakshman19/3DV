@@ -1,6 +1,8 @@
-// Writes three RVM files the way AVEVA does: matrices scaled 0.001, so world coordinates are metres. args: folder
+// Writes four RVM files the way AVEVA does: matrices scaled 0.001, so world coordinates are metres. args: folder
 // shapes.rvm = one of every shape, extra-record.rvm = the same with an INSU record before the last pipe,
 // known.rvm = a short 114.3 mm line: 3 pipes, elbow, tee, valve, reducer and a support
+// e3d-forms.rvm = the ways of writing seen in real E3D exports: elbows held twice, gaskets as empty items, parts and
+// supports named by their tag, a blind drawn as faces, and names that fill their last word with text behind them
 import {writeFileSync} from 'node:fs';
 const folder=process.argv.at(-1);let chunks=[];
 const te=new TextEncoder();const cat=a=>{const o=new Uint8Array(a.reduce((n,x)=>n+x.length,0));let i=0;for(const x of a){o.set(x,i);i+=x.length}return o};
@@ -9,7 +11,9 @@ const wstr=s=>{const a=[...te.encode(s),0];while(a.length%4)a.push(0);return cat
 const tag=t=>{t=(t+'    ').slice(0,4);const o=new Uint8Array(16);for(let i=0;i<4;i++)o[i*4+3]=t.charCodeAt(i);return o};
 const sub=(a,b)=>a.map((v,i)=>v-b[i]),add=(a,b)=>a.map((v,i)=>v+b[i]),mul=(a,s)=>a.map(v=>v*s),dot=(a,b)=>a.reduce((s,v,i)=>s+v*b[i],0),cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]],len=a=>Math.hypot(...a),nrm=a=>mul(a,1/len(a));
 const frame=z=>{z=nrm(z);const r=Math.abs(z[1])<.9?[0,1,0]:[1,0,0],x=nrm(cross(r,z));return[x,cross(z,x),z]};
-const open=n=>chunks.push(['CNTB',cat([u32(2),wstr(n),...[0,0,0].map(f32),u32(1)])]),close=()=>chunks.push(['CNTE',u32(1)]);
+let origin=0; // 100000 is the bytes 'G', 0xC3, 'P', 0: a reader that runs past the end of a name shows that G
+const full=s=>{const a=[...te.encode(s)];return a.length%4?wstr(s):cat([u32(a.length/4),Uint8Array.from(a)])};
+const open=n=>chunks.push(['CNTB',cat([u32(2),origin?full(n):wstr(n),...[origin,0,0].map(f32),u32(1)])]),close=()=>chunks.push(['CNTE',u32(1)]);
 const K=.001;const prim=(k,ax,c,bb,p)=>chunks.push(['PRIM',cat([u32(1),u32(k),...ax.flat().map(v=>f32(v*K)),...c.map(v=>f32(v*K)),...bb.map(f32),...p.map(f32)])]);
 const cyl=(a,b,r)=>{const d=sub(b,a),L=len(d);prim(8,frame(d),mul(add(a,b),.5),[-r,-r,-L/2,r,r,L/2],[r,L])};
 const snout=(a,b,r1,r2)=>{const d=sub(b,a),h=len(d),m=Math.max(r1,r2);prim(7,frame(d),mul(add(a,b),.5),[-m,-m,-h/2,m,m,h/2],[r1,r2,h,0,0,0,0,0,0])};
@@ -25,6 +29,26 @@ open('VALVE 1 of BRANCH '+B);snout([1152,2000,1000],[1152,2150,1000],r,20);snout
 open('REDUCER 1 of BRANCH '+B);snout([1152,2300,1000],[1152,2402,1000],r,44.45);close();
 open('ATTACHMENT 1 of BRANCH '+B);prim(2,frame([0,0,1]),[500,0,900],[-50,-50,-40,50,50,40],[100,100,80]);close();
 close();close();close();close();
+}
+function e3dForms(){
+origin=100000;const r=57.15,B='/LINE-2/B1',C='/LINE-2/B2',at=y=>[1152,y,1000],part=(name,fill=()=>{})=>{open(name);fill();close()};
+const flange=(rim,face,weld)=>{cyl(at(rim),at(face),110);snout(at(rim),at(weld),70,r)};
+const box=(a,b,h)=>{const q=[[-h,a,-h],[h,a,-h],[h,b,-h],[-h,b,-h],[-h,a,h],[h,a,h],[h,b,h],[-h,b,h]],faces=[[0,1,2,3],[4,5,6,7],[0,1,5,4],[1,2,6,5],[2,3,7,6],[3,0,4,7]];chunks.push(['PRIM',cat([u32(1),u32(11),...frame([0,0,1]).flat().map(v=>f32(v*K)),...[1152,0,1000].map(v=>f32(v*K)),...[-h,a,-h,h,b,h].map(f32),u32(6),...faces.flatMap(f=>[u32(1),u32(4),...f.flatMap(i=>[...q[i],0,0,1].map(f32))])])])};
+open('/SITE');open('/LINE-2');open(B);
+cyl([0,0,1000],[500,0,1000],r);cyl([500,0,1000],[1000,0,1000],r);cyl(at(563),at(900),r);
+part('/S-1',()=>{cyl([500,0,1000],[501,0,1000],100)});
+part('ELBOW 1 of BRANCH '+B,()=>{for(let i=0;i<2;i++)torus([1000,0,1000],[1152,0,1000],at(152),r)});
+part('FLANGE 1 of BRANCH '+B,()=>flange(204,228,152));part('GASKET 1 of BRANCH '+B);
+part('/VALVE-12',()=>{cyl(at(231),at(255),110);cyl(at(255),at(437),60);cyl(at(437),at(461),110);cyl(at(346),[1152,346,1600],20)});
+part('GASKET 2 of BRANCH '+B);part('PCOMPONENT 1 of BRANCH '+B,()=>box(464,484,90));part('GASKET 3 of BRANCH '+B);
+part('FLANGE 2 of BRANCH '+B,()=>flange(511,487,563));
+part('WELD 1 of BRANCH '+B,()=>{cyl([1052,700,900],[1252,700,1100],.5);cyl([1052,700,1100],[1252,700,900],.5)});
+part('FLANGE 3 of BRANCH '+B,()=>flange(952,976,900));
+close();open(C);
+cyl(at(1055),at(1500),r);
+part('GASKET 1 of BRANCH '+C);part('FLANGE 1 of BRANCH '+C,()=>flange(1003,979,1055));
+part('FLANGE 2 of BRANCH '+C,()=>flange(1552,1576,1500));part('GASKET 2 of BRANCH '+C);
+close();close();close();origin=0;
 }
 function shapes(extra){
 open('/SITE');let n=0;const at=()=>[2000*n++,0,1000];const Zax=frame([0,0,1]);
@@ -47,4 +71,4 @@ if(extra)chunks.push([extra,cat([u32(1),u32(8),...Zax.flat().map(v=>f32(v*K)),..
 g('8 PIPE after',c=>prim(8,Zax,c,[-50,-50,-300,50,50,300],[50,600]));
 close();
 }
-file('shapes.rvm',()=>shapes(''));file('extra-record.rvm',()=>shapes('INSU'));file('known.rvm',line);
+file('shapes.rvm',()=>shapes(''));file('extra-record.rvm',()=>shapes('INSU'));file('known.rvm',line);file('e3d-forms.rvm',e3dForms);

@@ -132,7 +132,7 @@ function readRecordHeader(view, offset) {
 function enterContainer(view, report, state, record) {
   state.containerSeq += 1;
   const parent = state.stack[state.stack.length - 1] || null;
-  const name = bestRecordName(view, record.offset + 32, record.endOffset) || `CNTB_${pad(state.containerSeq)}`;
+  const name = (statedName(view, record) ?? bestRecordName(view, record.offset + 32, record.endOffset)) || `CNTB_${pad(state.containerSeq)}`;
   const node = { id: `rvm-node-${pad(state.containerSeq)}`, parentId: parent?.id || null, name, path: joinPath(parent?.path || '', name), depth: state.stack.length + 1, recordOffset: record.offset, recordEndOffset: record.endOffset, childNodeIds: [], primitiveRecordIds: [] };
   if (parent) parent.childNodeIds.push(node.id);
   pushLimited(report, 'containerNodes', node, state.limits.maxContainerNodes, 'RVM_WIDE_READER_CONTAINER_LIMIT_REACHED');
@@ -204,6 +204,17 @@ function fail(report, code, message) { report.errors.push(diag(code, message, 'e
 function stop(report, code, message, severity) { report.errors.push(diag(code, message, severity)); }
 function invalid(message) { return { valid: false, errors: [message] }; }
 function joinPath(parentPath, name) { return `${parentPath || ''}/${String(name || '').replace(/^\/+|\/+$/g, '')}` || '/'; }
+// A name is a word count followed by that many 4-byte words. A name that fills its last word has no closing zero,
+// so reading on to the next zero would add bytes of the coordinates behind it. Null when the count does not fit:
+// 16 to 24 bytes (position, material) follow a name.
+function statedName(view, record) {
+  const start = record.offset + 32, end = start + 4 * record.code;
+  if (record.endOffset - end < 16 || record.endOffset - end > 24) return null;
+  const bytes = new Uint8Array(view.buffer, view.byteOffset + start, end - start), zero = bytes.indexOf(0), stated = zero < 0 ? bytes : bytes.subarray(0, zero);
+  let text;
+  try { text = new TextDecoder('utf-8', { fatal: true }).decode(stated); } catch { text = new TextDecoder('windows-1252').decode(stated); }
+  return text.trim();
+}
 function bestRecordName(view, start, end) { return bestAsciiRun(view, start, end) || bestWideRun(view, start, end); }
 function bestAsciiRun(view, start, end) { return bestRun(readAsciiChars(view, start, end)); }
 function bestWideRun(view, start, end) { return bestRun(readWideChars(view, start, end)); }

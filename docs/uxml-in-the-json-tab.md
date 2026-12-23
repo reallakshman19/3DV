@@ -24,8 +24,17 @@ opened in this session.
 
 **RVM.** An RVM holds shapes and names, no route. Pipes, elbows, tees, olets, valves, flanges and reducers are
 recognised by the names AVEVA writes (`ELBOW 1 of BRANCH /...`). Ends closer than 0.5 mm become one point, because
-RVM numbers are rounded; the largest such move is in `header.joinedEnds`. Supports in an RVM state neither type nor
-point, so they are listed as left out. Not yet tried on a real plant file.
+RVM numbers are rounded; the largest such move is in `header.joinedEnds`. Four rules come from real E3D exports:
+
+- An elbow written twice counts once.
+- A gasket is an empty item. It is placed in the gap, at most 10 mm, between the two faces it lies between. At an open
+  end there is no second face, so it is left out.
+- A part named only by its tag, such as a valve, is `RIGID`, and only when an end meets another part. A tagged item that
+  lies on a pipe, as support discs do, is not part of the route.
+- Flanges, valves and gaskets get the diameter of the pipe they are joined to, not that of their rim.
+
+Supports in an RVM state neither type nor point, so they are listed as left out. Tried on two real E3D exports: all
+shapes drawn, main lines in one connected route.
 
 **Not in the UXML.** Items without two different end points, supports that touch no pipe, and restraint types the source
 does not state (`UNKNOWN`). They are counted in Diagnostics and in UXML QA.
