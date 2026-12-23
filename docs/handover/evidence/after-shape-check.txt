@@ -1,0 +1,17 @@
+PASS 1 PYRAMID              -200 200 -200 200 -150 150 cm2 5795 wanted -200 200 -200 200 -150 150 5795
+PASS 2 BOX tilted           -212 212 -150 150 -212 212 cm2 5200 wanted -212 212 -150 150 -212 212 5200
+PASS 3 RECT TORUS           -0 300 0 300 -50 50 cm2 1763 wanted 0 300 0 300 -50 50 1771
+PASS 4 ELBOW                -0 209 0 209 -57 57 cm2 852 wanted 0 209 0 209 -57 57 857
+PASS 5 ELLIPTICAL DISH      -200 200 -200 200 0 100 cm2 2958 wanted -200 200 -200 200 0 100 2991
+PASS 6 SPHERICAL DISH       -200 200 -200 200 0 80 cm2 2686 wanted -200 200 -200 200 0 80 2714
+PASS 7 CONCENTRIC REDUCER   -84 84 -84 84 -70 70 cm2 952 wanted -84 84 -84 84 -70 70 960
+PASS 7 ECCENTRIC REDUCER    -98 71 -84 84 -70 70 cm2 958 wanted -98 71 -84 84 -70 70 966
+PASS 7 MITRED END           -57 57 -57 57 -100 124 cm2 927 wanted -57 57 -57 57 -100 124 936
+PASS 8 PIPE sloped          -251 251 -251 251 -98 98 cm2 2351 wanted -251 251 -251 251 -98 98 2360
+PASS 9 SPHERE               -100 100 -100 100 -100 100 cm2 1240 wanted -100 100 -100 100 -100 100 1257
+PASS 10 LINE                -300 300 0 0 0 0 cm2 0 wanted -300 300 0 0 0 0 0
+PASS 11 PLATE WITH HOLE     -200 200 -200 200 0 0 cm2 1200 wanted -200 200 -200 200 0 0 1200
+PASS 8 PIPE after           -50 50 -50 50 -300 300 cm2 2035 wanted -50 50 -50 50 -300 300 2042
+PASS shapes.rvm drawn 14 missing none reader errors 0 stepped over {}
+PASS extra-record.rvm drawn 14 missing none reader errors 0 stepped over {"INSU":1}
+all passed

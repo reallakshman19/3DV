@@ -1,0 +1,9 @@
+68 test files, 8 fail
+tests/stage-code4-elbow-source-guards.test.js
+tests/viewer-enriched-selection-contract.test.js
+tests/viewer3d-json-preview-controls.test.js
+tests/viewer3d-json-preview-picking.test.js
+tests/viewer3d-json-render-plan-shell.test.js
+tests/viewer3d-json-rvm-dry-run.test.js
+tests/viewer3d-json-rvm-ui-source-guards.test.js
+tests/viewer3d-json-stage-preview-renderer.test.js
