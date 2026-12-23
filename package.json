@@ -4,10 +4,12 @@
   "private": true,
   "description": "Standalone static 3DV viewer validation contract.",
   "scripts": {
-    "test": "node tests/standalone-static.test.js",
+    "test": "node tests/standalone-static.test.js && node --test tests/viewer3d-json-uxml-export.test.mjs",
     "test:static": "node tests/standalone-static.test.js",
     "test:evidence-ui": "node --experimental-default-type=module --test tests/viewer3d-json-rvm-evidence-ui-summary.test.js",
-    "serve": "python -m http.server 8081"
+    "serve": "python -m http.server 8081",
+    "test:uxml": "node --test tests/viewer3d-json-uxml-export.test.mjs",
+    "test:uxml:browser": "node tests/viewer3d-json-uxml-browser.mjs"
   },
   "engines": {
     "node": ">=20"

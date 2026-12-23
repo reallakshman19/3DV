@@ -806,3 +806,37 @@
 .json-viewer-color-legend span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .json-viewer-color-legend em { color: #94a3b8; font-style: normal; font-variant-numeric: tabular-nums; }
 .json-viewer-color-legend p { margin: 0; color: #94a3b8; font-size: 11px; line-height: 1.35; }
+
+.json-viewer-uxml-repair-dialog {
+  width: min(1050px, 92vw); max-height: 86vh; margin: auto; padding: 18px; box-sizing: border-box;
+  background: #16263a; color: #edf4fb; border: 1px solid #5a7793; border-radius: 8px;
+  font: 14px/1.45 system-ui, sans-serif; overflow: auto;
+}
+.json-viewer-uxml-repair-dialog::backdrop { background: rgba(0,0,0,.65); }
+.json-viewer-uxml-repair-dialog h2,.json-viewer-uxml-repair-dialog h3 { margin: 6px 0; }
+.json-viewer-uxml-repair-dialog button { padding: 7px 13px; margin: 4px; border: 1px solid #7495b0; border-radius: 4px; background: #233d56; color: #fff; cursor: pointer; }
+.json-viewer-uxml-repair-dialog button:disabled { opacity: .45; cursor: default; }
+.json-viewer-uxml-repair-dialog input[type="number"] { width: 90px; padding: 5px; }
+.json-viewer-uxml-repair-list { max-height: 48vh; overflow:auto; border:1px solid #55718a; padding: 8px; }
+.json-viewer-uxml-repair-list section { margin-bottom: 12px; }
+.json-viewer-uxml-repair-row { display:flex; align-items:flex-start; gap: 8px; padding: 6px; border-bottom: 1px solid #30485e; overflow-wrap:anywhere; }
+.json-viewer-uxml-repair-row:has(input:disabled) { opacity:.75; }
+.json-viewer-uxml-repair-footer { display:flex; flex-wrap:wrap; gap: 4px; }
+
+/* Read-only, source-backed topology review inside the export workflow. */
+.json-viewer-uxml-group-review-dialog { width:min(1250px,95vw); max-height:91vh; }
+.uxml-review-layout { display:grid; grid-template-columns:minmax(230px,29%) minmax(0,1fr); gap:12px; }
+.uxml-review-layout aside,.uxml-review-layout>div { min-width:0; }
+.uxml-review-toolbar { display:flex; flex-wrap:wrap; align-items:center; gap:4px; }
+.uxml-review-toolbar button { margin:2px; padding:6px 9px; }
+.uxml-review-toolbar button[aria-pressed=true],.uxml-review-row[aria-pressed=true] { outline:2px solid #83daf4; background:#294f69; }
+.uxml-review-toolbar select,.uxml-review-layout input[type=search] { background:#101d2e; color:#ecf5fe; border:1px solid #6886a0; border-radius:4px; padding:8px; }
+.uxml-review-layout input[type=search] { width:100%; box-sizing:border-box; margin:8px 0; }
+.uxml-review-list { height:min(60vh,590px); overflow:auto; border:1px solid #55718a; padding:5px; }
+.uxml-review-list .uxml-review-row { display:block; width:100%; text-align:left; margin:4px 0; border-left:5px solid #8294a9; overflow-wrap:anywhere; }
+.uxml-review-row span { display:block; margin-top:3px; font-size:12px; color:#e1eaf5; }
+.uxml-review-legend { font-size:12px; margin:3px 0; }
+.uxml-review-svg { display:block; width:100%; height:min(42vh,440px); background:#101b28; border:1px solid #55718a; border-radius:4px; }
+.uxml-review-details { max-height:25vh; overflow:auto; padding:5px 9px; border:1px solid #55718a; margin-top:6px; overflow-wrap:anywhere; }
+.uxml-review-details pre { white-space:pre-wrap; }
+.uxml-review-details p { margin:5px 0; }
