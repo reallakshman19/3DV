@@ -22,3 +22,5 @@ Changed since the plan was written:
 - The staged JSON files come from `converters/rmss-attribute-parser.js` in the repository `3D_Converters`. Do not copy
   the change of step 5 there on its own. Its XML writer leaves instruments out, so there the pipe laid through an
   instrument is all that joins the line. The writer has to write the instrument first.
+- The tabs 3D Viewer and 3D RVM Viewer, hidden by the plan, are deleted, with `config/tab-visibility.json`. What was worth
+  keeping is in the 3D Json Viewer tab, see `docs/uxml-in-the-json-tab.md`. `docs/RETIRED.md` now lists left-over code.

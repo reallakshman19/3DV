@@ -2,14 +2,10 @@ const fs = require('fs');
 const path = require('path');
 
 const root = path.resolve(__dirname, '..');
-const expectedTabs = [
-  "viewer3d",
-  "viewer3d-rvm",
-  "viewer3d-json"
-];
-const allowedBareImports = new Set(['three', 'gltf-exporter', 'mdb-reader', 'buffer', 'xlsx']);
+const expectedTabs = ["viewer3d-json"];
+const allowedBareImports = new Set(['three', 'gltf-exporter', 'xlsx']);
 const allowedBarePrefixes = ['three/addons/'];
-const allowedMissingAssets = new Set(['data/mocks/mock_complex_piping.pcf', 'opt/mock-xml.xml', 'opt/mock-pcf-data.json']);
+const allowedMissingAssets = new Set();
 
 function fail(message) {
   throw new Error(message);
@@ -133,7 +129,7 @@ const runtime = read('core/app-standalone-runtime.js');
 for (const tabId of expectedTabs) {
   if (!runtime.includes("id: '" + tabId + "'")) fail('Missing standalone tab ' + tabId);
 }
-for (const tabId of ['pcfx-converter', 'rvm-json-pcf']) {
+for (const tabId of ['viewer3d', 'viewer3d-rvm', 'pcfx-converter', 'rvm-json-pcf']) {
   if (!expectedTabs.includes(tabId) && runtime.includes("id: '" + tabId + "'")) fail('Unexpected standalone tab ' + tabId);
 }
 if (!runtime.includes('TAB_CHANGE_REQUESTED')) fail('Runtime must listen for tab-change-requested events');
