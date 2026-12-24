@@ -75,6 +75,6 @@ does not state (`UNKNOWN`). They are counted in Diagnostics and in UXML QA.
 - **Views** from the four corners, and a **margin** on the clip box.
 - **Color By** pipe size, piping class, design temperature or design pressure. The last two need enrichment (E Work).
 - **GLB**, under More, saves the parts that are shown: metres, Y up, corner of the model at zero, names kept.
-- **Find** also looks in the type, class and reference of an item.
+- **Find** also looks in the type, class and reference of an item, and by any attribute, see [find.md](find.md).
 
 Checks: `tests/uxml/` (see `docs/handover/PLAN.md`).

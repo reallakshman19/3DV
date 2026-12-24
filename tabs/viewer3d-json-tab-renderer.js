@@ -11,7 +11,7 @@ import { activeStagePreviewView, setStagePreviewCameraMode, setStagePreviewView,
 import { setStagePreviewMarqueeActive } from '../stage/render/StagePreviewMarqueeZoom.js';
 import { setStagePreviewBoxSelectActive } from '../stage/render/StagePreviewBoxSelect.js';
 import { setStagePreviewMeasureActive } from '../stage/render/StagePreviewMeasureTool.js';
-import { applyStagePreviewVisibility, createNextVisibilityState, createStageVisibilityState, hiddenVisibilityRows, stageRefKey, visibilityStats } from '../stage/render/StagePreviewVisibilityTools.js';
+import { applyStagePreviewVisibility, createStageVisibilityState, hiddenVisibilityRows, stageRefKey, visibilityStats } from '../stage/render/StagePreviewVisibilityTools.js';
 import { applyStagePreviewClip, clipSummary, createStageClipState } from '../stage/render/StagePreviewClipTools.js';
 import { renderStagePreviewTags, tagOverlaySummary } from '../stage/render/StagePreviewTagTools.js';
 import { createJsonViewerShell } from '../stage/ui/JsonViewerShell.js';
@@ -413,31 +413,7 @@ export function renderViewer3DJson(root) {
       showProjection(state.projectionMode === 'orthographic' ? 'perspective' : 'orthographic', handles, state);
       state.statusText = `Projection: ${state.projectionMode}`; updateStatus(handles, state);
     },
-    openSearch: () => {
-      import('../stage/ui/JsonViewerSearchDialog.js').then(m => {
-        m.openSearch(state.searchIndex, (result) => {
-          if (result.action === 'fit') {
-            applyPreviewSelection([result.ref], handles, state, result.ref);
-            api.runPreviewCommand('fit-selection');
-            m.closeSearch();
-          } else if (result.action === 'isolate') {
-            applyPreviewSelection([result.ref], handles, state, result.ref);
-            const evt = new CustomEvent('click', { bubbles: true });
-            handles.isolateButton?.dispatchEvent(evt);
-            m.closeSearch();
-          } else if (result.action === 'hide') {
-            api.recordUndo();
-            state.visibility = createNextVisibilityState(state.visibility, 'hide', result.ref, state.model);
-            state.statusText = `Hidden ${result.ref.type} ${result.ref.id}`;
-            api.syncPreviewTools(); api.renderSidePanels();
-          } else if (result.action === 'copy') {
-            const report = (text) => { state.statusText = text; updateStatus(handles, state); };
-            Promise.resolve(navigator.clipboard?.writeText(result.ref.id) ?? Promise.reject(new Error('clipboard unavailable')))
-              .then(() => report(`Copied ID: ${result.ref.id}`), () => report(`Copy blocked by the browser. ID: ${result.ref.id}`));
-          }
-        });
-      });
-    },
+    openSearch: () => { import('../stage/ui/JsonViewerFindActions.js').then((find) => find.openFind(state, api)); },
     reindexSearch: () => {
       import('../stage/render/StagePreviewObjectSearch.js').then(m => {
         state.searchIndex = m.buildJsonSearchIndex(state.model);

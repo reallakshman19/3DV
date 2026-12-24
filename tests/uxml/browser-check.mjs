@@ -295,6 +295,26 @@ async function listsCase() {
   check('opened from its UXML, the line has the same sizes, lengths and counts', from === one.join(), from);
   check('no page errors, lists', errors.length === 0, errors.slice(0, 3).join(' | '));
 }
-const cases = { staged: stagedCase, rvm: rvmCase, repair: repairCase, tools: toolsCase, review: reviewCase, kept: keptCase, navis: navisCase, lists: listsCase }, only = process.env.ONLY; // ONLY=repair runs one case
+// Find by attribute: conditions, the buttons for all that was found, and saved searches.
+async function findCase() {
+  const { page, errors } = await open(`?rvm=${rvm}`); await shown(page); page.setDefaultTimeout(12000);
+  const row = (i) => page.locator('[data-jvs-condition]').nth(i), part = (name) => page.locator(`[data-jvs-${name}]`), count = () => page.locator('.json-viewer-search-count').textContent(), found = () => page.locator('.json-viewer-search-row').count(), all = (action) => page.locator(`[data-jvs-all] [data-result-action="${action}"]`).click();
+  const fill = async (i, name, test, value) => { await row(i).locator('[data-condition="name"]').fill(name); await row(i).locator('[data-condition="test"]').selectOption(test); if (value !== undefined) await row(i).locator('[data-condition="value"]').fill(value); };
+  const model = () => page.evaluate(() => { const { state } = window.jv; return { selected: state.selectedRefs.length, visible: state.visibilityStats.visible, open: document.getElementById('json-viewer-search-dialog').getAttribute('aria-hidden') === 'false' }; });
+  await page.keyboard.press('/'); await part('add').click(); await fill(0, 'type', 'is', 'pipe'); const pipes = await count(), offered = await row(0).locator('datalist option').evaluateAll((options) => options.map((option) => option.value));
+  check('a condition finds the pipes, and the values of the attribute are offered', pipes === '3 items' && offered.includes('Valve') && await part('any').isHidden(), `${pipes} ${offered.join()}`);
+  await part('add').click(); await fill(1, 'Length mm', 'min', '900'); const long = await count(), hit = await page.locator('.json-viewer-search-hits').textContent(); await page.screenshot({ path: `${out}/find.png` }); await part('any').selectOption('any'); await fill(1, 'Type', 'is', 'Valve'); const either = await count();
+  check('all conditions, or any of them', long === '1 item' && hit === 'Type: Pipe, Length mm: 1000' && either === '4 items', `${long} ${hit} ${either}`);
+  await part('name').fill('Pipes and valve'); await part('save').click(); await all('isolate'); const only = await model(); await press(page, 'undo'); const undone = await model();
+  check('Show only these selects and shows them, one Undo takes it back', only.selected === 4 && only.visible === 6 && !only.open && undone.visible === 11 && undone.selected === 1, JSON.stringify([only, undone]));
+
+  await page.reload(); await page.waitForFunction(() => window.jv); await shown(page); await press(page, 'search-open'); const fresh = await part('conditions').locator('> *').count(); await part('saved').selectOption('Pipes and valve'); const back = await count();
+  await all('hide'); const hidden = await model(); await part('delete').click(); const left = await part('saved').locator('option').count();
+  check('a saved search is there after a reload, and can be deleted', fresh === 0 && back === '4 items' && hidden.visible === 5 && hidden.open && left === 1, JSON.stringify({ fresh, back, hidden, left })); await press(page, 'show-all');
+  await fill(0, 'nothing-like-this', 'has', 'x'); await row(1).locator('[data-condition-remove]').click(); const unknown = await part('results').textContent(); await row(0).locator('[data-condition-remove]').click(); await part('query').fill('VALVE'); const text = await found(); await page.keyboard.press('Enter'); const picked = await model();
+  check('an unknown attribute is named; the text field works as before', unknown.includes('No item has an attribute nothing-like-this.') && text === 1 && picked.selected === 1 && !picked.open, `${unknown} ${text} ${JSON.stringify(picked)}`);
+  check('no page errors, find', errors.length === 0, errors.slice(0, 3).join(' | '));
+}
+const cases = { staged: stagedCase, rvm: rvmCase, repair: repairCase, tools: toolsCase, review: reviewCase, kept: keptCase, navis: navisCase, lists: listsCase, find: findCase }, only = process.env.ONLY; // ONLY=repair runs one case
 const results = await Promise.allSettled(Object.entries(cases).filter(([name]) => !only || name === only).map(([, run]) => run())); for (const r of results) if (r.status === 'rejected') check('case finished', false, String(r.reason).slice(0, 600));
 await browser.close(); server.close(); console.log(failed ? `${failed} FAILED` : 'all passed'); process.exitCode = failed ? 1 : 0;
