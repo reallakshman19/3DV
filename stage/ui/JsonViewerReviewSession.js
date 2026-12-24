@@ -24,7 +24,8 @@ export function createReviewKept(items, before) { return { items, rev: '', ready
 
 export function captureReviewView(state) {
   const { previewRenderer: preview, visibility, clip } = state, selected = state.selectedRefs.filter((ref) => ref.type !== 'root').map(stageRefKey);
-  const view = { camera: stagePreviewCameraView(preview), projection: state.projectionMode, clip: { ...clip }, hiddenKeys: [...visibility.hiddenKeys], isolateKeys: [...visibility.isolateKeys],
+  const canvas = preview.renderer.domElement;
+  const view = { camera: stagePreviewCameraView(preview), aspect: canvas.width / Math.max(canvas.height, 1), projection: state.projectionMode, clip: { ...clip }, hiddenKeys: [...visibility.hiddenKeys], isolateKeys: [...visibility.isolateKeys],
     selectedKeys: selected, colorBy: state.colorBy, explode: explodeOf(preview) };
   return { view, image: captureStagePreviewImage(preview), names: labelsForKeys(state.model, [...view.hiddenKeys, ...view.isolateKeys, ...selected]) };
 }

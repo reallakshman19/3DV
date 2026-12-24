@@ -2,13 +2,14 @@ import { fitStagePreviewCamera } from '../render/StagePreviewCameraControls.js';
 import { fitStagePreviewToSelection } from '../render/StageThreePreviewRenderer.js';
 import { metresPerUnit } from '../render/StageUnits.js';
 import { fitReviewToModel, parseReview, serializeReview } from '../review/ReviewFile.js';
-import { REVIEW_FILTERS, REVIEW_STATUSES, addReviewComment, changeReviewItem, createReviewItem, filterReviewItems, mergeReviewItems, reviewStatus } from '../review/ReviewItems.js';
+import { REVIEW_FILTERS, REVIEW_STATUSES, addReviewComment, changeReviewItem, createReviewItem, filterReviewItems, mergeReviewItems } from '../review/ReviewItems.js';
 import { labelsForKeys } from '../review/ReviewPartNames.js';
 import { buildReviewReport } from '../review/ReviewReport.js';
+import { captureStagePreviewImage } from '../render/StagePreviewSavedView.js';
 import { stageRefKey } from '../render/StagePreviewVisibilityTools.js';
-import { captureReviewView, reviewTags, showReviewView, storeReviewAuthor } from './JsonViewerReviewSession.js';
+import { captureReviewView, showReviewView, storeReviewAuthor } from './JsonViewerReviewSession.js';
 import { treeItemRef } from './JsonViewerSelection.js';
-import { parseJsonViewerTags, serializeJsonViewerTags } from './JsonViewerTagXml.js';
+import { exportNavisXml, importNavisXml } from './JsonViewerNavisActions.js';
 
 /**
  * Functionality: what the buttons and fields for saved views and tags do.
@@ -17,7 +18,7 @@ import { parseJsonViewerTags, serializeJsonViewerTags } from './JsonViewerTagXml
  * Fallback: a command that needs a model or an item says so in the status line.
  */
 
-const NEEDS_MODEL = new Set(['review-save-view', 'review-import', 'tag-create', 'tag-import']);
+const NAVIS_FILE = /\.xml$/i, NEEDS_MODEL = new Set(['review-save-view', 'review-import', 'tag-create', 'tag-import']);
 const NEEDS_ITEMS = new Set(['review-report', 'review-export', 'tag-export']);
 
 export function createReviewActions(handles, state, api) {
@@ -46,7 +47,7 @@ export function createReviewActions(handles, state, api) {
     'tag-hide-all': () => hideLabels(true),
     'tag-show-all': () => hideLabels(false),
     'tag-import': () => handles.tagFileInput.click(),
-    'tag-export': exportTags,
+    'tag-export': () => { exportNavisXml(state, api); },
   };
   function run(action) {
     if (!COMMANDS[action]) return false;
@@ -71,8 +72,11 @@ export function createReviewActions(handles, state, api) {
     if (item.view) showReviewView(item.view, handles, state, api);
     else if (item.ref) { api.applyPreviewSelection([item.ref], item.ref); fitStagePreviewToSelection(state.previewRenderer, state.model, item.ref); }
     else if (item.anchor) fitStagePreviewCamera(state.previewRenderer, [boxAround(item.anchor)]);
+    // An item from Navisworks has no picture yet. It gets one now that its view is on the screen.
+    const image = item.view && !item.image ? captureStagePreviewImage(state.previewRenderer) : '';
+    if (image) state.reviewItems = state.reviewItems.map((other) => (other === item ? { ...item, image } : other));
     say(`Item ${item.no}: ${item.text}`);
-    if (!item.view) api.renderSidePanels();
+    if (!item.view || image) api.renderSidePanels();
     handles.reviewPanel.querySelector('.json-viewer-review-item.is-active')?.scrollIntoView({ block: 'nearest' });
   }
   function step(way) {
@@ -113,7 +117,13 @@ export function createReviewActions(handles, state, api) {
     const { items: fitted, missing } = fitReviewToModel(incoming, units, state.model), { items, added, updated } = mergeReviewItems(state.reviewItems, fitted);
     showPanel(); setItems(items, `${from}: ${added} added, ${updated} updated${missing ? `. ${missing} part${missing === 1 ? '' : 's'} not in this model` : ''}`);
   }
+  async function importTags(file) {
+    if (!state.previewRenderer) return say(`${file.name} holds viewpoints: open its model first, then this file`);
+    let read; try { read = importNavisXml(await file.text(), file.name, state); } catch (error) { return say(`Navisworks XML not opened: ${file.name}, ${error.message}`); }
+    showPanel(); return setItems(read.items, read.text);
+  }
   async function importReview(file) {
+    if (NAVIS_FILE.test(file.name)) return importTags(file);
     if (!state.previewRenderer) return say(`${file.name} is a review: open its model first, then this file`);
     let review; try { review = parseReview(await file.text()); } catch (error) { return say(`Review not opened: ${file.name}, ${error.message}`); }
     const other = review.source.hash && state.fileHash && review.source.hash !== state.fileHash;
@@ -130,28 +140,8 @@ export function createReviewActions(handles, state, api) {
     say(`Saved a report with ${items.length} items`);
   }
 
-  function exportTags() {
-    const tags = reviewTags(state), views = state.reviewItems.length - tags.length;
-    api.downloadBlob('json-viewer-tags.xml', serializeJsonViewerTags(tags, state.sourceFileName, state.model?.source?.units), 'application/xml');
-    say(`Exported ${tags.length} tags${views ? `. ${views} saved views without a tag are only in the review file` : ''}`);
-  }
-  async function importTags(file) {
-    let tags; try { tags = parseJsonViewerTags(await file.text(), state.model?.source?.units); } catch { return say(`Tag import failed: ${file.name} is not a readable tag XML file`); }
-    const unplaced = tags.filter((tag) => !tag.hasPosition).length;
-    const items = [...state.reviewItems]; let added = 0, changed = 0;
-    for (const { hasPosition, status, ...tag } of tags) {
-      let index = items.findIndex((item) => item.id === tag.id);
-      if (index < 0) { index = items.push(createReviewItem(items, { ...tag, kind: 'tag', names: refNames(tag.ref), refName: Object.values(refNames(tag.ref))[0] || '' })) - 1; added += 1; }
-      if (!Object.hasOwn(REVIEW_STATUSES, status) || status === reviewStatus(items[index])) continue;
-      if (index < state.reviewItems.length) changed += 1;
-      [items[index]] = addReviewComment([items[index]], tag.id, { status, by: tag.by });
-    }
-    showPanel(); setItems(items, `Tags from ${file.name}: ${added} added, ${changed} with another status${unplaced ? `, ${unplaced} without a 3D position placed at the origin` : ''}`);
-  }
-
   // Clicks, input and forms inside the panel. Each is true when it was for the review.
   function click(target) {
-    if (target.closest('[data-review-tag-tools]')) { state.reviewTagTools = !state.reviewTagTools; return true; }
     const item = target.closest('[data-review-go]') && state.reviewItems.find(({ id }) => id === target.closest('[data-review-item]').dataset.reviewItem);
     if (item) go(item);
     return Boolean(item);

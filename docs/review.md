@@ -31,8 +31,31 @@ counted in the status line; a tag stays at its coordinates and says that its par
 severity and view the later change counts. An item that you deleted comes back when the other file still has it. The file can
 also be dropped on the viewer, alone or together with the model.
 
-**Navisworks XML.** Under *Tag labels and Navisworks XML*. Tags only, each with text, severity, status, point, camera and
-date. The format has one text for each tag, so saved views and further comments are only in the review file.
+## Navisworks XML
 
-Code: `stage/review/` (items, file, report, storage) and `stage/ui/JsonViewerReview*.js`. File format: `3dv-review/v1`.
-Checks: `tests/viewer3d-json-review.test.mjs`, and the cases `review` and `kept` of `tests/uxml/browser-check.mjs`.
+**Import Navisworks XML** and **Export Navisworks XML** in the same tab, or drop the `.xml` on the viewer. In Navisworks the
+file is the XML of the saved viewpoints. Both ways the file is checked against the rules of `nw-exchange-12.0.xsd`. The status
+line says whether it follows them, and Diagnostics lists the differences. A file that differs is still read.
+
+| | Import | Export |
+| --- | --- | --- |
+| Tag | text, point, mark, and the part, found by the box in the file | same |
+| Viewpoint without a tag | becomes a saved view, also from folders | saved views |
+| Comments | all, with name and time | all |
+| Status | the latest one that is not New | the present one, on each comment |
+| Camera | perspective and parallel | same |
+| Clipping | an upright clip box | box and plane, both as a box |
+| Severity | from the colour of the mark: amber is Warning, dark red High, all others Info | the same colours |
+
+- Navisworks makes every mark pure red, so pure red is read as Info.
+- When a file comes back, items are known by their guid: only new comments and another status are added. Titles and views stay.
+- Hidden parts, colours and explode are not in the format. Clip planes, turned clip boxes, drawings and animations are not taken
+  over, and tilted views are set upright. The status line counts them, and also tags that lie beside the open model.
+- An imported item gets its picture when you open it for the first time.
+- Lengths follow the units in the file. A file without units is taken to be in those of the model.
+
+How the marks (`pos1`, `pos2`), focus distance and sizes are written was worked out from a file that Navisworks saved, with
+perspective views and no clipping. For parallel views and clip boxes only the schema was at hand.
+
+Code: `stage/review/` (items, file, report, storage, Navisworks) and `stage/ui/JsonViewerReview*.js`, `JsonViewerNavisActions.js`. File format: `3dv-review/v1`.
+Checks: `tests/viewer3d-json-review.test.mjs`, `tests/viewer3d-json-navis.test.mjs`, and the cases `review`, `kept` and `navis` of `tests/uxml/browser-check.mjs`.

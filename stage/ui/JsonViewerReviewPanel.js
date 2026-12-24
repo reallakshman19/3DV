@@ -50,11 +50,10 @@ function headMarkup(state) {
       <div class="json-viewer-panel-actions">
         ${action('review-report', 'Report', none)}${action('review-export', 'Save review file', none)}${action('review-import', 'Open review file', unloaded)}
       </div>
-      <details class="json-viewer-review-tags"${state.reviewTagTools ? ' open' : ''}><summary data-review-tag-tools>Tag labels and Navisworks XML</summary>
-        <div class="json-viewer-panel-actions">
-          ${action('tag-hide-all', 'Hide all tags', tags ? '' : 'disabled')}${action('tag-show-all', 'Show all tags', tags ? '' : 'disabled')}${action('tag-import', 'Import XML', unloaded)}${action('tag-export', 'Export XML', tags ? '' : 'disabled')}
-        </div>
-      </details>
+      <div class="json-viewer-panel-actions">
+        ${action('tag-import', 'Import Navisworks XML', unloaded)}${action('tag-export', 'Export Navisworks XML', none)}
+        ${tags ? action('tag-hide-all', 'Hide tag labels') + action('tag-show-all', 'Show tag labels') : ''}
+      </div>
     </div>
     ${kept.earlier ? earlierCard(kept.earlier) : ''}
     ${tagDraft ? draftForm(tagDraft) : tagCapture?.active ? `<div class="json-viewer-tag-hint is-active">${tagCapture.anchor ? 'Point set. Click where the label shall stand.' : 'Click the point on the model that the tag is about.'}</div>` : ''}`;
