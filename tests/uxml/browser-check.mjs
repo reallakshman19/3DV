@@ -78,6 +78,7 @@ async function rvmCase() {
   await press(page, 'tree-unfold-all'); const unfolded = await list();
   check('folding hides rows, All still takes them, and Find unfolds to its row', folded.shown < folded.all && ticked.selected === ticked.all && found.selectedShown && found.shown > folded.shown && unfolded.shown === unfolded.all, JSON.stringify({ folded, ticked, found, unfolded }));
   await press(page, 'show-uxml-route'); console.log('     ', await status(page)); await page.waitForTimeout(400); await page.screenshot({ path: `${out}/rvm-route.png` });
+  const cii = await save(page, 'export-cii-uxml'); check('UXML for CII saves the form with named ports', /-cii\.uxml$/.test(cii.name) && cii.text.startsWith('<UXML ') && cii.text.includes('piping-adapter/v1') && cii.text.includes('PIPE_END_1'), await status(page));
   const file = await save(page, 'export-uxml'); await page.locator('input[type=file][accept^=".uxml"]').setInputFiles({ name: file.name, mimeType: 'application/xml', buffer: Buffer.from(file.text) });
   await page.waitForFunction(() => window.jv.state.uxmlKind === 'uxml'); const second = await shown(page); check('the UXML saved from the RVM opens', second.segments === first.segments, second.status);
   await page.locator('input[type=file][accept^=".uxml"]').setInputFiles({ name: 'broken.uxml', mimeType: 'application/xml', buffer: Buffer.from(file.text.slice(0, 900)) });

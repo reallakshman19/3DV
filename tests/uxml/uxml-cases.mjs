@@ -53,4 +53,5 @@ check('other version', /UXML_VERSION_NOT_SUPPORTED/.test(fails(() => parseUxml(t
 const noAxes = structuredClone(route.uxml || doc); delete noAxes.header.axes;
 check('no axes block is read as Z up, with a note', openUxmlText(serializeUxml(noAxes), context).uxmlNotes.some((n) => /AXES_NOT_STATED/.test(n.message)));
 check('a > or a comment inside a file is read', parseUxml(text.replace(/&gt;/g, '>').replace('</UXML>', '<!-- a > b --></UXML>')).segments.length === (route.uxml || doc).segments.length);
+await (await import('./value-cases.mjs')).valueCases({ check, load, benchmark: doc, knownRvm: path.resolve(rvmFile) });
 console.log(failed ? `${failed} FAILED` : 'all passed'); process.exitCode = failed ? 1 : 0;

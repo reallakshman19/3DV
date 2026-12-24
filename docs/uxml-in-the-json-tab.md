@@ -1,7 +1,7 @@
 # UXML in the 3D Json Viewer tab
 
-The tab opens three kinds of file and turns each into one UXML document. **Save UXML**, **UXML QA**, **Route** and
-**Restraints** all use that document.
+The tab opens three kinds of file and turns each into one UXML document. **Save UXML**, **UXML for CII**,
+**UXML QA**, **Route** and **Restraints** all use that document.
 
 | You open | What is drawn | Where the UXML comes from |
 | --- | --- | --- |
@@ -43,6 +43,25 @@ written, not guessed. Points in the text are in the axes of the owner, and the o
 so the shift to the RVM is measured from the parts. When less than 90 % of the parts agree, the points are not used and
 Diagnostics says so (`ATTRIBUTE_POINTS_NOT_USED`). Tried on two real pairs: at least 99.6 % of the items matched, and all supports
 of the smaller one lay within 0.01 mm of their pipe.
+
+**Direction in an RVM.** A shape does not say which way its line flows. With the text, each part runs from its stated
+`APOS` to its `LPOS`, and the pipes follow. Without the text the order of the parts in the branch decides.
+
+**Values on each part.** `rawAttributes` holds what the source states for the part, its branch or its line: `MATERIAL`,
+`PIPING-CLASS`, `INSULATION-SPEC` and `INSULATION-THICKNESS` (mm), and the design values under their own names and in their own
+words (`DESTEMP`, `DESPRESS`, `TESTPRESS`, ...), because the source states no unit for them. A missing bore is taken from the
+branch that leaves at a tee or olet, or from the part it touches; `meta.boreSource` says so. When two neighbours differ it stays
+empty. Wall thickness and weight are never filled in.
+
+**Supports.** The kind comes from the field for it, else from the type words and the description; the gap from its field or from
+words such as `5mm GAP`. When field and description name different kinds, the field is kept and Diagnostics counts it.
+
+**Unknown parts.** An item in a branch whose type is not known is kept as `RIGID` between its two ends, or counted when it has none.
+
+**UXML for CII** saves the same route in the `piping-adapter/v1` form, which UXML to CII reads: every part has its own end
+points, ports name the part they meet, and pipes run up to the corner of an elbow. That converter does not place rigid parts
+or instruments and does not write eccentric reducers, and it asks for wall thickness, weights and material, which the source
+files tried did not state for pipes. For 3DV and Iso Draw use **Save UXML**.
 
 **Not in the UXML.** Items without two different end points, supports that touch no pipe, and restraint types the source
 does not state (`UNKNOWN`). They are counted in Diagnostics and in UXML QA.

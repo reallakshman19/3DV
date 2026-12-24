@@ -1,4 +1,19 @@
 import { numeric, upper, text, pointOnStraight } from './JsonViewerUxmlGeometry.js';
+import { supportFromAttributes } from '../parser/RvmAttributeText.js';
+
+const KINDS=Object.freeze(['REST','GUIDE','LINESTOP','ANCHOR','SPRING']),SAME_KIND=Object.freeze({STOP:'LINESTOP','LINE STOP':'LINESTOP',LIMIT:'LINESTOP','LIMIT STOP':'LINESTOP'});
+// The kind and gap of a support as its source states them: the field for the kind first, else the type words and the
+// description. When the two disagree the field is kept, and wordsKind says what the words mean.
+export function statedSupport(attrs) {
+  const field=text(attrs.SUPPORT_KIND||attrs.SUPPORT_TYPE),fieldKind=SAME_KIND[upper(field)]||upper(field),words=supportFromAttributes(attrs),known=KINDS.includes(fieldKind),wordsKnown=KINDS.includes(words.kind);
+  return {kind:known?fieldKind:wordsKnown?words.kind:field||words.kind,gapMm:numeric(attrs.SUPPORT_GAP_MM)??words.gapMm??numeric(attrs.CMPSUPGAP??attrs.GAP),...(known&&wordsKnown&&fieldKind!==words.kind?{wordsKind:words.kind}:{})};
+}
+const WORDS_DIFFER='The field for the support type and its description name different types. The field is used.';
+export function supportRow(node,attrs,diag) {
+  const {wordsKind,...stated}=statedSupport(attrs);
+  if(wordsKind)diag('SUPPORT_KIND_WORDS_DIFFER',`${WORDS_DIFFER} Field: ${stated.kind}. Description: ${wordsKind}.`);
+  return {sourceNodeId:node.id,name:node.name??'',sourceRef:attrs.REF??'',kind:stated.kind,direction:text(attrs.SUPPORT_DIRECTION),gapMm:stated.gapMm,...(wordsKind?{wordsKind}:{})};
+}
 
 // The source support location is kept even when restraint mechanics cannot
 // be justified. Never infer zero gaps, spring stiffness or friction.
@@ -41,7 +56,7 @@ export function associateSourceSupports(records,nodes,segments,ensureNode,diag) 
   const supports=[];
   for(const [id,rows] of supportByNode){
     const node=nodes.find(n=>n.id===id);
-    node.meta.sourceSupportRows=rows.map(r=>({sourceNodeId:r.node.id,name:r.node.name??'',sourceRef:r.attributes.REF??'',kind:text(r.attributes.SUPPORT_KIND||r.attributes.SUPPORT_TYPE),direction:text(r.attributes.SUPPORT_DIRECTION),gapMm:numeric(r.attributes.SUPPORT_GAP_MM??r.attributes.CMPSUPGAP??r.attributes.GAP)}));
+    node.meta.sourceSupportRows=rows.map(r=>supportRow(r.node,r.attributes,(code,message)=>diag(r,code,message)));
     const applied=rows.length===1&&rows[0].restraintsAllowed?explicitRestraint(rows[0].attributes):null;
     node.restraint=applied?.restraint||'FREE';
     if(applied) node.meta.isoSupport={preset:applied.preset,tag:applied.restraint,supportLabel:text(rows[0].attributes.SUPPORT_TAG||rows[0].node.name),...(applied.tangentAxis?{tangentAxis:applied.tangentAxis}:{})};

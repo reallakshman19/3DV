@@ -139,7 +139,7 @@ function renderEvidencePanels(handles, state) {
   renderSummary(handles.summaryPanel, summary, state.model);
   renderCoverage(handles.coveragePanel, summary.coverage, state.model);
   handles.downloadButton.disabled = !state.model;
-  for (const button of [handles.exportUxmlButton, handles.validateUxmlButton, handles.uxmlRouteButton, handles.uxmlRestraintsButton]) button.disabled = !state.uxml;
+  for (const button of [handles.exportUxmlButton, handles.exportCiiUxmlButton, handles.validateUxmlButton, handles.uxmlRouteButton, handles.uxmlRestraintsButton]) button.disabled = !state.uxml;
   handles.repairUxmlButton.disabled = !state.uxml || state.uxmlKind !== 'staged-json';
 }
 
@@ -389,6 +389,7 @@ export function renderViewer3DJson(root) {
     downloadSelectionJson: (mode) => downloadSelectionJson(handles, state, mode),
     downloadConverterJson: () => downloadConverterJson(handles, state),
     downloadUxml: () => runJsonViewerUxmlAction(state, 'export', downloadBlob, () => updateStatus(handles, state)),
+    downloadCiiUxml: () => runJsonViewerUxmlAction(state, 'cii', downloadBlob, () => updateStatus(handles, state)),
     validateUxml: () => runJsonViewerUxmlAction(state, 'audit', downloadBlob, () => updateStatus(handles, state)),
     repairUxml: () => showJsonViewerUxmlRepair(state, () => { syncUxmlOverlay(handles, state); updateStatus(handles, state); }),
     toggleUxmlOverlay: (what) => toggleUxmlOverlay(what, handles, state),

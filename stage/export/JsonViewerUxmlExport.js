@@ -1,5 +1,5 @@
 import { TYPE_MAP, text, upper, sourcePoint, sourceAxes, sectionFromAttributes, circularElbow, distance } from './JsonViewerUxmlGeometry.js';
-import { associateSourceSupports } from './JsonViewerUxmlSupports.js';
+import { associateSourceSupports, statedSupport } from './JsonViewerUxmlSupports.js';
 import { validateJsonViewerUxmlTopology, TOPOLOGY_CONNECTION_TOLERANCE_MM } from './JsonViewerUxmlConnectivity.js';
 import {buildJsonViewerUxmlGroupReview} from './JsonViewerUxmlGroupReview.js';
 import { planJsonViewerUxmlRepairs, applyJsonViewerUxmlRepairs } from './JsonViewerUxmlRepair.js';
@@ -31,15 +31,21 @@ function lineFor(branch,node) {
 function recordsFor(model,axis,diag){
   const byId=new Map((model.hierarchy?.nodes||[]).map(n=>[n.id,n])),records=[];
   for(const node of byId.values()){
-    const a=attrs(node),rawType=upper(a.CANONICAL_TYPE||a.TYPE||node.kind),type=TYPE_MAP[rawType];
-    if(!type)continue;
-    const branch=branchFor(node,byId),lineKey=lineFor(branch,node);
+    const a=attrs(node),rawType=upper(a.CANONICAL_TYPE||a.TYPE||node.kind),branch=branchFor(node,byId),known=TYPE_MAP[rawType];
+    // Any other item directly in a branch is a part of the route too. With two ends it is kept as a rigid part, else it is reported.
+    if(!known&&(!branch||node.parentId!==branch.id))continue;
+    const type=known||'RIGID',lineKey=lineFor(branch,node);
     const transformKey=(...keys)=>{for(const key of keys){const pt=sourcePoint(a[key]);if(pt)return axis.transform(pt);}return null;};
     const start=transformKey('APOS','EP1'),end=transformKey('LPOS','EP2'),pos=type==='SUPPORT'?transformKey('SUPPORT_COORD','SUPPORTCOORD','POS'):transformKey('POS','CP'),
       bp=transformKey('BPOS','BP','BRANCH_POS','BRANCH_POINT');
     const rec={node,attributes:a,type,lineKey,pipeline:text(branch?.name||branch?.id||lineKey),start,end,pos,bp,restraintsAllowed:axis.axes.source.up==='+Z'};
+    if(!known){
+      const usable=start&&end&&distance(start,end)>0.001;
+      diag(rec,usable?'PART_TYPE_UNKNOWN':'PART_TYPE_UNKNOWN_NOT_EXPORTED',`Type ${rawType||'not stated'} is not known here; ${usable?'exported as a rigid part between its two stated ends':'it states no two different ends, so it is left out'}.`);
+      if(!usable)continue;
+    }
     // An olet has no length along its own pipe. Its route is the leg from the pipe to the branch.
-    if(type==='OLET'&&pos&&bp&&distance(pos,bp)>0.001){rec.start=pos;rec.end=bp;rec.attributes={...a,OUTSIDE_DIAMETER_MM:a.BRANCH_OD_MM,WALL_THICKNESS_MM:a.BRANCH_WALL_MM,ABORE:a.BBORE};records.push(rec);continue;}
+    if(type==='OLET'&&pos&&bp&&distance(pos,bp)>0.001){rec.start=pos;rec.end=bp;rec.attributes={...a,OUTSIDE_DIAMETER_MM:a.BRANCH_OD_MM,WALL_THICKNESS_MM:a.BRANCH_WALL_MM,ABORE:a.BBORE,BORE:undefined,LBORE:undefined,HBOR:undefined};records.push(rec);continue;}
     if(type!=='SUPPORT'&&(!start||!end||distance(start,end)<=0.001)){
       diag(rec,'MISSING_OR_ZERO_ROUTE_PORTS','No distinct explicit source endpoint pair; source component omitted, no mesh or bbox inferred.');continue;
     }
@@ -94,7 +100,7 @@ export function buildJsonViewerUxml(model,sourceFileName='',options={}){
     throw Error('Stage needs explicit source.axes.up (+Y or +Z) before UXML export.');
   const effective=options.sourceUp?{...model,source:{...model.source,axes:{...model.source?.axes,up:options.sourceUp}}}:model;
   const axis=sourceAxes(effective),diagnostics=[];
-  const diag=(rec,code,message)=>diagnostics.push({id:'D'+(diagnostics.length+1),severity:'WARNING',code,message,sourceNodeId:rec.node.id,sourceName:text(rec.node.name),pipelineRef:rec.pipeline,sourceType:rec.type,...(code==='MISSING_OR_ZERO_ROUTE_PORTS'?{sourceStartMm:rec.start,sourceEndMm:rec.end,sourcePortStatus:rec.start&&rec.end?'ZERO_LENGTH':'MISSING_ENDPOINT'}:{}),...(rec.type==='SUPPORT'?{sourcePointMm:rec.pos,sourceSupportKind:text(rec.attributes.SUPPORT_KIND||rec.attributes.SUPPORT_TYPE),sourceSupportDirection:text(rec.attributes.SUPPORT_DIRECTION),sourceGap:rec.attributes.SUPPORT_GAP_MM??rec.attributes.CMPSUPGAP??null}:{})});
+  const diag=(rec,code,message)=>diagnostics.push({id:'D'+(diagnostics.length+1),severity:'WARNING',code,message,sourceNodeId:rec.node.id,sourceName:text(rec.node.name),pipelineRef:rec.pipeline,sourceType:rec.type,...(code==='MISSING_OR_ZERO_ROUTE_PORTS'?{sourceStartMm:rec.start,sourceEndMm:rec.end,sourcePortStatus:rec.start&&rec.end?'ZERO_LENGTH':'MISSING_ENDPOINT'}:{}),...(rec.type==='SUPPORT'?{sourcePointMm:rec.pos,sourceSupportKind:statedSupport(rec.attributes).kind,sourceSupportDirection:text(rec.attributes.SUPPORT_DIRECTION),sourceGap:statedSupport(rec.attributes).gapMm}:{})});
   const records=recordsFor(model,axis,diag),nodes=[],pieces=[],byCoord=new Map(),byExplicit=new Map();
   const ensureNode=(pt,rec)=>{
     // Merge only exact coincident endpoints of the same declared line. No

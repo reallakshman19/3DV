@@ -40,8 +40,10 @@ export function buildRvmRouteSource(model) {
   for (const item of items) locate(item, items, ends);
   const stated = useStatedPoints(items, tolerance.mm);
   for (const branch of branches) locateBetween(items.filter((item) => item.branch === branch && !item.tube), tolerance.mm, items);
+  const joins = joinEnds(items, tolerance.mm);
+  for (const branch of branches) turnAlongFlow(items.filter((item) => item.branch === branch && item.start && item.start !== item.end));
   splitPipesAtOlets(items);
-  const joins = joinEnds(items, tolerance.mm), supports = placeSupports(items, tolerance.mm);
+  const supports = placeSupports(items, tolerance.mm);
   setPipeSizes(items.filter((item) => item.start));
   const routed = [];
   for (const item of items) {
@@ -183,15 +185,24 @@ function useStatedPoints(items, tolerance) {
   for (const item of items) {
     const { APOS, LPOS, POS } = Object.fromEntries(Object.entries(item.stated).map(([key, point]) => [key, add(point, shift)]));
     if (TYPE_MAP[item.type] === 'SUPPORT' && POS) { item.support = POS; item.problem = undefined; }
-    if (item.support || !APOS || !LPOS || (item.start && (sameEnds(item, APOS, LPOS, tolerance) || sameEnds(item, LPOS, APOS, tolerance)))) continue;
+    if (item.support || !APOS || !LPOS) continue;
+    if (item.start && item.start !== item.end && size(sub(LPOS, APOS)) > tolerance) {
+      if (sameEnds(item, APOS, LPOS, tolerance)) { item.flowKnown = true; continue; }
+      if (sameEnds(item, LPOS, APOS, tolerance)) { turn(item); item.flowKnown = true; continue; }
+    } else if (item.start && sameEnds(item, APOS, LPOS, tolerance)) continue;
     if (size(sub(LPOS, APOS)) <= tolerance && !item.start) continue;
-    Object.assign(item, { start: APOS, end: LPOS, startOut: undefined, endOut: undefined, od: item.start ? item.od : null, note: undefined, problem: undefined });
+    Object.assign(item, { start: APOS, end: LPOS, startOut: undefined, endOut: undefined, od: item.start ? item.od : null, note: undefined, problem: undefined, flowKnown: size(sub(LPOS, APOS)) > tolerance });
   }
   return { ...report, statedShiftMm: shift };
 }
 function shiftOf({ start, end, stated }, tolerance) {
   for (const [first, last] of [[stated.APOS, stated.LPOS], [stated.LPOS, stated.APOS]]) if (size(sub(sub(start, first), sub(end, last))) <= tolerance) return sub(start, first);
   return null;
+}
+// The same part, seen from its other end.
+function turn(item) {
+  const { start, end, startOut, endOut, od, outletOd } = item;
+  Object.assign(item, { start: end, end: start, startOut: endOut, endOut: startOut, ...(outletOd ? { od: outletOd, outletOd: od } : {}) });
 }
 function sameEnds(item, first, last, tolerance) { return size(sub(item.start, first)) <= tolerance && size(sub(item.end, last)) <= tolerance; }
 // Two other parts already meet at this point.
@@ -284,6 +295,28 @@ function joinEnds(items, tolerance) {
   return { joined, largestGapMm };
 }
 
+// A shape does not say which way its line flows. The stated ends do (APOS to LPOS). Without them the order of the parts in
+// the branch does. The other parts and the pipes of the same run follow. list: the parts of one branch that have two ends.
+function turnAlongFlow(list) {
+  const at = new Map(), done = new Map();
+  for (const item of list) { push(at, item.start, item); push(at, item.end, item); }
+  for (const first of list) if (!done.has(first)) {
+    const run = [first];
+    done.set(first, { way: 1, step: 0 });
+    for (const item of run) {
+      const { way, step } = done.get(item), [from, to] = way > 0 ? [item.start, item.end] : [item.end, item.start];
+      for (const [point, ahead] of [[to, 1], [from, -1]]) for (const other of at.get(point)) if (!done.has(other)) {
+        done.set(other, { way: (ahead > 0 ? other.start : other.end) === point ? 1 : -1, step: step + ahead });
+        run.push(other);
+      }
+    }
+    const known = run.filter((item) => item.flowKnown), place = new Map(list.map((item, i) => [item, i]));
+    const inOrder = (parts) => parts.sort((a, b) => done.get(a).step - done.get(b).step).reduce((sum, item, i) => sum + (i ? Math.sign(place.get(item) - place.get(parts[i - 1])) : 0), 0);
+    const votes = known.length ? known.reduce((sum, item) => sum + done.get(item).way, 0) : inOrder(run.filter((item) => !item.tube)) || inOrder(run.filter((item) => item.tube));
+    for (const item of run) if (!item.flowKnown && done.get(item).way * (votes < 0 ? -1 : 1) < 0) turn(item);
+  }
+}
+
 // The attribute text and the shapes round their numbers differently, so a support goes to the nearest point of its own branch's pipes.
 function placeSupports(items, tolerance) {
   let supportsPlaced = 0, largestSupportMoveMm = 0;
@@ -303,9 +336,10 @@ function placeSupports(items, tolerance) {
 // weld neck, and any other part is left without a size.
 function setPipeSizes(items) {
   const sizeAt = new Map(), put = (point, od) => { if (point && od && !sizeAt.has(point)) sizeAt.set(point, od); };
-  const own = items.filter((item) => OWN_SIZE.includes(TYPE_MAP[item.type]));
+  // A pipe shows the size of its line best, so pipes come first. A bend drawn less than 1 mm long, as at a field weld, shows none.
+  const own = items.filter((item) => OWN_SIZE.includes(TYPE_MAP[item.type]) && (item.branchEnd || size(sub(item.end, item.start)) > 1)).sort((a, b) => Boolean(b.tube) - Boolean(a.tube));
   for (const item of own) { put(item.start, item.od); put(item.end, (TYPE_MAP[item.type] === 'REDUCER' && item.outletOd) || item.od); put(item.branchEnd, item.branchOd); }
-  let open = items.filter((item) => !own.includes(item));
+  let open = items.filter((item) => !OWN_SIZE.includes(TYPE_MAP[item.type]));
   const spread = () => {
     for (let count = -1; count !== open.length;) {
       count = open.length;

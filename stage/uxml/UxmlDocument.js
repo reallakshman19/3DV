@@ -1,5 +1,7 @@
 import { buildJsonViewerUxml } from '../export/JsonViewerUxmlExport.js';
 import { TYPE_MAP, distance, sourcePoint, text, upper } from '../export/JsonViewerUxmlGeometry.js';
+import { supportRow } from '../export/JsonViewerUxmlSupports.js';
+import { fillBores, statedAttributes } from './StatedProperties.js';
 import { problems, readAxes } from '../../vendor/uxml-axes/uxml-axes.mjs';
 
 // Repairs that two source references agree on. All others need the user's choice in the UXML Repair dialog.
@@ -32,9 +34,12 @@ function toFileDocument(graph, source, options) {
   for (const segment of doc.segments) {
     const a = anchors.get(segment.startAnchorId), b = anchors.get(segment.endAnchorId), component = components.get(segment.componentId);
     segment.length = distance(a.point, b.point); segment.lengthUnit = 'MM'; segment.bore = segment.meta.sourceNominalBoreMm ?? null;
-    Object.assign(component, { name: segment.meta.sourceName, bore: segment.bore, segmentIds: [segment.id], anchorIds: [a.id, b.id], portIds: [] });
+    const stated = statedAttributes(nodes.get(segment.meta.sourceStageNodeId), nodes);
+    segment.material ??= stated.MATERIAL ?? null;
+    Object.assign(component, { name: segment.meta.sourceName, bore: segment.bore, material: segment.material, rawAttributes: stated, segmentIds: [segment.id], anchorIds: [a.id, b.id], portIds: [] });
     for (const id of [a.id, b.id]) incident.set(id, [...(incident.get(id) || []), segment]);
   }
+  fillBores(doc, source.hierarchy.nodes);
   for (const port of doc.ports) { port.point = point(anchors.get(port.anchorId).point); components.get(port.componentId).portIds.push(port.id); }
   for (const anchor of doc.anchors) anchor.point = point(anchor.point);
   doc.supports = [...graph.supports.map((s) => supportRecord(s.id, s.supportAnchorId, anchors.get(s.supportAnchorId).meta.sourceSupportRows, incident.get(s.supportAnchorId), anchors)), ...looseSupports(doc, graph, nodes)];
@@ -80,7 +85,7 @@ function looseSupports(doc, graph, nodes) {
     placed.add(d.sourceNodeId);
     const id = `SUP:LOOSE:${d.sourceNodeId}`, anchorId = `LOOSE:${d.sourceNodeId}`;
     doc.anchors.push({ id: anchorId, componentId: `3DV_SUP:${id}`, role: 'SUPPORT_POINT', point: point(at), meta: { sourceStageNodeIds: [d.sourceNodeId] } });
-    return [supportRecord(id, anchorId, [{ sourceNodeId: d.sourceNodeId, name: d.sourceName, kind: text(a.SUPPORT_KIND || a.SUPPORT_TYPE), direction: text(a.SUPPORT_DIRECTION), gapMm: null }], [], new Map())];
+    return [supportRecord(id, anchorId, [supportRow(nodes.get(d.sourceNodeId), a, (code, message) => doc.diagnostics.push({ ...d, id: `${d.id}:KIND`, code, message }))], [], new Map())];
   });
 }
 
