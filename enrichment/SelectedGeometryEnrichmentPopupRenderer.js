@@ -6,7 +6,7 @@
  * empty states instead of blocking the rest of the viewer.
  */
 
-import { tokenAtPosition, tokenizeBranchName } from '../converters/xml-cii2019-core/regex-line-key.js';
+import { tokenAtPosition, tokenizeBranchName } from './line-rules/regex-line-key.js';
 
 export const SELECTED_GEOMETRY_WORKFLOW_PHASES = Object.freeze([
   { id: 'regex', label: '1 Regex', summary: 'Derive branch line key, piping class, size, and rating from selected-geometry branch names.', state: 'Current' },

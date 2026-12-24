@@ -5,12 +5,12 @@
  * diagnostics, and enriched object snapshots. Source geometry is never mutated.
  */
 
-import { deriveLineKeyFromBranchName } from '../converters/xml-cii2019-core/regex-line-key.js';
-import { detectLineListFieldMap, normalizeLineListRow } from '../converters/xml-cii2019-core/linelist-mapping.js';
-import { parseXmlCiiEnrichmentConfig } from '../converters/xml-cii2019-core/config.js';
-import { buildPipingClassIndex } from '../converters/xml-cii2019-core/piping-class-resolver.js';
-import { resolveBranchProcessData } from '../converters/xml-cii2019-core/branch-process-resolver.js';
-import { resolveLineListDensity } from '../converters/xml-cii2019-core/line-density-resolver.js';
+import { deriveLineKeyFromBranchName } from './line-rules/regex-line-key.js';
+import { detectLineListFieldMap, normalizeLineListRow } from './line-rules/linelist-mapping.js';
+import { parseXmlCiiEnrichmentConfig } from './line-rules/config.js';
+import { buildPipingClassIndex } from './line-rules/piping-class-resolver.js';
+import { resolveBranchProcessData } from './line-rules/branch-process-resolver.js';
+import { resolveLineListDensity } from './line-rules/line-density-resolver.js';
 import { cloneSafe, freezeDeep, normalizeKey, text } from './selected-geometry-shared.js';
 import {
   boreFromGroup,

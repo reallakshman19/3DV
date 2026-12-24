@@ -6,30 +6,48 @@ Made by `node tests/uxml/retire-list.mjs .`; run it again after a change.
 
 | Group | Size |
 | --- | --- |
-| All code, without tests | 763 files, 162411 lines |
-| Used by the 3D Json Viewer tab (stays) | 125 files, 21861 lines |
+| All code, without tests | 764 files, 162626 lines |
+| Used by the 3D Json Viewer tab (stays) | 126 files, 22076 lines |
 | Used only by the two hidden tabs | 196 files, 60297 lines |
 | Reached by no tab in this scan | 436 files, 78910 lines |
-| XML code, by file or folder name | 155 files, 20738 lines |
+| XML code, by file or folder name | 147 files, 18627 lines |
 
 The scan follows fixed import texts only. A file "reached by no tab" may still be loaded by a computed name.
 
 ## XML code the 3D Json Viewer tab still uses
 
-These need a new home before the XML folders can go.
+None. The eight files it used are now in `enrichment/line-rules/`.
 
-- `converters/xml-cii2019-core/branch-process-resolver.js`
-- `converters/xml-cii2019-core/config.js`
-- `converters/xml-cii2019-core/line-density-resolver.js`
-- `converters/xml-cii2019-core/linelist-mapping.js`
-- `converters/xml-cii2019-core/piping-class-resolver.js`
-- `converters/xml-cii2019-core/regex-line-key.js`
-- `converters/xml-cii2019-core/support-mapping-config.js`
-- `converters/xml-cii2019-core/weight-valve-hints.js`
+## XML code that other code still uses
 
-## XML code to be retired
+It goes when the hidden tabs and the code that imports it go.
 
 - `converters/inputxml-basic-glb/InputXmlBasicGeometry.js`
+- `converters/inputxml-glb/CaesarRestraintClassifier.js`
+- `converters/inputxml-glb/InputXmlBendMetadata.js`
+- `converters/inputxml-rvm/RvmxCaesarRestraintClassifier.js`
+- `converters/inputxml-rvm/RvmxInputXmlBendMetadata.js`
+- `converters/inputxml-rvm/RvmxLineNoMetadata.js`
+- `converters/xml-cii2019-core/dtxr-resolver.js`
+- `converters/xml-cii2019-core/master-context.js`
+- `converters/xml-cii2019-core/pipe-component-data-adapter.js`
+- `converters/xml-cii2019-core/support-mapping.js`
+- `converters/xml-cii2019-core/support-pcf-row-matcher.js`
+- `js/pcf2glb/glb/BakedRestraintGlyphBmCiiInputXmlBasicMap.js`
+- `js/pcf2glb/import/NativeXmlDirectBuilder.js`
+- `overlays/nodes/NodeMarkerXmlCiiTableMapper.js`
+- `parser/sections/xml-elements.js`
+- `parser/xml-graph-builder.js`
+- `parser/xml-support-builder.js`
+- `tabs/viewer3d-xml-compare-panel.js`
+- `xml-compare/InputXmlImportRouter.js`
+- `xml-compare/InputXmlImportRoutes.js`
+- `xml-compare/InputXmlRouteReport.js`
+
+## XML code that nothing else uses
+
+These can be deleted together, after the owner's OK.
+
 - `converters/inputxml-basic-glb/InputXmlBasicGlbExporter.js`
 - `converters/inputxml-basic-glb/InputXmlBasicParser.js`
 - `converters/inputxml-basic-glb/InputXmlBasicPostProcessor.js`
@@ -38,20 +56,15 @@ These need a new home before the XML folders can go.
 - `converters/inputxml-basic-glb/InputXmlBasicStagedJsonBuilder.js`
 - `converters/inputxml-basic-glb/inputxml-basic-glb-runner.js`
 - `converters/inputxml-glb/BmCiiSupportAnnotationEnrichment.js`
-- `converters/inputxml-glb/CaesarRestraintClassifier.js`
-- `converters/inputxml-glb/InputXmlBendMetadata.js`
 - `converters/inputxml-glb/InputXmlBranchExtractor.js`
 - `converters/inputxml-glb/InputXmlCaesarSupportMetadata.js`
 - `converters/inputxml-glb/InputXmlGlbNodeLabels.js`
 - `converters/inputxml-glb/inputxml-to-glb-runner.js`
 - `converters/inputxml-managed-stage/InputXmlDirectManagedStageBuilder.js`
 - `converters/inputxml-managed-stage/inputxml-managed-stage-runner.js`
-- `converters/inputxml-rvm/RvmxCaesarRestraintClassifier.js`
 - `converters/inputxml-rvm/RvmxComponentModelToRvm.js`
-- `converters/inputxml-rvm/RvmxInputXmlBendMetadata.js`
 - `converters/inputxml-rvm/RvmxInputXmlBranchExtractor.js`
 - `converters/inputxml-rvm/RvmxInputXmlCaesarSupportMetadata.js`
-- `converters/inputxml-rvm/RvmxLineNoMetadata.js`
 - `converters/inputxml-rvm/inputxml-to-rvm-runner.js`
 - `converters/xml-cii2019-core/custom-input-api.js`
 - `converters/xml-cii2019-core/custom-input-auto-bend.js`
@@ -61,13 +74,10 @@ These need a new home before the XML folders can go.
 - `converters/xml-cii2019-core/custom-input-staged-json-source.js`
 - `converters/xml-cii2019-core/custom-input-table-parser.js`
 - `converters/xml-cii2019-core/custom-input-xml-builder.js`
-- `converters/xml-cii2019-core/dtxr-resolver.js`
 - `converters/xml-cii2019-core/dtxr-wall-thickness-resolver.js`
 - `converters/xml-cii2019-core/element-length.js`
 - `converters/xml-cii2019-core/flange-weight-fallback.js`
-- `converters/xml-cii2019-core/master-context.js`
 - `converters/xml-cii2019-core/output-normalizer.js`
-- `converters/xml-cii2019-core/pipe-component-data-adapter.js`
 - `converters/xml-cii2019-core/post-split-element-length-cleanup.js`
 - `converters/xml-cii2019-core/rigid-weight-auto-apply.js`
 - `converters/xml-cii2019-core/sideload-apply.js`
@@ -76,24 +86,15 @@ These need a new home before the XML folders can go.
 - `converters/xml-cii2019-core/sideload-resolver.js`
 - `converters/xml-cii2019-core/sideload-restraints.js`
 - `converters/xml-cii2019-core/staged-geometry-authority.js`
-- `converters/xml-cii2019-core/support-mapping.js`
-- `converters/xml-cii2019-core/support-pcf-row-matcher.js`
 - `converters/xml-cii2019-core/topology/xml-cii-topology-element-length.js`
 - `converters/xml-cii2019-core/weight-match-model.js`
 - `converters/xml-cii2019-core/weight-subset-validator.js`
 - `converters/xml-cii2019-core/xml-cii-node-block-cleanup.js`
-- `js/pcf2glb/glb/BakedRestraintGlyphBmCiiInputXmlBasicMap.js`
-- `js/pcf2glb/import/NativeXmlDirectBuilder.js`
-- `overlays/nodes/NodeMarkerXmlCiiTableMapper.js`
-- `parser/sections/xml-elements.js`
-- `parser/xml-graph-builder.js`
-- `parser/xml-support-builder.js`
 - `rvm-viewer/RvmInputXmlAutoBendGraphics.js`
 - `rvm-viewer/RvmInputXmlSupportGraphics.js`
 - `rvm-viewer/RvmInputXmlSupportGraphicsSetModelBridge.js`
 - `rvm-viewer/RvmInputXmlSupportGraphicsUiBridge.js`
 - `rvm/AvevaJsonInputXmlDisplayOverride.js`
-- `tabs/viewer3d-xml-compare-panel.js`
 - `tabs/xml-compare-candidate-review-runtime.js`
 - `tabs/xml-compare-categorized-converter-runtime.js`
 - `tabs/xml-compare-enriched-sample-pickers.js`
@@ -105,9 +106,6 @@ These need a new home before the XML folders can go.
 - `tabs/xml-compare-table-categorized-runtime.js`
 - `tabs/xml-compare-transfer-apply-runtime.js`
 - `xml-compare/CategorizedInputXmlConverter.js`
-- `xml-compare/InputXmlImportRouter.js`
-- `xml-compare/InputXmlImportRoutes.js`
-- `xml-compare/InputXmlRouteReport.js`
 - `xml-compare/XmlCompareAutoMapPopup.js`
 - `xml-compare/XmlCompareCanvasHost.js`
 - `xml-compare/XmlCompareCanvasLevelModel.js`

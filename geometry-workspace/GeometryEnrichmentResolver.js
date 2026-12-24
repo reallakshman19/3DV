@@ -1,8 +1,8 @@
-import { parseXmlCiiEnrichmentConfig, toFiniteNumber } from '../converters/xml-cii2019-core/config.js';
-import { deriveLineKeyFromBranchName, tokenizeBranchName } from '../converters/xml-cii2019-core/regex-line-key.js';
-import { detectLineListFieldMap, normalizeLineListRow } from '../converters/xml-cii2019-core/linelist-mapping.js';
-import { buildPipingClassIndex } from '../converters/xml-cii2019-core/piping-class-resolver.js';
-import { resolveBranchProcessData } from '../converters/xml-cii2019-core/branch-process-resolver.js';
+import { parseXmlCiiEnrichmentConfig, toFiniteNumber } from '../enrichment/line-rules/config.js';
+import { deriveLineKeyFromBranchName, tokenizeBranchName } from '../enrichment/line-rules/regex-line-key.js';
+import { detectLineListFieldMap, normalizeLineListRow } from '../enrichment/line-rules/linelist-mapping.js';
+import { buildPipingClassIndex } from '../enrichment/line-rules/piping-class-resolver.js';
+import { resolveBranchProcessData } from '../enrichment/line-rules/branch-process-resolver.js';
 import { parseDimensionToMm } from './GeometryMappingEngine.js?v=20260622-geometry-mapping-1';
 
 export const GEOMETRY_ENRICHMENT_SCHEMA = 'geometry-enrichment/v1';

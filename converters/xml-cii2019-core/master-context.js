@@ -1,8 +1,8 @@
 import {
   parseXmlCiiEnrichmentConfig,
   toText,
-} from './config.js';
-import { buildPipingClassIndex } from './piping-class-resolver.js';
+} from '../../enrichment/line-rules/config.js';
+import { buildPipingClassIndex } from '../../enrichment/line-rules/piping-class-resolver.js';
 import { buildPipeDataWeightRows } from './pipe-component-data-adapter.js';
 
 export const DEFAULT_WEIGHT_MASTER_URLS = Object.freeze([

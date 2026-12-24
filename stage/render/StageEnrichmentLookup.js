@@ -6,7 +6,7 @@
  * Fallback: items without a branch, line or record give an empty string or 'none'.
  */
 
-import { deriveLineKeyFromBranchName } from '../../converters/xml-cii2019-core/regex-line-key.js';
+import { deriveLineKeyFromBranchName } from '../../enrichment/line-rules/regex-line-key.js';
 
 const MAX_PARENT_HOPS = 64;
 

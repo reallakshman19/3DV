@@ -4,7 +4,7 @@ import {
   ensureValveHintConfig,
   specialValveFactorRows,
   normalizeWeightText
-} from './weight-valve-hints.js';
+} from '../../enrichment/line-rules/weight-valve-hints.js';
 
 function text(value) { return value === null || value === undefined ? '' : String(value); }
 

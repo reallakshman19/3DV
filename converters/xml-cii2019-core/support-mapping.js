@@ -11,7 +11,7 @@ import {
   migrateSupportMappingConfig,
   supportRulesFromMapping,
   normalizeXmlTypes,
-} from './support-mapping-config.js';
+} from '../../enrichment/line-rules/support-mapping-config.js';
 
 const KIND_REF_FLAG = Symbol('xmlCiiSupportKindReference');
 

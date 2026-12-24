@@ -5,7 +5,7 @@
  * Fallback: no selection uses the model root as the branch preview source.
  */
 
-import { tokenizeBranchName } from '../../converters/xml-cii2019-core/regex-line-key.js';
+import { tokenizeBranchName } from '../../enrichment/line-rules/regex-line-key.js';
 import { branchNameForRef, lineKeyForBranch } from '../render/StageEnrichmentLookup.js';
 
 const PRESSURE_UNITS = ['MPa', 'kPa', 'bar', 'barg', 'psi', 'kg/cm2'];

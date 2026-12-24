@@ -1,9 +1,9 @@
-import { deriveLineKeyFromBranchName, tokenAtPosition } from './regex-line-key.js';
-import { computeLineNoKey } from './linelist-mapping.js';
-import { buildPipingClassIndex } from './piping-class-resolver.js';
-import { resolveBranchProcessData } from './branch-process-resolver.js';
+import { deriveLineKeyFromBranchName, tokenAtPosition } from '../../enrichment/line-rules/regex-line-key.js';
+import { computeLineNoKey } from '../../enrichment/line-rules/linelist-mapping.js';
+import { buildPipingClassIndex } from '../../enrichment/line-rules/piping-class-resolver.js';
+import { resolveBranchProcessData } from '../../enrichment/line-rules/branch-process-resolver.js';
 import { buildDtxrContext, resolveDtxrForXmlNode } from './dtxr-resolver.js';
-import { rankXmlCiiWeightCandidates } from './weight-valve-hints.js';
+import { rankXmlCiiWeightCandidates } from '../../enrichment/line-rules/weight-valve-hints.js';
 
 function toText(value) {
   return value === undefined || value === null ? '' : String(value);
