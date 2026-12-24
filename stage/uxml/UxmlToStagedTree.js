@@ -1,12 +1,14 @@
 import { certainHost } from '../../vendor/uxml-axes/uxml-axes.mjs';
 import { TYPE_MAP, distance, sourcePoint } from '../export/JsonViewerUxmlGeometry.js';
+import { withElbows } from './PipingElbows.js';
 
 // Rebuilds the staged tree from a UXML document, so the existing shape builder can draw it.
 // Points always come from the anchors. The source items give names, order and other attributes only.
 const TYPES = Object.freeze({ PIPE: 'PIPE', ELBOW: 'ELBO', TEE: 'TEE', FLANGE: 'FLAN', VALVE: 'VALV', GASKET: 'GASK', REDUCER: 'REDU', OLET: 'OLET', RIGID: 'RIGID', SUPPORT: 'SUPPORT' });
 const POINT_KEYS = ['APOS', 'LPOS', 'POS', 'BPOS'], KNOWN_KINDS = ['REST', 'GUIDE', 'LINESTOP', 'ANCHOR', 'SPRING'];
 
-export function stagedTreeFromUxml(doc) {
+export function stagedTreeFromUxml(uxml) {
+  const doc = withElbows(uxml);
   const items = doc.sources.flatMap((source) => source.items || []);
   const points = routePoints(doc), used = new Set();
   const roots = items.length ? treeOfItems(items.filter(stillThere(doc, points)), points, used, supportKinds(doc)) : [];
@@ -32,7 +34,8 @@ function itemsOfNodes(doc, model) {
 
 // Which part of the route a tree node stands for: sourceIdOf(node) is the ownerOf(segment) of its segments. Parts without a
 // source item have the id of their component.
-export function routePartsOf(doc, model) {
+export function routePartsOf(uxml, model) {
+  const doc = uxml && withElbows(uxml);
   const ids = new Map(doc ? itemsOfNodes(doc, model).map(([node, item]) => [node.id, item.id]) : []), owners = new Map((doc?.segments || []).map((segment) => [segment.componentId, ownerOf(segment)]));
   return { ownerOf, sourceIdOf: (node) => ids.get(node?.id) ?? owners.get(node?.attributes?.UXML_COMPONENT_ID) };
 }

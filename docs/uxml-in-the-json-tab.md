@@ -83,6 +83,13 @@ out when the file does not state them.
 Flanges, valves and gaskets are drawn in proportion to the pipe, not to a standard. What the viewer adds this way is for drawing
 only: the UXML still says no outside diameter where the source states none. The table is in `stage/parser/PipeSizes.js`.
 
+## Elbows of the piping form
+
+A `piping-adapter/v1` file states an elbow by its two ends and its corner, without a segment, and its pipes run on to the corner.
+The viewer draws and lists the elbow, and ends the pipes at it (`stage/uxml/PipingElbows.js`). The file keeps its own form: Save
+UXML, UXML for CII and the drawn UXML route are as they were. A pipe that only stood for the way from an end to the corner is not
+shown on its own.
+
 ## Tools taken over from the two deleted tabs
 
 - **Properties** show the size, centre and limits of the selection, and with two items the way and the clear gap between
