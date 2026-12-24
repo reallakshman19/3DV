@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { collectObjectsForRef } from './StagePreviewVisibilityTools.js';
+import { shownPartBox } from './StagePartTree.js';
 import { metresPerUnit } from './StageUnits.js';
 
 /**
@@ -129,7 +130,7 @@ function boxForObjects(objects) {
   const box = new THREE.Box3();
   let found = false;
   for (const object of objects || []) {
-    const itemBox = new THREE.Box3().setFromObject(object);
+    const itemBox = shownPartBox(object);
     if (!itemBox.isEmpty()) {
       box.union(itemBox);
       found = true;

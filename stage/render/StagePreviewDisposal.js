@@ -1,13 +1,10 @@
 export function disposeObjectTree(root) {
   if (!root) return;
-  const children = [...root.children];
-  for (const child of children) {
-    root.remove(child);
-    disposeNode(child);
-  }
+  for (const child of root.children) { child.parent = null; disposeNode(child); }
+  root.children.length = 0; // At once, because taking them out one by one searches the whole list each time.
 }
 
-function disposeNode(node) {
+export function disposeNode(node) {
   for (const child of [...node.children]) {
     node.remove(child);
     disposeNode(child);

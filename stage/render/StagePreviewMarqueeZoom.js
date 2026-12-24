@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { shownPartBox } from './StagePartTree.js';
 import { zoomStagePreviewToRect } from './StagePreviewCameraControls.js';
 import { pickStagePreviewPoint } from './StagePreviewPicking.js';
 
@@ -76,7 +77,7 @@ function depthPointInRect(rendererState, rect) {
   const found = [];
   for (const object of rootGroup.children) {
     if (object.visible === false || object.userData.seeThrough) continue;
-    const point = new THREE.Box3().setFromObject(object).getCenter(new THREE.Vector3());
+    const point = shownPartBox(object).getCenter(new THREE.Vector3());
     const ndc = point.clone().project(camera);
     const x = bounds.left + (ndc.x + 1) / 2 * bounds.width, y = bounds.top + (1 - ndc.y) / 2 * bounds.height;
     if (Math.abs(ndc.z) <= 1 && x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom) found.push({ point, depth: point.distanceTo(camera.position) });

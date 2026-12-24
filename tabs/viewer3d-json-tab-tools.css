@@ -288,6 +288,7 @@
   margin-right: 5px; /* Room for the resize grip beside the scrollbar. */
   padding: 4px 2px 8px 4px;
   overflow: hidden auto;
+  overflow-anchor: none; /* The list itself keeps the rows in place while it makes those above. */
   scrollbar-width: thin;
   scrollbar-color: rgba(148, 163, 184, 0.45) transparent;
 }
@@ -324,7 +325,7 @@ button.json-viewer-tree-fold::before {
 }
 .json-viewer-tree-item:has(> .json-viewer-tree-row[aria-expanded='false']) > .json-viewer-tree-fold::before { transform: translateX(-1px) rotate(-45deg); }
 
-.json-viewer-hierarchy-list:not(.is-filtered, .is-searched) > .is-folded-away { display: none; }
+.json-viewer-hierarchy-list:focus { outline: none; }
 .json-viewer-hierarchy-list:not(.is-filtered, .is-searched) > .has-selected-below > .json-viewer-tree-row { border: 1px dashed rgba(96, 165, 250, 0.7); }
 .is-filtered .json-viewer-tree-fold,
 .is-searched .json-viewer-tree-fold { display: none; }
@@ -411,6 +412,10 @@ button.json-viewer-tree-fold::before {
 .json-viewer-tree-visibility { --json-tree-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2'%3E%3Cpath d='M3 12s3-6 9-6 9 6 9 6-3 6-9 6-9-6-9-6z'/%3E%3Ccircle cx='12' cy='12' r='3'/%3E%3C/svg%3E"); }
 .json-viewer-tree-visibility[aria-pressed='true'] { --json-tree-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2'%3E%3Cpath d='M3 12s3-6 9-6 9 6 9 6-3 6-9 6-9-6-9-6z'/%3E%3Cpath d='m4 4 16 16'/%3E%3C/svg%3E"); }
 .json-viewer-tree-tag { --json-tree-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2'%3E%3Cpath d='M20 12 12 20 4 12V4h8z'/%3E%3Ccircle cx='9' cy='9' r='1.5'/%3E%3C/svg%3E"); color: #a7f3d0; }
+
+.json-viewer-tree-close { --json-tree-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2'%3E%3Cpath d='m6 6 12 12M18 6 6 18'/%3E%3C/svg%3E"); }
+/* The row of a file, when several are open. */
+.json-viewer-tree-item.is-file-row > .json-viewer-tree-row { font-weight: 700; }
 
 .json-viewer-tag-hint,
 .json-viewer-tool-card,
@@ -867,10 +872,10 @@ button.json-viewer-tree-fold::before {
   left: 50%;
   transform: translateX(-50%);
   z-index: 200;
-  width: min(560px, 96vw);
-  max-height: 70vh;
-  display: grid;
-  grid-template-rows: auto minmax(0, 1fr);
+  width: min(660px, 96vw);
+  max-height: 78vh;
+  display: flex;
+  flex-direction: column;
   border: 1px solid rgba(96, 165, 250, 0.42);
   border-radius: 10px;
   background: #0b1220;
@@ -899,9 +904,28 @@ button.json-viewer-tree-fold::before {
 }
 
 .json-viewer-search-results {
+  flex: 1;
+  min-height: 0;
   overflow-y: auto;
-  max-height: 55vh;
 }
+
+/* Conditions on attributes, saved searches, and the buttons for everything that was found. */
+.json-viewer-search-conditions { flex: none; padding: 8px 12px; border-bottom: 1px solid rgba(148, 163, 184, 0.18); }
+.json-viewer-search-condition { display: flex; gap: 6px; margin-bottom: 6px; }
+.json-viewer-search-condition input { flex: 1; min-width: 0; }
+.json-viewer-search-tools, .json-viewer-search-saved { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.json-viewer-search-saved { margin-left: auto; }
+.json-viewer-search-saved > input { width: 116px; }
+.json-viewer-search-saved > select { max-width: 150px; }
+.json-viewer-search-conditions :is(input, select, button) { box-sizing: border-box; min-height: 28px; padding: 3px 8px; border: 1px solid rgba(96, 165, 250, 0.35); border-radius: 6px; background: #132033; color: #e5edf5; font-size: 12px; }
+.json-viewer-search-conditions input { background: #060e1c; }
+.json-viewer-search-conditions button { color: #93c5fd; font-weight: 700; cursor: pointer; }
+.json-viewer-search-conditions button:disabled { opacity: 0.45; cursor: default; }
+.json-viewer-search-conditions [hidden], .json-viewer-search-all[hidden] { display: none; }
+.json-viewer-search-all { flex: none; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px; padding: 7px 12px; border-bottom: 1px solid rgba(148, 163, 184, 0.18); }
+.json-viewer-search-count { font-size: 12px; font-weight: 700; }
+.json-viewer-search-all .json-viewer-search-actions button { font-size: 11px; padding: 4px 9px; }
+.json-viewer-search-hits { display: block; overflow: hidden; text-overflow: ellipsis; color: #94a3b8; font-size: 11px; }
 
 .json-viewer-search-row {
   display: flex;

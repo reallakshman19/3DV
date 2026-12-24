@@ -69,12 +69,12 @@ does not state (`UNKNOWN`). They are counted in Diagnostics and in UXML QA.
 ## Tools taken over from the two deleted tabs
 
 - **Properties** show the size, centre and limits of the selection, and with two items the way and the clear gap between
-  them. **Measure** gives E, N and U too. All in mm; E, N and U are the X, Y and Z of the model.
+  them. **Measure** gives E, N and U too, see [measure.md](measure.md). All in mm; E, N and U are the X, Y and Z of the model.
 - **Right-click** an item for its menu: fit, show only this, hide, clip box, copy name or coordinates.
 - **Keys**: press `?` for the list.
 - **Views** from the four corners, and a **margin** on the clip box.
 - **Color By** pipe size, piping class, design temperature or design pressure. The last two need enrichment (E Work).
 - **GLB**, under More, saves the parts that are shown: metres, Y up, corner of the model at zero, names kept.
-- **Find** also looks in the type, class and reference of an item.
+- **Find** also looks in the type, class and reference of an item, and by any attribute, see [find.md](find.md).
 
 Checks: `tests/uxml/` (see `docs/handover/PLAN.md`).

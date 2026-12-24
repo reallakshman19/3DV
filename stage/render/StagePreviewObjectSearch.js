@@ -20,12 +20,12 @@ export function buildJsonSearchIndex(model) {
 
 // typeFilter is 'all' or a ref type ('node', 'component'). total counts matches beyond the display limit.
 export function searchJsonIndex(entries, query, typeFilter = 'all') {
-  const q = normalize(query);
-  const matches = (entries || []).filter(entry =>
-    (!q || entry.searchText.includes(q)) &&
-    (typeFilter === 'all' || entry.ref.type === typeFilter)
-  );
+  const matches = (entries || []).filter((entry) => matchesText(entry, query, typeFilter));
   return { results: matches.slice(0, MAX_RESULTS), total: matches.length };
+}
+
+export function matchesText(entry, query, typeFilter = 'all') {
+  return entry.searchText.includes(normalize(query)) && (typeFilter === 'all' || entry.ref.type === typeFilter);
 }
 
 function normalize(v) { return String(v || '').replace(/\s+/g, ' ').trim().toLowerCase(); }

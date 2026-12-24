@@ -37,25 +37,29 @@ function explicitRestraint(attrs) {
 }
 export function associateSourceSupports(records,nodes,segments,ensureNode,diag) {
   const supportByNode=new Map();
+  // Looked up by place and by line: comparing every support with every node and pipe takes most of the time on a large model.
+  const placeKey=(point)=>point.map(v=>v===0?0:v).join(),nodesAt=new Map(),pipesOf=new Map(),addTo=(map,key,item)=>{if(map.has(key))map.get(key).push(item);else map.set(key,[item]);};
+  for(const n of nodes)addTo(nodesAt,placeKey(n.point),n);
+  for(const s of segments)if(s.type==='PIPE')addTo(pipesOf,s.meta.lineKey,s);
   for(const rec of records){
     if(!rec.pos){diag(rec,'SUPPORT_COORDINATE_MISSING','No explicit support point; not applied.');continue;}
-    const matchingNodes=nodes.filter(n=>n.meta.lineKeys.includes(rec.lineKey)&&n.point.every((v,i)=>v===rec.pos[i]));
+    const matchingNodes=(nodesAt.get(placeKey(rec.pos))||[]).filter(n=>n.meta.lineKeys.includes(rec.lineKey));
     let node=matchingNodes.length===1?matchingNodes[0]:null;
     if(!node&&!matchingNodes.length){
       // Only split an unambiguous real PIPE interior at its given point.
-      const matches=segments.filter(s=>s.type==='PIPE'&&s.meta.lineKey===rec.lineKey&&pointOnStraight(rec.pos,s.a.point,s.b.point)!==null);
+      const matches=(pipesOf.get(rec.lineKey)||[]).filter(s=>pointOnStraight(rec.pos,s.a.point,s.b.point)!==null);
       if(matches.length===1){
-        const s=matches[0];node=ensureNode(rec.pos,rec);
+        const s=matches[0],known=nodes.length;node=ensureNode(rec.pos,rec);if(nodes.length>known)addTo(nodesAt,placeKey(node.point),node);
         const copy={...s,b:s.b,meta:{...s.meta,splitAtSourceSupport:true}};
-        s.b=node;s.meta={...s.meta,splitAtSourceSupport:true};copy.a=node;segments.push(copy);
+        s.b=node;s.meta={...s.meta,splitAtSourceSupport:true};copy.a=node;segments.push(copy);addTo(pipesOf,rec.lineKey,copy);
       }
     }
     if(!node){diag(rec,'SUPPORT_HOST_UNRESOLVED','No unique exact line endpoint or straight host; support not applied.');continue;}
     const rows=supportByNode.get(node.id)||[];rows.push(rec);supportByNode.set(node.id,rows);
   }
-  const supports=[];
+  const supports=[],byId=new Map(nodes.map(n=>[n.id,n]));
   for(const [id,rows] of supportByNode){
-    const node=nodes.find(n=>n.id===id);
+    const node=byId.get(id);
     node.meta.sourceSupportRows=rows.map(r=>supportRow(r.node,r.attributes,(code,message)=>diag(r,code,message)));
     const applied=rows.length===1&&rows[0].restraintsAllowed?explicitRestraint(rows[0].attributes):null;
     node.restraint=applied?.restraint||'FREE';

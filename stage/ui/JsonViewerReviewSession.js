@@ -4,7 +4,7 @@ import { setStagePreviewExplode, setStagePreviewProjection } from '../render/Sta
 import { refFromKey, stageRefKey } from '../render/StagePreviewVisibilityTools.js';
 import { fitReviewToModel } from '../review/ReviewFile.js';
 import { mergeReviewItems } from '../review/ReviewItems.js';
-import { labelsForKeys } from '../review/ReviewPartNames.js';
+import { labelsForKeys, reviewPartNames } from '../review/ReviewPartNames.js';
 import { latestReviewOf, loadStoredReview, storeReview } from '../review/ReviewStore.js';
 
 /**
@@ -33,8 +33,10 @@ export function captureReviewView(state) {
 function explodeOf(preview) { return { factor: preview.explodeFactor || 0, axis: preview.explodeAxis || 'radial' }; }
 
 // Each of these steps draws the model, so only what differs is set.
+// Returns how many of its parts are not here, because their file is not open.
 export function showReviewView(view, handles, state, api) {
-  state.visibility = { hiddenKeys: new Set(view.hiddenKeys), isolateKeys: new Set(view.isolateKeys), seeThrough: Boolean(view.seeThrough && view.isolateKeys.length) };
+  const { labelOf } = reviewPartNames(state.model), [hidden, isolated, selected] = [view.hiddenKeys, view.isolateKeys, view.selectedKeys].map((keys) => keys.filter(labelOf));
+  state.visibility = { hiddenKeys: new Set(hidden), isolateKeys: new Set(isolated), seeThrough: Boolean(view.seeThrough && isolated.length) };
   state.clip = { ...createStageClipState(), ...view.clip };
   const explode = explodeOf(state.previewRenderer);
   if (state.projectionMode !== view.projection) showProjection(view.projection, handles, state);
@@ -42,7 +44,8 @@ export function showReviewView(view, handles, state, api) {
   if (state.colorBy !== view.colorBy) api.changeColorBy(view.colorBy);
   api.syncPreviewTools();
   showStagePreviewCameraView(state.previewRenderer, view.camera);
-  api.applyPreviewSelection(view.selectedKeys.map(refFromKey));
+  api.applyPreviewSelection(selected.map(refFromKey));
+  return view.hiddenKeys.length + view.isolateKeys.length + view.selectedKeys.length - hidden.length - isolated.length - selected.length;
 }
 
 export function showProjection(mode, handles, state) {

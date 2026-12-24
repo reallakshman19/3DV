@@ -68,14 +68,15 @@ export function createReviewActions(handles, state, api) {
     focus('[data-review-title]');
   }
   function go(item) {
+    let away = 0;
     activate(item.id); showPanel(); api.recordUndo();
-    if (item.view) showReviewView(item.view, handles, state, api);
+    if (item.view) away = showReviewView(item.view, handles, state, api);
     else if (item.ref) { api.applyPreviewSelection([item.ref], item.ref); fitStagePreviewToSelection(state.previewRenderer, state.model, item.ref); }
     else if (item.anchor) fitStagePreviewCamera(state.previewRenderer, [boxAround(item.anchor)]);
     // An item from Navisworks has no picture yet. It gets one now that its view is on the screen.
     const image = item.view && !item.image ? captureStagePreviewImage(state.previewRenderer) : '';
     if (image) state.reviewItems = state.reviewItems.map((other) => (other === item ? { ...item, image } : other));
-    say(`Item ${item.no}: ${item.text}`);
+    say(`Item ${item.no}: ${item.text}${away ? `. ${away} part${away === 1 ? '' : 's'} of it are in a file that is not open` : ''}`);
     if (!item.view || image) api.renderSidePanels();
     handles.reviewPanel.querySelector('.json-viewer-review-item.is-active')?.scrollIntoView({ block: 'nearest' });
   }

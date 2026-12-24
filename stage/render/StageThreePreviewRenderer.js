@@ -16,6 +16,10 @@ import { attachStagePreviewMarqueeZoom, detachStagePreviewMarqueeZoom } from './
 import { attachStagePreviewBoxSelect, detachStagePreviewBoxSelect } from './StagePreviewBoxSelect.js';
 import { attachStagePreviewMeasureTool, detachStagePreviewMeasureTool } from './StagePreviewMeasureTool.js';
 import { disposeStagePreviewClip } from './StagePreviewClipTools.js';
+import { buildStagePreviewBatches, disposeStagePreviewBatches, keepStagePreviewBatches, moveStagePreviewBatches, prepareStagePreviewBatches, touchStagePreviewBatches } from './StageDrawBatches.js';
+import { AT_REST, createFrameLoop } from './StageFrameLoop.js';
+import { keepSameParts, partMadeFrom } from './StagePartReuse.js';
+import { forgetPartTree, shownPartBox } from './StagePartTree.js';
 import { orderSeeThrough } from './StagePreviewSeeThrough.js';
 import { disposeStagePreviewTags } from './StagePreviewTagTools.js';
 import { clearStagePreviewSelection, markStagePreviewSelection } from './StagePreviewSelection.js';
@@ -49,6 +53,7 @@ export function setStagePreviewColors(rendererState, colors) {
     const { renderEntryId, baseColor } = object.userData;
     object.material.color.setHex(colors?.get(renderEntryId) ?? baseColor);
   }
+  touchStagePreviewBatches(rendererState);
 }
 
 export function createStageThreePreviewRenderer(canvasHost) {
@@ -60,11 +65,10 @@ export function createStageThreePreviewRenderer(canvasHost) {
   // standard 1/z depth distribution with log2, giving near-uniform precision across the full range.
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false, logarithmicDepthBuffer: true });
   renderer.domElement.className = 'json-viewer-webgl-canvas';
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
 
-  const rootGroup = new THREE.Group();
+  const rootGroup = new THREE.Group(); // Holds the parts, but is not in the scene: the batches draw them.
   const selectionGroup = new THREE.Group();
-  scene.add(rootGroup, selectionGroup, new THREE.AmbientLight(0xffffff, 0.7));
+  scene.add(selectionGroup, new THREE.AmbientLight(0xffffff, 0.7));
   const light = new THREE.DirectionalLight(0xffffff, 0.85);
   light.position.set(3, -4, 5); // Z-up: lights the faces seen in the ISO and front views.
   scene.add(light);
@@ -72,6 +76,8 @@ export function createStageThreePreviewRenderer(canvasHost) {
   canvasHost.appendChild(renderer.domElement);
   const state = createState(canvasHost, scene, camera, renderer, rootGroup, selectionGroup);
   orderSeeThrough(state);
+  state.pixelRatio = Math.min(window.devicePixelRatio || 1, 2);
+  state.frames = createFrameLoop((detail) => paint(state, detail));
   // Follows panel resizing, panel collapse and the bottom drawer as well as the window.
   state.resizeObserver = new ResizeObserver(() => resizeStagePreview(state));
   state.resizeObserver.observe(canvasHost);
@@ -80,7 +86,12 @@ export function createStageThreePreviewRenderer(canvasHost) {
   attachStagePreviewMarqueeZoom(state);
   attachStagePreviewBoxSelect(state, (refs) => state.boxSelectCallback?.(refs));
   attachStagePreviewMeasureTool(state, (text) => state.measureCallback?.(text));
-  state.onHoverMove = (event) => state.hoverCallback?.(pickStagePreviewPoint(state, event.clientX, event.clientY));
+  // The coordinates under the pointer, once per frame, and not while something is being dragged.
+  state.onHoverMove = (event) => {
+    const idle = state.hoverAt === undefined;
+    state.hoverAt = event.buttons || !state.hoverCallback ? null : { x: event.clientX, y: event.clientY };
+    if (idle) requestAnimationFrame(() => { const at = state.hoverAt; state.hoverAt = undefined; if (at && !state.disposed) state.hoverCallback?.(pickStagePreviewPoint(state, at.x, at.y)); });
+  };
   state.onCanvasClick = (event) => {
     if (isStagePreviewDrag(state, event)) return;
     state.canvasClickCallback?.({
@@ -112,19 +123,23 @@ export function setStagePreviewCanvasClickCallback(rendererState, callback) {
 
 export function renderStagePreview(rendererState, model, renderPlan) {
   if (!rendererState || rendererState.disposed) return;
-  disposeObjectTree(rendererState.rootGroup);
+  const isShown = model && renderPlan?.schema === STAGE_RENDER_PLAN_SCHEMA, entries = (isShown && renderPlan.entries) || [];
+  const primitiveById = new Map((isShown && model.primitives ? model.primitives : []).map((primitive) => [primitive.id, primitive]));
+  const kept = keepSameParts(rendererState, entries, primitiveById);
+  keepStagePreviewBatches(rendererState, new Set(kept.values()));
   disposeObjectTree(rendererState.selectionGroup);
+  forgetPartTree(rendererState.rootGroup);
   resetObjectIndex(rendererState);
   rendererState.markedObjects = [];
-  if (!model || renderPlan?.schema !== STAGE_RENDER_PLAN_SCHEMA) return draw(rendererState);
+  if (!isShown) return draw(rendererState);
 
-  const primitiveById = new Map((model.primitives || []).map((primitive) => [primitive.id, primitive]));
   const visibleBboxes = [];
-  for (const entry of renderPlan.entries || []) addRenderEntry(rendererState, entry, primitiveById, visibleBboxes);
+  for (const entry of entries) addRenderEntry(rendererState, entry, primitiveById, visibleBboxes, kept);
   rendererState.partBboxes = visibleBboxes.filter(isBbox);
   rendererState.currentBbox = mergeBboxes(rendererState.partBboxes) || modelBbox(model);
   rendererState.lastModel = model;
   rendererState.lastRenderPlan = renderPlan;
+  buildStagePreviewBatches(rendererState);
   if (rendererState.forceFit || !rendererState.cameraControls?.initialized) fitStagePreviewCamera(rendererState, rendererState.partBboxes, VIEW_PRESETS.iso);
   rendererState.forceFit = false;
   applyExplode(rendererState);
@@ -165,9 +180,10 @@ export function resetStagePreview(rendererState) {
   resetStagePreviewCamera(rendererState);
 }
 
+// Draws at once, so that the picture can be read right after. Everything else asks the frame loop for the next frame.
 export function requestStagePreviewRender(rendererState) {
   if (!rendererState || rendererState.disposed) return;
-  draw(rendererState);
+  rendererState.frames.now();
 }
 
 export function disposeStageThreePreviewRenderer(rendererState) {
@@ -180,8 +196,10 @@ export function disposeStageThreePreviewRenderer(rendererState) {
   rendererState.renderer.domElement.removeEventListener('pointermove', rendererState.onHoverMove);
   rendererState.renderer.domElement.removeEventListener('click', rendererState.onCanvasClick);
   rendererState.resizeObserver.disconnect();
+  rendererState.frames.stop();
   disposeStagePreviewClip(rendererState);
   disposeStagePreviewTags(rendererState);
+  disposeStagePreviewBatches(rendererState);
   disposeObjectTree(rendererState.rootGroup);
   disposeObjectTree(rendererState.selectionGroup);
   rendererState.renderer.dispose();
@@ -216,10 +234,11 @@ function createState(canvasHost, scene, camera, renderer, rootGroup, selectionGr
   };
 }
 
-function addRenderEntry(state, entry, primitiveById, visibleBboxes) {
+function addRenderEntry(state, entry, primitiveById, visibleBboxes, kept) {
   if (entry.output === 'hidden') return;
-  const object = createPreviewObject(entry, primitiveById.get(entry.primitiveId));
+  const primitive = primitiveById.get(entry.primitiveId), object = kept.get(entry.primitiveId) || createPreviewObject(entry, primitive);
   if (!object) return;
+  object.userData.madeFrom = partMadeFrom(entry, primitive);
   object.userData.baseColor = object.material.color.getHex();
   object.userData.originalPosition = object.position.clone();
   object.userData.renderEntryId = entry.id;
@@ -250,7 +269,7 @@ function selectedBbox(model, ref) {
 function drawnBbox(rendererState, model, ref) {
   if (!ref || ref.type === 'root') return null;
   const box = new THREE.Box3();
-  for (const object of collectObjectsForRef(rendererState, model, ref)) box.expandByObject(object);
+  for (const object of collectObjectsForRef(rendererState, model, ref)) box.union(shownPartBox(object));
   return box.isEmpty() ? null : [...box.min.toArray(), ...box.max.toArray()];
 }
 
@@ -280,15 +299,25 @@ function resizeStagePreview(state) {
   state.perspCamera.updateProjectionMatrix();
   if (state.projectionMode === 'orthographic') syncStagePreviewOrthoCamera(state);
   state.renderer.setSize(width, height, false);
-  draw(state);
+  if (state.frames) state.frames.now(); // Changing the size clears the picture.
 }
 
-function draw(state) {
+function draw(state) { state.frames.request(); }
+
+// detail: how fine this frame is, see StageFrameLoop.js.
+function paint(state, { scale, minPixels } = AT_REST) {
+  if (state.disposed) return;
+  const ratio = state.pixelRatio * scale;
+  if (state.renderer.getPixelRatio() !== ratio) state.renderer.setPixelRatio(ratio);
+  prepareStagePreviewBatches(state, minPixels);
   state.renderer.render(state.scene, state.camera);
+  if (state.cameraMoved) { state.cameraMoved = false; state.onCameraUpdate?.(state.camera); }
 }
 
 function applyExplode(state) {
   const factor = state.explodeFactor || 0;
+  if (!factor && !state.exploded) return;
+  state.exploded = Boolean(factor);
   const axis = state.explodeAxis || 'radial';
   if (!state.currentBbox) return;
   const center = new THREE.Vector3(
@@ -317,8 +346,11 @@ function applyExplode(state) {
         if (dir.lengthSq() < 1e-10) return;
         obj.position.copy(obj.userData.originalPosition).addScaledVector(dir.normalize(), factor * 0.01 * explodeScale);
       }
+      obj.updateMatrixWorld(true);
     }
   });
+  forgetPartTree(state.rootGroup);
+  moveStagePreviewBatches(state);
 }
 
 function createObjectIndex() {

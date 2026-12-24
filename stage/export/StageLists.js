@@ -38,12 +38,12 @@ export function lineRows(parts) {
     const pipes = own.filter((part) => part.type === 'Pipe'), states = new Set(own.map((part) => enrichmentStatus(Object.keys(part.enriched).length ? part.enriched : null)));
     return [own[0].lineNo, list(own.map((part) => part.lineName)), new Set(own.map((part) => part.branch).filter(Boolean)).size, sizes.join('; '), list(own.filter((part) => part.type !== SUPPORT).map(classOf)), length(pipes), length(own), pipes.length, ...COUNTED.map(([, type]) => own.filter((part) => part.type === type).length),
       e((r, part) => r.designTemperatureC ?? part.stated.DESTEMP), e((r, part) => (r.designPressure ? `${r.designPressure}${/[a-z]/i.test(r.designPressure) || !r.designPressureUnit ? '' : ` ${r.designPressureUnit}`}` : part.stated.DESPRESS)), e((r) => r.operatingTemperatureC), e((r) => r.fluidService),
-      e((r, part) => r.insulationThicknessMm ?? part.stated['INSULATION-THICKNESS']), ['conflict', 'missing', 'partial', 'full', 'none'].filter((state) => states.has(state)).map((state) => STATUS[state])[0]];
+      e((r, part) => r.insulationThicknessMm ?? part.stated['INSULATION-THICKNESS']), ['conflict', 'missing', 'partial', 'full', 'none'].filter((state) => states.has(state)).map((state) => ENRICHMENT_STATUS[state])[0]];
   }).sort((a, b) => Number(!a[0]) - Number(!b[0]) || `${a[0] || a[1]}`.localeCompare(`${b[0] || b[1]}`, 'en', { numeric: true }));
   return { columns: ['Line number', 'Line names', 'Branches', 'Sizes DN', 'Piping class', 'Straight pipe m', 'Length with fittings m', 'Pipes', ...COUNTED.map(([title]) => title), 'Design temperature C', 'Design pressure', 'Operating temperature C', 'Fluid', 'Insulation mm', 'Line list check'], rows };
 }
 
-const STATUS = { conflict: 'Conflict', missing: 'No line list match', partial: 'Needs review', full: 'Resolved', none: 'Not enriched' };
+export const ENRICHMENT_STATUS = { conflict: 'Conflict', missing: 'No line list match', partial: 'Needs review', full: 'Resolved', none: 'Not enriched' };
 function classOf({ enriched, stated }) { return enriched.pipingClass || stated['PIPING-CLASS'] || ''; }
 function stateText(value) { return /^(-+|unset)?$/i.test(String(value ?? '').trim()) ? '' : String(value).trim(); }
 function list(values) { return [...new Set(values.filter((value) => value !== null && value !== undefined && value !== ''))].join('; '); }

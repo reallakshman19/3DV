@@ -171,7 +171,10 @@
 .json-viewer-tool-group { display: flex; gap: 4px; padding: 3px; border-radius: 8px; background: rgba(2, 6, 23, 0.5); }
 .json-viewer-tool-btn { border: 1px solid rgba(148, 163, 184, 0.3); border-radius: 6px; background: rgba(30, 41, 59, 0.9); color: #e2e8f0; padding: 5px 9px; font-size: 12px; cursor: pointer; }
 .json-viewer-tool-btn.is-active { background: #1d4ed8; border-color: #60a5fa; color: #fff; }
-.json-viewer-measure-readout { position: absolute; top: 12px; left: 50%; transform: translateX(-50%); z-index: 5; padding: 6px 12px; border: 1px solid rgba(251, 191, 36, 0.6); border-radius: 8px; background: rgba(3, 7, 18, 0.9); color: #fbbf24; font-size: 14px; font-weight: 600; white-space: nowrap; pointer-events: none; }
+.json-viewer-measure-readout { position: absolute; top: 12px; left: 50%; transform: translateX(-50%); z-index: 5; padding: 6px 12px; border: 1px solid rgba(251, 191, 36, 0.6); border-radius: 8px; background: rgba(3, 7, 18, 0.9); color: #fbbf24; font-size: 14px; font-weight: 600; line-height: 1.45; text-align: center; white-space: pre-line; width: max-content; max-width: calc(100% - 150px); box-sizing: border-box; pointer-events: none; }
+/* What Measure would take: a square at the point, with its name beside it. */
+.json-viewer-snap-hint { position: absolute; top: 0; left: 0; z-index: 4; padding: 2px 6px; margin: 10px 0 0 12px; border-radius: 4px; background: rgba(3, 7, 18, 0.85); color: #fde68a; font-size: 12px; white-space: nowrap; pointer-events: none; }
+.json-viewer-snap-hint::before { content: ''; position: absolute; top: -17px; left: -19px; box-sizing: border-box; width: 14px; height: 14px; border: 2px solid #fbbf24; }
 .json-viewer-webgl-canvas { touch-action: none; }
 .json-viewer-webgl-canvas.mode-orbit { cursor: grab; }
 .json-viewer-webgl-canvas.mode-pan { cursor: move; }

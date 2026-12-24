@@ -2,18 +2,21 @@ import * as THREE from 'three';
 import { buildThreeObjectsFromGraphicIR } from '../../vendor/graphic-mapping/three-adapter.js';
 import { compileSupportGraphicIR } from '../../vendor/graphic-mapping/supports.js';
 
-// Draws the UXML document over the model: its route as lines, its restraints as symbols. Helpers only, never picked.
+// Draws the UXML documents over the models: its route as lines, its restraints as symbols. Helpers only, never picked.
 const FAMILY = Object.freeze({ REST: 'REST', GUIDE: 'GUIDE', LINESTOP: 'LINE_STOP', ANCHOR: 'ANCHOR', SPRING: 'SPRING_CAN', RESTRAINT: 'AXIS_RESTRAINT' });
 const Z_UP = [0, 0, 1], ROUTE_COLOR = 0xff3df2;
 
-export function showStageUxmlOverlay(rendererState, doc, { route = false, restraints = false } = {}) {
+export function showStageUxmlOverlay(rendererState, docs, { route = false, restraints = false } = {}) {
   clearStageUxmlOverlay(rendererState);
-  if (!rendererState?.scene || !doc || (!route && !restraints)) return { lines: 0, symbols: 0, notDrawn: 0 };
-  const group = new THREE.Group(), scale = { mm: 1, m: 0.001 }[rendererState.lastModel?.source?.units] ?? 1, anchors = new Map(doc.anchors.map((a) => [a.id, a.point]));
+  if (!rendererState?.scene || !docs.length || (!route && !restraints)) return { lines: 0, symbols: 0, notDrawn: 0 };
+  const group = new THREE.Group(), scale = { mm: 1, m: 0.001 }[rendererState.lastModel?.source?.units] ?? 1;
   group.name = 'STAGE_UXML_OVERLAY'; group.userData = { ignoreBounds: true, stageUxmlHelper: true };
   const counts = { lines: 0, symbols: 0, notDrawn: 0 };
-  if (route) group.add(routeLines(doc, anchors, counts));
-  if (restraints) group.add(...restraintMeshes(doc, anchors, counts));
+  for (const doc of docs) {
+    const anchors = new Map(doc.anchors.map((a) => [a.id, a.point]));
+    if (route) group.add(routeLines(doc, anchors, counts));
+    if (restraints) group.add(...restraintMeshes(doc, anchors, counts));
+  }
   group.scale.setScalar(scale);
   rendererState.uxmlGroup = group; rendererState.scene.add(group);
   return counts;

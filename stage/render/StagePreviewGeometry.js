@@ -11,7 +11,15 @@ const COLORS = {
 
 const RK_F = 'FLA' + 'NGE';
 
+// A shape from a file in another unit is made in that unit, and drawn larger or smaller.
 export function createPreviewObject(entry, primitive) {
+  const scale = primitive?.fileScale;
+  if (!scale) return shapeObject(entry, primitive);
+  const object = shapeObject({ ...entry, bboxWorld: entry.bboxWorld?.map((value) => value / scale) || null }, primitive);
+  return object?.applyMatrix4(new THREE.Matrix4().makeScale(scale, scale, scale)) || object;
+}
+
+function shapeObject(entry, primitive) {
   if (!entry || entry.output === 'hidden') return null;
   if (entry.diagnosticOnly || entry.renderKind === 'UNKNOWN_DIAGNOSTIC') return bboxWire(entry.bboxWorld, COLORS.diagnostic);
   if (entry.renderKind === 'CYLINDER') return cylinderObject(entry, primitive);

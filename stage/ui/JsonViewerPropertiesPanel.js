@@ -19,7 +19,7 @@ function rootItem(model, id) {
     type: 'root', id, schema: model.schema, fileName: model.source?.fileName,
     fileHash: model.source?.fileHash, units: model.source?.units,
     nodeCount: model.hierarchy?.nodes?.length || 0, componentCount: model.components?.length || 0,
-    primitiveCount: model.primitives?.length || 0,
+    primitiveCount: model.primitives?.length || 0, files: model.files,
   };
 }
 
@@ -34,6 +34,7 @@ function displayValue(value) {
 function groupsFor(item, selectedRef) {
   if (selectedRef?.type === 'root') return [
     { title: 'Model', rows: [['schema', item.schema], ['source fileName', item.fileName], ['source fileHash', item.fileHash], ['units', item.units]] },
+    ...(item.files ? [{ title: 'Files', rows: item.files.map(({ name, source }) => [name, source.units || 'unit not stated']) }] : []),
     { title: 'Counts', rows: [['node count', item.nodeCount], ['component count', item.componentCount], ['primitive count', item.primitiveCount]] },
   ];
   if (selectedRef?.type === 'node') return [

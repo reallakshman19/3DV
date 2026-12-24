@@ -74,6 +74,7 @@ function loft(rings) {
   const geometry = shared.toNonIndexed();
   shared.dispose();
   geometry.computeVertexNormals();
+  geometry.userData = { ring: n, rings: rings.length }; // For snapping to the middle of a ring.
   return geometry;
 }
 

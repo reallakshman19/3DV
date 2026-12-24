@@ -25,11 +25,17 @@ async function open(query) {
   await page.goto(base + query); await page.waitForFunction(() => window.jv);
   return { page, errors };
 }
+// Waits until the picture has stopped changing and the review is stored, however slow the machine is (at most 20 s).
+const still = (page) => page.evaluate(async () => {
+  const { state } = window.jv, wait = (ms) => new Promise((done) => setTimeout(done, ms)), painted = () => Promise.race([new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))), wait(1000)]);
+  const now = () => [state.previewRenderer?.renderer?.info.render.frame, state.reviewKept?.queue]; let before;
+  for (const end = performance.now() + 20000; performance.now() < end;) { before = now(); await before[1]; await painted(); await wait(250); await painted(); if (now().every((value, i) => value === before[i])) return; }
+});
 async function shown(page) {
   await page.waitForFunction(() => document.querySelector('.json-viewer-modal-dialog') || window.jv.state.previewRenderer?.rootGroup?.children.length || window.jv.state.validationErrors.length);
   const apply = page.locator('.json-viewer-modal-dialog button:has-text("Apply & Load")'); if (await apply.count()) await apply.first().click();
   await page.waitForFunction(() => window.jv.state.previewRenderer?.rootGroup?.children.length > 0);
-  await page.waitForTimeout(500);
+  await still(page);
   return page.evaluate(() => ({ status: window.jv.state.statusText, shapes: window.jv.state.model.primitives.length, segments: window.jv.state.uxml?.segments.length, kind: window.jv.state.uxmlKind }));
 }
 const press = (page, action) => page.evaluate((a) => document.querySelector(`[data-action="${a}"]`).click(), action), status = (page) => page.evaluate(() => window.jv.state.statusText);
@@ -39,13 +45,13 @@ async function stagedCase() {
   const started = Date.now(), { page, errors } = await open(`?stageJson=${staged}`), first = await shown(page);
   check('the JSON tab opens first and the other two are gone', await page.evaluate(() => { const text = document.body.innerText; return text.includes('3D Json Viewer') && !text.includes('3D RVM Viewer'); }));
   check('staged JSON is shown from its UXML', first.segments > 0 && first.kind === 'staged-json', `${first.status} (${Date.now() - started} ms with the dialog)`);
-  const opening = await page.evaluate(() => { const rows = [...window.jv.handles.hierarchyList.children], shown = rows.filter((row) => row.offsetParent); return { all: rows.length, shown: shown.length, deepest: Math.max(...shown.map((row) => Number(row.style.getPropertyValue('--json-tree-depth')))) }; });
+  const opening = await page.evaluate(() => { const { listed, list } = window.jv.handles.hierarchyList.treeView, shown = list.rows(); return { all: listed.length, shown: shown.length, deepest: Math.max(...shown.map((row) => row.depth)) }; });
   check('a large tree opens folded', opening.all > 1000 && opening.deepest === 1, JSON.stringify(opening)); // Its branches all stand right below the root.
   await press(page, 'show-uxml-route'); console.log('     ', await status(page)); await press(page, 'show-uxml-restraints'); const drawn = await status(page); check('restraints are drawn', /[1-9]\d* shown/.test(drawn), drawn);
-  await page.waitForTimeout(400); await page.screenshot({ path: `${out}/staged-overlay.png` });
+  await still(page); await page.screenshot({ path: `${out}/staged-overlay.png` });
   const file = await save(page, 'export-uxml'), report = JSON.parse((await save(page, 'validate-uxml')).text); check('Save UXML and UXML QA download files', /\.uxml$/.test(file.name) && report.summary.connectedGroups > 0 && report.groupReview.summary.groups === report.summary.connectedGroups, `${file.name} ${(file.text.length / 1e6).toFixed(1)} MB, ${report.counts}`);
   await press(page, 'repair-uxml'); const dialog = page.locator('dialog.json-viewer-uxml-repair-dialog'); await dialog.waitFor();
-  await dialog.locator('[data-repair-action="preview"]').click(); await page.waitForTimeout(100); console.log('     repair preview:', (await dialog.locator('[data-repair-result]').textContent()).slice(0, 160));
+  await dialog.locator('[data-repair-action="preview"]').click(); await still(page); console.log('     repair preview:', (await dialog.locator('[data-repair-result]').textContent()).slice(0, 160));
   await dialog.locator('[data-repair-action="select-overlaps"]').click(); await dialog.locator('[data-repair-action="preview"]').click(); await dialog.locator('[data-repair-action="apply"]').click(); await dialog.waitFor({ state: 'detached' });
   check('UXML Repair applies a choice', await page.evaluate(() => window.jv.state.uxmlRepair?.ids.length > 0), await status(page));
   await page.locator('input[type=file][accept^=".uxml"]').setInputFiles({ name: file.name, mimeType: 'application/xml', buffer: Buffer.from(file.text) });
@@ -72,12 +78,12 @@ async function rvmCase() {
     return { cut, short, sideways };
   });
   check('the tree shows whole names and does not scroll sideways', tree.cut === 0 && tree.short > 0 && tree.sideways.every((n) => n === 0), JSON.stringify(tree));
-  const list = () => page.evaluate(() => { const rows = [...window.jv.handles.hierarchyList.children]; return { all: rows.length, shown: rows.filter((row) => row.offsetParent).length, selected: window.jv.state.selectedKeys.size, selectedShown: rows.some((row) => row.offsetParent && row.querySelector('.is-selected')) }; });
+  const list = () => page.evaluate(() => { const tree = window.jv.handles.hierarchyList, { listed, list } = tree.treeView, box = tree.getBoundingClientRect(); return { all: listed.length, shown: list.rows().length, selected: window.jv.state.selectedKeys.size, selectedShown: [...tree.querySelectorAll('.is-selected')].some((row) => { const r = row.getBoundingClientRect(); return r.top >= box.top && r.bottom <= box.bottom; }) }; });
   await press(page, 'tree-fold-all'); const folded = await list(); await press(page, 'multi-select-all'); const ticked = await list();
   await press(page, 'search-open'); await page.locator('[data-jvs-query]').fill('ELBOW'); await page.locator('[data-result-action="fit"]').first().click(); const found = await list();
   await press(page, 'tree-unfold-all'); const unfolded = await list();
   check('folding hides rows, All still takes them, and Find unfolds to its row', folded.shown < folded.all && ticked.selected === ticked.all && found.selectedShown && found.shown > folded.shown && unfolded.shown === unfolded.all, JSON.stringify({ folded, ticked, found, unfolded }));
-  await press(page, 'show-uxml-route'); console.log('     ', await status(page)); await page.waitForTimeout(400); await page.screenshot({ path: `${out}/rvm-route.png` });
+  await press(page, 'show-uxml-route'); console.log('     ', await status(page)); await still(page); await page.screenshot({ path: `${out}/rvm-route.png` });
   const cii = await save(page, 'export-cii-uxml'); check('UXML for CII saves the form with named ports', /-cii\.uxml$/.test(cii.name) && cii.text.startsWith('<UXML ') && cii.text.includes('piping-adapter/v1') && cii.text.includes('PIPE_END_1'), await status(page));
   const file = await save(page, 'export-uxml'); await page.locator('input[type=file][accept^=".uxml"]').setInputFiles({ name: file.name, mimeType: 'application/xml', buffer: Buffer.from(file.text) });
   await page.waitForFunction(() => window.jv.state.uxmlKind === 'uxml'); const second = await shown(page); check('the UXML saved from the RVM opens', second.segments === first.segments, second.status);
@@ -111,7 +117,7 @@ async function toolsCase() {
   await page.locator('.json-viewer-tree-filter').pressSequentially('hmx'); const typed = await page.evaluate(() => window.jv.state.measureActive); await page.locator('.json-viewer-tree-filter').fill('');
   check('M measures, ? lists the keys, Esc closes, and typing is left alone', measuring && /Fit the selection/.test(list) && !(await page.locator('.json-viewer-shortcut-list').count()) && !typed);
 
-  await select('/VALVE-12'); await press(page, 'view-front'); await press(page, 'fit-selection'); await page.waitForTimeout(200); const box = await canvas.boundingBox(), middle = [box.x + box.width / 2, box.y + box.height / 2];
+  await select('/VALVE-12'); await press(page, 'view-front'); await press(page, 'fit-selection'); await still(page); const box = await canvas.boundingBox(), middle = [box.x + box.width / 2, box.y + box.height / 2];
   await press(page, 'tool-measure'); await page.mouse.click(...middle); await page.mouse.click(middle[0] + 6, middle[1] + 12); const readout = await text('.json-viewer-measure-readout'); await press(page, 'tool-select');
   check('Measure gives the distance and its parts', /Distance: [\d.]+ m .*E -?[\d.]+, N -?[\d.]+, U -?[\d.]+ \| in plan/.test(readout), readout);
   await press(page, 'clear-selection'); await page.mouse.click(...middle, { button: 'right' }); const menu = page.locator('.json-viewer-context-menu'), entries = await menu.innerText(); await menu.getByRole('menuitem', { name: 'Copy name' }).click(); await until('Copied');
@@ -196,8 +202,8 @@ async function reviewCase() {
   await page.keyboard.type('Drain is missing'); await page.locator('[data-tag-draft-severity]').selectOption('high'); await page.locator('[data-tag-draft-form] button[type=submit]').click(); await until('Saved tag 3');
   await page.locator('[data-review-author]').fill('Reviewer A'); await page.locator('[data-review-status]').selectOption('active'); await page.locator('[data-review-comment]').fill('Add a DN 20 drain\n<b>low point</b>'); await page.locator('[data-review-comment-form] button[type=submit]').click(); const made = await items();
   check('a tag keeps its part, picture, status and comments', made.length === 3 && made[2].part && made[2].severity === 'high' && made.every((i) => i.view && i.picture > 5000) && same(made[2].comments, ['Reviewer A/active/', 'Reviewer A//Add a DN 20 drain\n<b>low point</b>']) && await page.locator('.json-viewer-review-history b').count() === 0, JSON.stringify(made.at(-1)));
-  await page.waitForTimeout(300); await page.screenshot({ path: `${out}/review-panel.png` });
-  await item.nth(1).locator('[data-review-go]').click(); await page.locator('[data-action="review-delete"]').click(); const less = (await items()).length; await press(page, 'undo'); await page.waitForTimeout(200);
+  await still(page); await page.screenshot({ path: `${out}/review-panel.png` });
+  await item.nth(1).locator('[data-review-go]').click(); await page.locator('[data-action="review-delete"]').click(); const less = (await items()).length; await press(page, 'undo'); await still(page);
   check('a deleted item comes back with Undo', less === 2 && (await items()).length === 3);
 
   await page.reload(); await page.waitForFunction(() => window.jv); await shown(page); await page.waitForFunction(() => window.jv.state.reviewKept.ready); const back = await items();
@@ -222,14 +228,14 @@ async function reviewCase() {
 async function keptCase() {
   const first = await open(`?rvm=${rvm}`), { page, errors } = first; await shown(page); const uxml = (await save(page, 'export-uxml')).text; page.setDefaultTimeout(12000);
   const load = async (p, text) => { const before = await p.evaluate(() => window.jv.state.model); await p.locator('input[type=file][accept^=".uxml"]').setInputFiles({ name: 'plant.uxml', mimeType: 'application/xml', buffer: Buffer.from(text) }); await p.waitForFunction(() => window.jv.state.sourceFileName === 'plant.uxml' && (window.jv.state.reviewKept.ready || window.jv.state.reviewKept.problem)); return before; };
-  const name = async (p, text) => { await press(p, 'review-save-view'); await p.keyboard.type(text); await p.keyboard.press('Enter'); await p.waitForTimeout(150); }, texts = (p) => p.evaluate(() => window.jv.state.reviewItems.map((item) => `${item.no} ${item.text}`).join()), panel = (p) => p.locator('.json-viewer-review-panel').innerText();
+  const name = async (p, text) => { await press(p, 'review-save-view'); await p.keyboard.type(text); await p.keyboard.press('Enter'); await still(p); }, texts = (p) => p.evaluate(() => window.jv.state.reviewItems.map((item) => `${item.no} ${item.text}`).join()), panel = (p) => p.locator('.json-viewer-review-panel').innerText();
   await load(page, uxml); await page.locator('.json-viewer-tree-row').nth(5).click(); await press(page, 'hide-selection'); const hidden = await page.evaluate(() => window.jv.state.model.hierarchy.nodes.find((n) => window.jv.state.visibility.hiddenKeys.has(`node:${n.id}`))?.name); await name(page, 'From window 1');
   const two = await page.context().newPage(); await two.goto(base); await two.waitForFunction(() => window.jv); await load(two, uxml); const seen = await texts(two); await name(page, 'Also window 1'); await name(two, 'From window 2'); const merged = await texts(two);
   // The panel is drawn anew right after a space, as when a save comes back at that moment.
-  await two.locator('[data-review-title]').fill(''); await two.keyboard.type('From '); await two.evaluate(async () => (await import('/stage/ui/JsonViewerReviewPanel.js')).renderReviewPanel(document.querySelector('.json-viewer-review-panel'), window.jv.state)); await two.keyboard.type('window 2'); await two.keyboard.press('Enter'); await two.waitForTimeout(150);
+  await two.locator('[data-review-title]').fill(''); await two.keyboard.type('From '); await two.evaluate(async () => (await import('/stage/ui/JsonViewerReviewPanel.js')).renderReviewPanel(document.querySelector('.json-viewer-review-panel'), window.jv.state)); await two.keyboard.type('window 2'); await two.keyboard.press('Enter'); await still(two);
   check('a space typed just before the panel is drawn anew stays', await texts(two) === merged, await texts(two));
   check('two windows on one file keep the items of both', seen === '1 From window 1' && merged === '1 From window 1,2 Also window 1,3 From window 2' && await two.locator('.json-viewer-review-item').count() === 3, merged);
-  await press(two, 'undo'); await two.waitForTimeout(150); const undone = await texts(two); await press(two, 'redo'); await two.waitForTimeout(150); check('undo does not take away what the other window added', undone.includes('Also window 1') && !undone.includes('window 2'), undone);
+  await press(two, 'undo'); await still(two); const undone = await texts(two); await press(two, 'redo'); await still(two); check('undo does not take away what the other window added', undone.includes('Also window 1') && !undone.includes('window 2'), undone);
 
   const next = uxml.replace('</', '<!-- next revision --></'); await load(page, next); const empty = await texts(page); await page.locator('[data-panel="review"]').click(); const offer = await panel(page); await press(page, 'review-earlier'); const brought = await texts(page); await page.locator('[data-review-go]').first().click();
   const again = await page.evaluate(() => window.jv.state.model.hierarchy.nodes.find((n) => window.jv.state.visibility.hiddenKeys.has(`node:${n.id}`))?.name); check('the next revision offers the review of the one before', empty === '' && /Review of an earlier plant\.uxml/.test(offer) && brought === merged && again === hidden && Boolean(hidden), `${hidden} ${brought}`);
@@ -254,7 +260,7 @@ async function navisCase() {
   await page.locator('[data-panel="review"]').click(); await page.getByRole('button', { name: 'Import Navisworks XML' }).waitFor(); await send(page, 'invented.xml', file); await until('2 added'); const said = await status(page), [tag, view] = await items();
   check('a Navisworks file comes in: folders, all comments, part, time, camera and clip box', /follows the Navisworks schema/.test(said) && /1 drawing not shown/.test(said) && tag.kind === 'tag' && tag.severity === 'info' && tag.refName === part.name && tag.by === 'checker' && new Date(tag.at).getHours() === 5 && tag.comments.join() === 'checker//Agreed on site,/active/' && Math.abs(tag.view.camera.radius - 3) < 1e-6 && Math.abs(tag.view.camera.yaw + Math.PI / 2) < 1e-6
     && tag.labelPoint.x > x + 0.1 && tag.labelPoint.z > z + 0.1 && view.kind === 'view' && view.text === 'Overview' && view.view.projection === 'orthographic' && Math.abs(view.view.camera.radius * 2 * Math.tan(Math.PI / 8) - 2) < 1e-6 && view.view.clip.mode === 'box', `${said} ${JSON.stringify([tag.refName, tag.comments, tag.labelPoint])}`);
-  await page.locator('[data-review-go]').first().click(); await until('Item 1'); await page.waitForTimeout(200); await page.screenshot({ path: `${out}/navis-import.png` }); const [shot] = await items(), middle = await page.evaluate(() => { const { previewRenderer: p, reviewItems } = window.jv.state, a = reviewItems[0].anchor, v = p.cameraControls.target.clone().set(a.x, a.y, a.z).project(p.camera); return [v.x, v.y]; });
+  await page.locator('[data-review-go]').first().click(); await until('Item 1'); await still(page); await page.screenshot({ path: `${out}/navis-import.png` }); const [shot] = await items(), middle = await page.evaluate(() => { const { previewRenderer: p, reviewItems } = window.jv.state, a = reviewItems[0].anchor, v = p.cameraControls.target.clone().set(a.x, a.y, a.z).project(p.camera); return [v.x, v.y]; });
   check('its view is shown with the point in the middle, and gets a picture', shot.picture > 5000 && middle.every((n) => Math.abs(n) < 1e-3), middle.join());
 
   await page.locator('[data-review-severity]').selectOption('high'); await page.locator('[data-review-status]').selectOption('approved'); await press(page, 'clear-selection'); await press(page, 'view-top'); await press(page, 'clip-plane'); await press(page, 'review-save-view'); await page.keyboard.type('Cut "A" & <B>'); await page.keyboard.press('Enter'); const mine = await items(), ours = await save(page, 'tag-export'), differences = await check1(page, ours.text);
@@ -272,22 +278,22 @@ async function navisCase() {
 async function listsCase() {
   const { page, errors } = await open(`?rvm=${rvm}`); await shown(page); page.setDefaultTimeout(12000);
   const drawn = () => page.evaluate(() => { const { rootGroup } = window.jv.state.previewRenderer, all = rootGroup.children; return { faint: all.filter((o) => o.userData.seeThrough && o.visible && o.material.transparent && o.material.opacity < 0.5).length, solid: all.filter((o) => o.visible && !o.userData.seeThrough && !o.material.transparent).length, all: all.length }; });
-  const until = (words) => page.waitForFunction((w) => window.jv.state.statusText.includes(w), words), lines = (text) => text.replace(/^\uFEFF/, '').trimEnd().split('\r\n'), row = (name) => page.locator('.json-viewer-tree-row', { hasText: name }), lit = () => page.locator('[data-action="see-through"]').evaluate((button) => button.classList.contains('is-active'));
+  const until = (words) => page.waitForFunction((w) => window.jv.state.statusText.includes(w), words), row = (name) => page.locator('.json-viewer-tree-row', { hasText: name }), lit = () => page.locator('[data-action="see-through"]').evaluate((button) => button.classList.contains('is-active'));
   await press(page, 'clear-selection'); await press(page, 'see-through'); check('see-through asks for a selection first', /select the parts/.test(await status(page)) && (await drawn()).faint === 0, await status(page));
   await row('VALVE 1').click(); await page.keyboard.press('t'); await until('everything but 1 item'); const on = await drawn();
   check('what is not selected is drawn see-through', on.solid === 3 && on.faint === on.all - 3 && await lit(), JSON.stringify(on));
 
   // A click on a see-through part that has the valve behind it reaches the valve. Looking along the pipe, the pipe stands in front.
-  await press(page, 'view-front'); await press(page, 'fit'); await press(page, 'clear-selection'); await page.waitForTimeout(200);
+  await press(page, 'view-front'); await press(page, 'fit'); await press(page, 'clear-selection'); await still(page);
   const spot = await page.evaluate(async () => { const { state } = window.jv, { stageRefBox } = await import('/stage/render/StagePreviewExtents.js'), p = state.previewRenderer, node = state.model.hierarchy.nodes.find((n) => n.name.startsWith('VALVE 1')), b = stageRefBox(p, state.model, { type: 'node', id: node.id }), v = p.cameraControls.target.clone().set((b[0] + b[3]) / 2, b[1], 1.0).project(p.camera), c = p.renderer.domElement.getBoundingClientRect(); return { x: c.left + ((v.x + 1) / 2) * c.width, y: c.top + ((1 - v.y) / 2) * c.height, id: node.id }; });
-  await page.mouse.click(spot.x, spot.y); await page.waitForTimeout(150); const picked = await page.evaluate(() => window.jv.state.selectedRef?.id); await page.screenshot({ path: `${out}/see-through.png` });
+  await page.mouse.click(spot.x, spot.y); await still(page); const picked = await page.evaluate(() => window.jv.state.selectedRef?.id); await page.screenshot({ path: `${out}/see-through.png` });
   check('a click goes through see-through parts', picked === spot.id, `${picked} ${JSON.stringify(spot)}`);
 
   await press(page, 'review-save-view'); await page.keyboard.press('Enter'); await page.locator('.json-viewer-review-item').waitFor(); const file = await save(page, 'review-export'), only = lines((await save(page, 'list-parts')).text), said = await status(page);
   check('a list has only what is shown solid', only.length === 2 && only[1].startsWith('VALVE 1') && /1 part\. Only what is shown is counted: 1 of 8 items/.test(said), said);
   await press(page, 'list-supports'); await until('no supports are shown'); await press(page, 'see-through'); const off = await drawn(); await press(page, 'undo'); const undone = await drawn(); await press(page, 'show-all'); const all = await drawn();
   check('pressed again it ends, Undo brings it back, Show All ends it', off.faint === 0 && off.solid === off.all && undone.faint === on.faint && all.faint === 0 && !(await lit()), JSON.stringify([off, undone, all]));
-  await page.locator('[data-review-go]').click(); await page.waitForTimeout(150); const again = await drawn(), kept = JSON.parse(file.text).items[0].view.seeThrough; check('a saved view keeps it', kept === true && again.faint === on.faint, JSON.stringify(again)); await press(page, 'show-all');
+  await page.locator('[data-review-go]').click(); await still(page); const again = await drawn(), kept = JSON.parse(file.text).items[0].view.seeThrough; check('a saved view keeps it', kept === true && again.faint === on.faint, JSON.stringify(again)); await press(page, 'show-all');
 
   const parts = await save(page, 'list-parts'), supports = await save(page, 'list-supports'), line = await save(page, 'list-lines'), [head, one] = lines(line.text).map((text) => text.split(',')), value = (title) => one[head.indexOf(title)];
   check('the three lists hold the whole model', /-parts\.csv$/.test(parts.name) && lines(parts.text).length === 8 && lines(supports.text).length === 2 && lines(line.text).length === 2 && value('Line names') === '/LINE-1' && value('Straight pipe m') === '2.638' && value('Sizes DN') === '100' && value('Valves') === '1' && value('Supports') === '1', one.join());
@@ -295,6 +301,133 @@ async function listsCase() {
   check('opened from its UXML, the line has the same sizes, lengths and counts', from === one.join(), from);
   check('no page errors, lists', errors.length === 0, errors.slice(0, 3).join(' | '));
 }
-const cases = { staged: stagedCase, rvm: rvmCase, repair: repairCase, tools: toolsCase, review: reviewCase, kept: keptCase, navis: navisCase, lists: listsCase }, only = process.env.ONLY; // ONLY=repair runs one case
-const results = await Promise.allSettled(Object.entries(cases).filter(([name]) => !only || name === only).map(([, run]) => run())); for (const r of results) if (r.status === 'rejected') check('case finished', false, String(r.reason).slice(0, 600));
+// Find by attribute: conditions, the buttons for all that was found, and saved searches.
+async function findCase() {
+  const { page, errors } = await open(`?rvm=${rvm}`); await shown(page); page.setDefaultTimeout(12000);
+  const row = (i) => page.locator('[data-jvs-condition]').nth(i), part = (name) => page.locator(`[data-jvs-${name}]`), count = () => page.locator('.json-viewer-search-count').textContent(), found = () => page.locator('.json-viewer-search-row').count(), all = (action) => page.locator(`[data-jvs-all] [data-result-action="${action}"]`).click();
+  const fill = async (i, name, test, value) => { await row(i).locator('[data-condition="name"]').fill(name); await row(i).locator('[data-condition="test"]').selectOption(test); if (value !== undefined) await row(i).locator('[data-condition="value"]').fill(value); };
+  const model = () => page.evaluate(() => { const { state } = window.jv; return { selected: state.selectedRefs.length, visible: state.visibilityStats.visible, open: document.getElementById('json-viewer-search-dialog').getAttribute('aria-hidden') === 'false' }; });
+  await page.keyboard.press('/'); await part('add').click(); await fill(0, 'type', 'is', 'pipe'); const pipes = await count(), offered = await row(0).locator('datalist option').evaluateAll((options) => options.map((option) => option.value));
+  check('a condition finds the pipes, and the values of the attribute are offered', pipes === '3 items' && offered.includes('Valve') && await part('any').isHidden(), `${pipes} ${offered.join()}`);
+  await part('add').click(); await fill(1, 'Length mm', 'min', '900'); const long = await count(), hit = await page.locator('.json-viewer-search-hits').textContent(); await page.screenshot({ path: `${out}/find.png` }); await part('any').selectOption('any'); await fill(1, 'Type', 'is', 'Valve'); const either = await count();
+  check('all conditions, or any of them', long === '1 item' && hit === 'Type: Pipe, Length mm: 1000' && either === '4 items', `${long} ${hit} ${either}`);
+  await part('name').fill('Pipes and valve'); await part('save').click(); await all('isolate'); const only = await model(); await press(page, 'undo'); const undone = await model();
+  check('Show only these selects and shows them, one Undo takes it back', only.selected === 4 && only.visible === 6 && !only.open && undone.visible === 11 && undone.selected === 1, JSON.stringify([only, undone]));
+
+  await page.reload(); await page.waitForFunction(() => window.jv); await shown(page); await press(page, 'search-open'); const fresh = await part('conditions').locator('> *').count(); await part('saved').selectOption('Pipes and valve'); const back = await count();
+  await all('hide'); const hidden = await model(); await part('delete').click(); const left = await part('saved').locator('option').count();
+  check('a saved search is there after a reload, and can be deleted', fresh === 0 && back === '4 items' && hidden.visible === 5 && hidden.open && left === 1, JSON.stringify({ fresh, back, hidden, left })); await press(page, 'show-all');
+  await fill(0, 'nothing-like-this', 'has', 'x'); await row(1).locator('[data-condition-remove]').click(); const unknown = await part('results').textContent(); await row(0).locator('[data-condition-remove]').click(); await part('query').fill('VALVE'); const text = await found(); await page.keyboard.press('Enter'); const picked = await model();
+  check('an unknown attribute is named; the text field works as before', unknown.includes('No item has an attribute nothing-like-this.') && text === 1 && picked.selected === 1 && !picked.open, `${unknown} ${text} ${JSON.stringify(picked)}`);
+  check('no page errors, find', errors.length === 0, errors.slice(0, 3).join(' | '));
+}
+// A large model: how much is drawn and made, and that moving the view goes by what is under the pointer.
+async function speedCase() {
+  const { page, errors } = await open(''); page.setDefaultTimeout(30000);
+  const p = (x, y) => ({ x, y, z: 0 }), part = (type, name, a, b) => ({ type, name, attributes: { TYPE: type, APOS: a, LPOS: b, ABORE: '100mm' } }), LINES = 40, PARTS = 150;
+  const tree = Array.from({ length: LINES }, (_, l) => ({ type: 'BRANCH', name: `/BIG-${l}/B1`, attributes: { HPOS: p(0, l * 600), TPOS: p(PARTS * 500, l * 600) }, children: Array.from({ length: PARTS }, (_, i) => part(i % 5 === 4 ? 'VALV' : 'PIPE', `PART ${i + 1} of BRANCH /BIG-${l}/B1`, p(i * 500, l * 600), p((i + 1) * 500, l * 600))) }));
+  await page.locator('input[type=file][accept^=".uxml"]').setInputFiles({ name: 'big.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(tree)) }); await page.waitForFunction(() => window.jv.state.model?.source?.fileName === 'big.json'); await shown(page);
+  const canvas = page.locator('.json-viewer-webgl-canvas'), box = await canvas.boundingBox(), middle = [box.x + box.width / 2, box.y + box.height / 2], settle = () => still(page);
+  const look = () => page.evaluate(() => { const { state, handles } = window.jv, { renderer, rootGroup } = state.previewRenderer; return { parts: rootGroup.children.length, calls: renderer.info.render.calls, rows: handles.hierarchyList.treeView.listed.length, made: handles.hierarchyList.querySelectorAll('.json-viewer-tree-item').length, ratio: renderer.getPixelRatio() }; });
+  await press(page, 'tree-unfold-all'); await settle(); const all = await look(); await page.evaluate(() => { window.jv.handles.hierarchyList.scrollTop = 1e6; }); await page.waitForFunction(() => [...document.querySelectorAll('.json-viewer-tree-row')].at(-1)?.textContent.startsWith('PART 150')).catch(() => {}); const last = await page.locator('.json-viewer-tree-row').last().innerText();
+  check('thousands of parts are drawn in a few blocks, and the tree makes only the rows in view', all.parts > 6000 && all.calls < 60 && all.rows > 6000 && all.made < 100 && last.startsWith('PART 150'), `${JSON.stringify(all)} ${last.split('\n')[0]}`);
+
+  const frame = () => page.evaluate(() => window.jv.state.previewRenderer.renderer.info.render.frame), frames = async () => { const from = await frame(); await settle(); return (await frame()) - from; };
+  await settle(); const from = await frame(); await page.locator('.json-viewer-tree-row').last().click(); await page.waitForFunction((n) => window.jv.state.selectedRef.type === 'node' && window.jv.state.previewRenderer.renderer.info.render.frame > n, from); await settle(); const count = (await frame()) - from, idle = await frames();
+  check('a click in the tree draws one or two frames, and nothing is drawn at rest', count > 0 && count <= 2 && idle === 0, `${count} ${idle}`);
+
+  // A part near the middle of the view, and where it is on the screen.
+  await press(page, 'clear-selection'); await press(page, 'view-iso'); await press(page, 'fit'); await settle();
+  const pointAt = (x, y) => page.evaluate(async ([a, b]) => { const { pickStagePreviewPoint } = await import('/stage/render/StagePreviewPicking.js'); return pickStagePreviewPoint(window.jv.state.previewRenderer, a, b)?.toArray() || null; }, [x, y]);
+  const onScreen = (point) => page.evaluate(([x, y, z]) => { const { camera, cameraControls, renderer } = window.jv.state.previewRenderer, v = cameraControls.target.clone().set(x, y, z), away = v.distanceTo(camera.position), c = renderer.domElement.getBoundingClientRect(); v.project(camera); return [c.left + ((v.x + 1) / 2) * c.width, c.top + ((1 - v.y) / 2) * c.height, away]; }, point);
+  let at = null, point = null; for (let i = 0; i < 60 && !point; i += 1) { at = [Math.round(middle[0]) - 150, Math.round(middle[1]) - 60 + i * 2]; point = await pointAt(...at); }
+  const start = await onScreen(point); await page.mouse.move(...at); for (let i = 0; i < 40; i += 1) await page.mouse.wheel(0, -480); await settle(); const near = await onScreen(point);
+  check('zooming goes to what is under the pointer, and it stays there', Math.hypot(near[0] - at[0], near[1] - at[1]) < 1.5 && near[2] < start[2] / 50, `${start.map(Math.round)} -> ${near.map(Math.round)}`);
+  const grip = await pointAt(...at); await page.mouse.down({ button: 'right' }); await page.mouse.move(at[0] + 90, at[1] + 40, { steps: 6 }); await page.waitForTimeout(60); const turned = await onScreen(grip); await page.mouse.up({ button: 'right' });
+  check('the view turns around what is under the pointer', Math.hypot(turned[0] - at[0], turned[1] - at[1]) < 1.5, turned.map(Math.round).join());
+  await settle(); await page.mouse.move(...at); const held = await pointAt(...at); await page.mouse.down({ button: 'middle' }); await page.mouse.move(at[0] + 70, at[1] - 30, { steps: 5 }); await page.waitForTimeout(60); const moved = held && await onScreen(held); await page.mouse.up({ button: 'middle' }); await settle();
+  check('a shift keeps hold of what is under the pointer, and the full detail is back at rest', moved && Math.hypot(moved[0] - at[0] - 70, moved[1] - at[1] + 30) < 1.5 && (await look()).ratio === all.ratio, moved?.map(Math.round).join()); await page.screenshot({ path: `${out}/speed.png` });
+
+  // Right in front of a part, then beside it: what is farther off sets the pace, or a shift over open space would hardly move the view.
+  await press(page, 'view-iso'); await press(page, 'fit'); await settle(); for (let i = 0; i < 12; i += 1) await page.mouse.wheel(0, -480); await settle();
+  const empty = await page.evaluate(async () => { const { pickStagePreviewPoint } = await import('/stage/render/StagePreviewPicking.js'), { renderer } = window.jv.state.previewRenderer, c = renderer.domElement.getBoundingClientRect(); for (let y = 40; y < c.height - 40; y += 7) for (let x = 40; x < c.width - 40; x += 7) if (!pickStagePreviewPoint(window.jv.state.previewRenderer, c.left + x, c.top + y)) return [c.left + x, c.top + y]; return null; });
+  const radius = () => page.evaluate(() => window.jv.state.previewRenderer.cameraControls.radius); await page.evaluate(() => { const { cameraControls: c } = window.jv.state.previewRenderer, back = c.rendererState.camera.position.clone().sub(c.target).normalize(); c.target.addScaledVector(back, c.radius - 0.5); c.radius = 0.5; }); await page.mouse.move(...empty); await page.mouse.down({ button: 'middle' }); const pace = await radius(); await page.mouse.up({ button: 'middle' });
+  check('over open space, what else is in view sets the pace', pace > 100, `${empty} ${Math.round(pace)}`);
+
+  const row = page.locator('.json-viewer-tree-row'), key = (k) => page.keyboard.press(k), focused = () => page.evaluate(() => document.activeElement.textContent); await press(page, 'tree-fold-all'); await row.nth(1).focus(); await key('ArrowRight'); for (let i = 0; i < 70; i += 1) await key('ArrowDown'); const down = await focused(); await key('ArrowLeft'); const up = await focused();
+  check('the arrow keys go on past the rows in view', down.startsWith('PART 70') && up.startsWith('/BIG-0/B1'), `${down} ${up}`);
+  check('no page errors, speed', errors.length === 0, errors.slice(0, 3).join(' | '));
+}
+// Measuring on an invented rack: two pipes side by side with an elbow on one, and a third pipe across above them. All DN 100, 114.3 mm.
+async function measureCase() {
+  const { page, errors } = await open(''); page.setDefaultTimeout(15000);
+  const p = (x, y, z = 0) => ({ x, y, z }), part = (type, name, a, b, extra = {}) => ({ type, name, attributes: { TYPE: type, APOS: a, LPOS: b, ABORE: '100mm', LBORE: '100mm', ...extra } }), branch = (name, from, to, children) => ({ type: 'BRANCH', name, attributes: { HPOS: from, TPOS: to }, children });
+  const rack = [branch('/R1/B1', p(0, 0), p(2152, 1000), [part('PIPE', 'PIPE A', p(0, 0), p(2000, 0)), part('ELBO', 'ELBOW A', p(2000, 0), p(2152, 152), { POS: p(2152, 0) }), part('PIPE', 'PIPE B', p(2152, 152), p(2152, 1000))]), branch('/R2/B1', p(0, 500), p(2000, 500), [part('PIPE', 'PIPE C', p(0, 500), p(2000, 500))]), branch('/R3/B1', p(1000, -300, 400), p(1000, 800, 400), [part('PIPE', 'PIPE D', p(1000, -300, 400), p(1000, 800, 400))])];
+  await page.locator('input[type=file][accept^=".uxml"]').setInputFiles({ name: 'rack.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(rack)) }); await page.waitForFunction(() => window.jv.state.model?.source?.fileName === 'rack.json'); await shown(page); await press(page, 'view-iso'); await still(page);
+  const at = (x, y, z, dx = 0, dy = 0) => page.evaluate(([a, b, c, right, down]) => { const { camera, cameraControls, renderer } = window.jv.state.previewRenderer, v = cameraControls.target.clone().set(a, b, c).project(camera), box = renderer.domElement.getBoundingClientRect(); return [box.left + ((v.x + 1) / 2) * box.width + right, box.top + ((1 - v.y) / 2) * box.height + down]; }, [x, y, z, dx, dy]);
+  const hint = page.locator('.json-viewer-snap-hint'), readout = () => page.locator('.json-viewer-measure-readout').innerText(), measure = async (a, b, key) => { if (key) await page.keyboard.down(key); await page.mouse.click(...a); await page.mouse.click(...b); if (key) await page.keyboard.up(key); return readout(); };
+  const over = async (point) => { await page.mouse.move(...point); await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(done, 40))))); return (await hint.isVisible()) ? hint.innerText() : ''; }, frames = () => page.evaluate(() => window.jv.state.previewRenderer.renderer.info.render.frame);
+  await press(page, 'tool-measure'); await still(page); const before = await frames(), names = [await over(await at(300, 0, 0, 0, -3)), await over(await at(5, 0, 0)), await over(await at(2120, 30, 0)), await over(await at(300, 250, 0))], drawn = (await frames()) - before; await over(await at(2120, 30, 0)); await page.screenshot({ path: `${out}/measure-hint.png` });
+  check('the mark says what would be taken, without drawing a frame', names.join() === 'Centre line,End,Corner of the bend,' && drawn === 0, `${names.join()} ${drawn}`);
+
+  const pipe = await measure(await at(8, 0, 0, 0, -4), await at(1960, 0, 0, 0, 3)); check('the two ends of a pipe give its length', /^Distance: 2000\.00 mm \(2\.000 m\) \| E 2000, N 0, U 0 \| in plan 2000 mm\nFrom the end of PIPE A to the end of PIPE A$/.test(pipe), pipe.replace(/\n/g, ' / '));
+  const bend = await measure(await at(4, 0, 0), await at(2120, 30, 0)); check('an elbow gives the point where its lines meet', bend.startsWith('Distance: 2152.00 mm') && bend.includes('to the corner of ELBOW A'), bend.replace(/\n/g, ' / '));
+  const side = await measure(await at(400, 0, 0), await at(700, 500, 0)); await page.screenshot({ path: `${out}/measure.png` }); check('two pipes side by side give their spacing and the free space', side.endsWith('Side by side, centre lines 500 mm apart, 385.7 mm clear (OD 114.3 and 114.3 mm)') && side.includes('From the centre line of PIPE A to the centre line of PIPE C'), side.replace(/\n/g, ' / '));
+  const across = await measure(await at(400, 0, 0), await at(1000, -200, 400)); check('two pipes across give the shortest way between them', across.includes('Shortest way between the centre lines 400 mm, 285.7 mm clear'), across.replace(/\n/g, ' / '));
+  const wall = await measure(await at(400, 0, 0), await at(700, 500, 0), 'Shift'); check('Shift takes the surface', /From the surface of PIPE A to the surface of PIPE C$/.test(wall) && !wall.startsWith(side.split(' | ')[0]), wall.replace(/\n/g, ' / '));
+  const selected = await page.evaluate(() => window.jv.state.selectedRef.type); check('measuring does not change the selection', selected === 'root', selected);
+
+  // Clipped away, the end of a pipe cannot be taken.
+  await page.keyboard.press('Escape'); const gone = [await hint.isVisible(), await page.evaluate(() => window.jv.state.previewRenderer.measureTool.group.children.length)];
+  await page.locator('input[type=file][accept^=".rvm"]').setInputFiles({ name: 'known.rvm', mimeType: 'application/octet-stream', buffer: readFileSync(new URL('./known.rvm', import.meta.url)) }); await page.waitForFunction(() => window.jv.state.model?.source?.fileName === 'known.rvm'); await shown(page); await press(page, 'view-iso'); await still(page); await press(page, 'tool-measure');
+  const line = await measure(await at(0.01, 0, 1), await at(0.99, 0, 1)); check('an RVM in metres snaps too, and Esc clears a measurement', line.startsWith('Distance: 1.000 m (1000 mm) | E 1000, N 0, U 0') && !gone[0] && gone[1] === 0, `${line.replace(/\n/g, ' / ')} ${gone}`);
+  const corner = await page.evaluate(() => { const box = window.jv.state.previewRenderer.rootGroup.children.find((object) => object.geometry.type === 'BoxGeometry'), { width, height, depth } = box.geometry.parameters, to = window.jv.state.previewRenderer.camera.position; return [[-1, 1], [-1, 1], [-1, 1]].reduce((list, signs) => list.flatMap((one) => signs.map((sign) => [...one, sign])), [[]]).map(([a, b, c]) => box.position.clone().set((a * width) / 2, (b * height) / 2, (c * depth) / 2).applyMatrix4(box.matrixWorld)).sort((a, b) => a.distanceTo(to) - b.distanceTo(to))[0].toArray(); });
+  const found = await over(await at(...corner, 4, 3)); check('a flat part offers its corners', found === 'Corner', found);
+  check('no page errors, measure', errors.length === 0, errors.slice(0, 3).join(' | '));
+}
+const lines = (text) => text.replace(/^\uFEFF/, '').trimEnd().split('\r\n');
+// Several files at once: the same line as an RVM in metres and as its own UXML in millimetres has to lie in the same place.
+async function filesCase() {
+  const { page, errors } = await open(''); page.setDefaultTimeout(30000); const near = (name) => ({ name, mimeType: 'application/octet-stream', buffer: readFileSync(new URL(`./${name}`, import.meta.url)) }), text = (name, body) => ({ name, mimeType: 'application/octet-stream', buffer: Buffer.from(body) });
+  const pick = async (input, files, until) => { await page.locator(input).setInputFiles(files); await page.waitForFunction((words) => window.jv.state.statusText.includes(words), until); await still(page); }, OPEN = 'input[accept=".rvm,.att,.txt"]', ADD = 'input[accept=".json,.uxml,.rvm,.att,.txt"]';
+  const look = () => page.evaluate(() => {
+    const { state, handles } = window.jv, { model, previewRenderer } = state, files = model.files || [], boxes = files.map(() => []), elbows = new Set(model.hierarchy.nodes.filter((node) => /^ELBOW/.test(node.name)).map((node) => node.id));
+    for (const object of previewRenderer.rootGroup.children) { if (!elbows.has(object.userData.nodeId)) continue; object.geometry.computeBoundingBox(); const b = object.geometry.boundingBox.clone().applyMatrix4(object.matrixWorld), at = files.findLastIndex((file) => object.userData.nodeId.startsWith(file.prefix)); if (at >= 0) boxes[at].push([...b.min.toArray(), ...b.max.toArray()]); }
+    const box = (all) => all[0]?.map((_, i) => (i < 3 ? Math.min : Math.max)(...all.map((one) => one[i])));
+    return { files: files.map((file) => file.name), boxes: boxes.map(box), rows: handles.hierarchyList.treeView.list.rows().map((row) => row.label), shapes: model.primitives.length, drawn: previewRenderer.rootGroup.children.length, visible: state.visibilityStats.visible, status: state.statusText };
+  });
+  await pick(OPEN, [near('known.rvm')], 'UXML:'); const alone = await look(), saved = await save(page, 'export-uxml'), nodes = await page.evaluate(() => window.jv.state.model.hierarchy.nodes.length);
+  const list = lines((await save(page, 'list-lines')).text);
+  await page.evaluate(() => { for (const object of window.jv.state.previewRenderer.rootGroup.children) object.userData.seen = true; });
+  await pick(ADD, [text('same.uxml', saved.text)], 'Added same.uxml'); const two = await look(), seen = await page.evaluate(() => window.jv.state.previewRenderer.rootGroup.children.filter((object) => object.userData.seen).length), off = Math.max(...two.boxes[0].map((value, i) => Math.abs(value - two.boxes[1][i]))); await page.screenshot({ path: `${out}/files.png` });
+  check('an elbow of a file in mm lies where the same elbow in metres lies', two.files.join() === 'known.rvm,same.uxml' && off < 0.01 && !two.status.includes('away') && two.shapes > alone.shapes && seen === alone.drawn, `${seen} parts not made again, ${off.toFixed(4)} m off, ${two.status}`);
+  check('each file has its row in the tree, and the added one comes in folded', two.rows.includes('known.rvm') && two.rows.at(-1) === 'same.uxml' && two.rows.length === alone.rows.length + 2, two.rows.join(' | '));
+  const both = lines((await save(page, 'list-lines')).text).map((line) => line.split(',')), one = list[1]; check('the lists say which file a line is in, and keep the lines of the files apart', both.length === 3 && both[0][0] === 'File' && both[1].slice(1).join() === one && both[2][0] === 'same.uxml' && both[2].slice(1).join() === one, both.map((row) => row.slice(0, 5).join()).join(' | '));
+
+  // What is hidden, coloured or saved goes by the file as well.
+  const file = page.locator('.json-viewer-tree-item.is-file-row').last(); await file.locator('.json-viewer-tree-row').click(); await press(page, 'hide-selection'); const hidden = await look(); await press(page, 'undo');
+  const own = await save(page, 'export-uxml'), first = await (async () => { await page.locator('.json-viewer-tree-item.is-file-row').first().locator('.json-viewer-tree-row').click(); return save(page, 'export-uxml'); })();
+  check('a whole file is hidden by its row', hidden.visible === hidden.drawn - (two.drawn - alone.drawn), `${hidden.visible} of ${hidden.drawn}`);
+  check('Save UXML saves the file of the selected item', own.name === 'same.uxml' && first.name === 'known.uxml' && first.text === saved.text, `${own.name} ${first.name}`);
+  const colours = await page.evaluate(async () => { const { state, handles } = window.jv; handles.colorBySelect.value = 'size'; handles.colorBySelect.dispatchEvent(new Event('change', { bubbles: true })); const { prefix } = state.model.files[1], groups = state.coloring.groups.map(({ label, refs }) => `${label}: ${refs.filter((ref) => !ref.id.startsWith(prefix)).length} and ${refs.filter((ref) => ref.id.startsWith(prefix)).length}`); handles.colorBySelect.value = 'default'; handles.colorBySelect.dispatchEvent(new Event('change', { bubbles: true })); return groups; }); check('Color By covers both files', /^DN 100: [1-9]\d* and [1-9]/.test(colours[0]), colours.join(', '));
+  await press(page, 'show-uxml-route'); const route = await status(page); await press(page, 'show-uxml-route'); console.log('     ', route);
+
+  // A saved view that is about a part of the second file, seen again without it and with it.
+  await page.evaluate(() => { const { state, handles } = window.jv, valve = state.model.hierarchy.nodes.findLast((node) => /VALV/.test(node.name)); handles.hierarchyList.treeView.folded.clear(); handles.hierarchyList.treeView.refresh(); handles.hierarchyList.querySelector(`[data-ref-id="${valve.id}"]`).click(); });
+  await press(page, 'isolate-selection'); const only = (await look()).visible; await press(page, 'review-save-view'); await page.keyboard.press('Enter'); await press(page, 'show-all'); await page.locator('[data-close-file]').click(); await still(page); const closed = await look();
+  check('a file is closed by its row, and the first is as it was', closed.files.length === 0 && closed.shapes === alone.shapes && closed.rows.join() === alone.rows.join() && await page.evaluate(() => window.jv.state.model.hierarchy.nodes.length) === nodes, closed.status);
+  await page.locator('[data-review-go]').click(); await still(page); const without = await look(); await pick(ADD, [text('same.uxml', saved.text)], 'Added same.uxml'); await page.locator('[data-review-go]').click(); await still(page); const again = await look();
+  check('a view of a part in a closed file says so, and works once the file is there again', without.visible === without.drawn && /not open/.test(without.status) && again.visible === only && only < again.drawn && !/not open/.test(again.status), `${without.status} | ${again.visible} ${again.status}`); await press(page, 'show-all');
+
+  // Chosen together, with the attribute text of one of them, and one that is no model.
+  await page.locator(OPEN).setInputFiles([near('known.rvm'), near('e3d-forms.rvm'), near('e3d-forms.att'), text('broken.json', '{')]); await page.waitForFunction(() => /broken.json was not added/.test(window.jv.state.statusText)); await still(page); const chosen = await look(), attributes = await page.evaluate(() => { const { model } = window.jv.state, [, file] = model.files; return model.hierarchy.nodes.slice(...file.nodes).filter((node) => node.attributes?.TYPE).length; });
+  check('files chosen together open together, each RVM with its own text', chosen.files.join() === 'known.rvm,e3d-forms.rvm' && attributes > 0, `${attributes} ${chosen.status}`);
+  await page.keyboard.press('/'); await page.locator('[data-jvs-add]').click(); await page.locator('[data-condition="name"]').fill('File'); await page.locator('[data-condition="test"]').selectOption('is'); await page.locator('[data-condition="value"]').fill('e3d-forms.rvm'); const found = await page.locator('.json-viewer-search-count').textContent(); check('Find goes by file', /^[1-9]\d* items$/.test(found), found);
+  check('no page errors, files', errors.length === 0, errors.slice(0, 3).join(' | '));
+}
+const cases = { staged: stagedCase, rvm: rvmCase, repair: repairCase, tools: toolsCase, review: reviewCase, kept: keptCase, navis: navisCase, lists: listsCase, find: findCase, speed: speedCase, files: filesCase, measure: measureCase }, only = process.env.ONLY; // ONLY=repair runs one case
+// Three at a time, the longest first: with all at once a small machine is so slow that waiting times run out.
+const waiting = Object.entries(cases).filter(([name]) => !only || name === only).sort(([a], [b]) => ['speed', 'staged'].indexOf(b) - ['speed', 'staged'].indexOf(a));
+await Promise.all([1, 2, 3].map(async () => { while (waiting.length) { const [name, run] = waiting.shift(); await run().catch((error) => check(`case ${name} finished`, false, String(error).slice(0, 600))); } }));
+if (failed) for (const context of browser.contexts()) for (const page of context.pages()) console.log('      left at:', await status(page).catch(() => '')); // Says where a case that did not finish was waiting.
 await browser.close(); server.close(); console.log(failed ? `${failed} FAILED` : 'all passed'); process.exitCode = failed ? 1 : 0;

@@ -1,23 +1,37 @@
 import { ATTRIBUTE_FILE_NAME } from '../parser/RvmAttributeText.js';
 import { REVIEW_FILE_NAME } from '../review/ReviewFile.js';
+import { addModelFiles } from './JsonViewerModelFiles.js';
+
+const RVM_NAME = /\.rvm$/i;
 
 /**
  * Functionality: opens the files a user chose or dropped together.
- * Parameters: a FileList, the viewer state and the tab's api.
- * Outputs: an RVM goes with its attribute text (.att or .txt). An attribute text alone is added to the RVM that is open, and a
- * review file (.review.json) or Navisworks viewpoints (.xml) to the model that is open or chosen with it.
+ * Parameters: a FileList, the viewer state, the tab's api, and whether to add to the models that are open instead of replacing them.
+ * Outputs: the first model is opened and the others are added to it. An RVM goes with its attribute text (.att or .txt), found by its
+ * name if there are several. An attribute text alone is added to the RVM that is open, and a review file (.review.json) or
+ * Navisworks viewpoints (.xml) to the model that is open or chosen with it.
  * Fallback: any other file is opened as UXML or staged JSON, which says what it is not.
  */
 
-export function openModelFiles(files, state, api) {
-  const list = Array.from(files || []), rvm = list.find((file) => /\.rvm$/i.test(file.name)), text = list.find((file) => ATTRIBUTE_FILE_NAME.test(file.name)), review = list.find((file) => REVIEW_FILE_NAME.test(file.name) || /\.xml$/i.test(file.name));
-  if (review && list.length > 1) return Promise.resolve(openModelFiles(list.filter((file) => file !== review), state, api)).then(() => api.importReview(review));
-  if (review) return api.importReview(review);
-  if (rvm) return api.loadRvmFile(rvm, text);
-  if (text && state.rvmFile) return api.loadRvmFile(state.rvmFile, text);
-  if (text) { state.statusText = `${text.name} is an attribute text: open its RVM first, or choose both files together`; return api.updateStatus(); }
-  return list.length ? api.loadStageFile(list[0]) : undefined;
+export async function openModelFiles(files, state, api, add = false) {
+  const list = Array.from(files || []), review = list.find((file) => REVIEW_FILE_NAME.test(file.name) || /\.xml$/i.test(file.name));
+  const texts = list.filter((file) => ATTRIBUTE_FILE_NAME.test(file.name)), models = list.filter((file) => file !== review && !texts.includes(file)), rvms = models.filter((file) => RVM_NAME.test(file.name)), [text] = texts;
+  if (!models.length && text) { await addText(text, state, api); if (!review) return undefined; }
+  const chosen = models.map((file) => ({ file, attributeText: !RVM_NAME.test(file.name) ? null : rvms.length === 1 ? text : texts.find((one) => stem(one) === stem(file)) })), used = chosen.map((one) => one.attributeText);
+  if (chosen.length && (!add || !state.model)) { const { file, attributeText } = chosen.shift(); await (RVM_NAME.test(file.name) ? api.loadRvmFile(file, attributeText) : api.loadStageFile(file)); }
+  if (chosen.length && state.model) await addModelFiles(chosen, state, api);
+  const spare = models.length ? texts.filter((one) => !used.includes(one)) : [];
+  if (spare.length) { state.statusText += `. Not used: ${spare.map((one) => one.name).join(', ')}, because no RVM chosen with it has that name`; api.updateStatus(); }
+  return review && api.importReview(review);
 }
+
+function addText(text, state, api) {
+  if (state.rvmFile && !state.added.length) return api.loadRvmFile(state.rvmFile, text);
+  state.statusText = `${text.name} is an attribute text: ${state.added.length ? 'choose it together with its RVM' : 'open its RVM first, or choose both files together'}`;
+  return api.updateStatus();
+}
+
+function stem({ name }) { return name.replace(/\.[^.]+$/, '').toLowerCase(); }
 
 // E3D writes the text as UTF-8, older PDMS exports in the code page of the PC.
 export async function readAttributeText(file) {
