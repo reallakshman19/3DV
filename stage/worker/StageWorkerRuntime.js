@@ -87,7 +87,7 @@ function runRvmBinaryJob(runtime, messages, job) {
   const renderPlan = buildDryRunRenderPlan(pipeline.stageModel, 'full');
   emit(runtime, messages, createStageWorkerMessage('STAGE_WORKER_STAGE_READY', { schema: pipeline.stageModel.schema, primitiveCount: pipeline.stageModel.primitives.length }));
   emit(runtime, messages, createStageWorkerMessage('STAGE_WORKER_PACKAGE_READY', { schema: manifest.schema, artifactCount: manifest.artifacts.length }));
-  return acceptedOutput(runtime, messages, pipeline.stageModel, manifest, renderPlan, job, { preflightSummary: preflight.summary, readerReport: pipeline.readerReport, nativeRecordLedger: pipeline.nativeRecordLedger, primitiveDecodeReport: pipeline.primitiveDecodeReport, rvmEvidenceValidation: pipeline.validation, ...uxmlFromRvm(pipeline.stageModel, job?.fileName || 'model.rvm') });
+  return acceptedOutput(runtime, messages, pipeline.stageModel, manifest, renderPlan, job, { preflightSummary: preflight.summary, readerReport: pipeline.readerReport, nativeRecordLedger: pipeline.nativeRecordLedger, primitiveDecodeReport: pipeline.primitiveDecodeReport, rvmEvidenceValidation: pipeline.validation, attributeJoin: pipeline.attributeJoin, ...uxmlFromRvm(pipeline.stageModel, job?.fileName || 'model.rvm') });
 }
 
 function acceptedOutput(runtime, messages, stageModel, manifest, renderPlan, job, extra = {}) {

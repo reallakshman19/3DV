@@ -1,9 +1,12 @@
 import { TYPE_MAP } from '../export/JsonViewerUxmlGeometry.js';
+import { supportFromAttributes } from '../parser/RvmAttributeText.js';
 
-// Turns an RVM StageModel (shapes and container names, no attributes) into a source model with route end points.
-// Every point comes from a shape's matrix and sizes. A box around a shape is never used as an end point.
+// Turns an RVM StageModel (shapes, container names and, if there is an attribute text, attributes) into a source model with
+// route end points. Every end point comes from a shape's matrix and sizes, never from a box around a shape.
+// Where the attributes state the ends, and most of them agree with the shapes, a part without clear shapes takes the stated ones.
+// A support has no such shape. Its point is always the stated one.
 const TYPED_NAME = /^\s*([A-Za-z]+)\s+\d+\s+of\s+(.+?)\s*$/;
-const TYPE_WORDS = Object.freeze({ TUBING: 'TUBI', INSTRUMENT: 'INST', ATTACHMENT: 'ATTA', FBLIND: 'FBLI' });
+const TYPE_WORDS = Object.freeze({ TUBING: 'TUBI', INSTRUMENT: 'INST', ATTACHMENT: 'ATTA', FBLIND: 'FBLI', BRAN: 'BRANCH' });
 const PARALLEL = Math.cos((0.5 * Math.PI) / 180);
 const GASKET_GAP_MM = 10; // E3D writes a gasket as an empty item. Its place is the gap between two faces, 3 mm in real files.
 const OWN_SIZE = Object.freeze(['PIPE', 'ELBOW', 'TEE', 'REDUCER', 'OLET']); // Their shapes show the size of the pipe. A flange or valve shows its rim.
@@ -17,28 +20,28 @@ export function buildRvmRouteSource(model) {
   const nodes = model.hierarchy.nodes, children = new Map(), shapes = new Map(), notExported = [];
   for (const node of nodes) push(children, node.parentId, node);
   for (const primitive of model.primitives) push(shapes, primitive.nodeId, primitive);
-  const branchNames = new Set(nodes.map((node) => TYPED_NAME.exec(node.name)?.[2]).filter((owner) => /^BRANCH\b/i.test(owner || '')).flatMap((owner) => [owner, owner.replace(/^BRANCH\s+/i, '')]));
-  const isBranch = (node) => { const typed = TYPED_NAME.exec(node.name); return typed ? /^BRANCH$/i.test(typed[1]) : branchNames.has(node.name.trim()) || /\/B\d+$/.test(node.name); };
+  const typeOf = typeReader(nodes), isBranch = (node) => typeOf(node).type === 'BRANCH';
   const items = [], branches = nodes.filter(isBranch), used = new Set();
   for (const branch of branches) {
     (shapes.get(branch.id) || []).forEach((shape) => used.add(shape.id));
     for (const shape of once(shapes.get(branch.id) || [])) {
       const piece = pieceOf(shape, toMm);
-      if (piece?.line) items.push({ id: `${shape.id}:route`, branch, name: `PIPE ${items.length + 1} of ${branch.name}`, word: 'PIPE', type: 'PIPE', shapeIds: [shape.id], pieces: [piece], tube: true });
+      if (piece?.line) items.push({ id: `${shape.id}:route`, branch, name: `PIPE ${items.length + 1} of ${branch.name}`, word: 'PIPE', type: 'PIPE', shapeIds: [shape.id], pieces: [piece], stated: {}, tube: true });
       else notExported.push({ nodeId: branch.id, name: branch.name, reason: `a ${shape.nativeKind} directly in the branch is not a straight pipe` });
     }
     for (const node of children.get(branch.id) || []) {
       const all = below(node, children).flatMap((n) => shapes.get(n.id) || []), different = once(all);
       all.forEach((shape) => used.add(shape.id));
-      const word = (TYPED_NAME.exec(node.name)?.[1] || '').toUpperCase(), type = TYPE_WORDS[word] || word;
-      items.push({ id: node.id, branch, name: node.name, word, type: TYPE_MAP[type] ? type : 'RIGID', typeKnown: Boolean(TYPE_MAP[type]), shapeIds: all.map((s) => s.id), pieces: different.map((s) => pieceOf(s, toMm)).filter(Boolean), corners: facetCorners(different, toMm) });
+      const { word, type } = typeOf(node);
+      items.push({ id: node.id, branch, name: node.name, word, attributes: node.attributes, stated: node.statedPoints || {}, type: TYPE_MAP[type] ? type : 'RIGID', typeKnown: Boolean(TYPE_MAP[type]), shapeIds: all.map((s) => s.id), pieces: different.map((s) => pieceOf(s, toMm)).filter(Boolean), corners: facetCorners(different, toMm) });
     }
   }
   const tolerance = joinTolerance(items), ends = endIndex(items, tolerance.mm);
   for (const item of items) locate(item, items, ends);
+  const stated = useStatedPoints(items, tolerance.mm);
   for (const branch of branches) locateBetween(items.filter((item) => item.branch === branch && !item.tube), tolerance.mm, items);
   splitPipesAtOlets(items);
-  const joins = joinEnds(items, tolerance.mm);
+  const joins = joinEnds(items, tolerance.mm), supports = placeSupports(items, tolerance.mm);
   setPipeSizes(items.filter((item) => item.start));
   const routed = [];
   for (const item of items) {
@@ -51,7 +54,17 @@ export function buildRvmRouteSource(model) {
   const tree = nodes.filter((node) => !itemIds.has(node.id)).map((node) => (isBranch(node) ? { ...node, kind: 'BRANCH', attributes: branchAttributes(node, items) } : { ...node, kind: node.kind || 'GROUP', attributes: node.attributes || {} }));
   return {
     model: { schema: model.schema, source: { ...model.source, units: 'mm', axes: { up: '+Z' }, joinCoincidentEnds: true }, hierarchy: { rootId: model.hierarchy.rootId, nodes: [...tree, ...routed] }, primitives: [], components: [], diagnostics: model.diagnostics },
-    notExported, joins: { ...joins, toleranceMm: tolerance.mm, numberStepMm: tolerance.stepMm },
+    notExported, joins: { ...joins, ...stated, ...supports, toleranceMm: tolerance.mm, numberStepMm: tolerance.stepMm },
+  };
+}
+
+// The type of a container, from its attributes or else from a name such as "VALVE 1 of BRANCH /X".
+export function typeReader(nodes) {
+  const branchNames = new Set(nodes.map((node) => TYPED_NAME.exec(node.name)?.[2]).filter((owner) => /^BRANCH\b/i.test(owner || '')).flatMap((owner) => [owner, owner.replace(/^BRANCH\s+/i, '')]));
+  return (node) => {
+    const named = TYPED_NAME.exec(node.name)?.[1] || (branchNames.has(node.name.trim()) || /\/B\d+$/.test(node.name) ? 'BRANCH' : '');
+    const word = String(node.attributes?.TYPE || named).toUpperCase();
+    return { word, type: TYPE_WORDS[word] || word };
   };
 }
 
@@ -131,7 +144,10 @@ function runsOf(item, touches) {
 function offLine(v, direction) { return add(v, direction, -dot(v, direction)); }
 
 function locate(item, items, touches) {
-  if (TYPE_MAP[item.type] === 'SUPPORT') { item.problem = 'a support in an RVM does not state its type or its point'; return; }
+  if (TYPE_MAP[item.type] === 'SUPPORT') {
+    item.problem = 'a support in an RVM does not state its type or its point. Open the attribute text (ATT) with the RVM';
+    return;
+  }
   const arcs = item.pieces.filter((piece) => !piece.line);
   if (TYPE_MAP[item.type] === 'ELBOW' && arcs.length === 1) {
     Object.assign(item, { start: arcs[0].a, end: arcs[0].b, startOut: arcs[0].outA, endOut: arcs[0].outB, centre: arcs[0].corner, od: 2 * arcs[0].ra });
@@ -154,6 +170,30 @@ function locate(item, items, touches) {
   const far = [leg.start, leg.end].sort((p, q) => size(sub(q.point, item.centre)) - size(sub(p.point, item.centre)))[0];
   Object.assign(item, { branchEnd: far.point, branchOut: unit(sub(far.point, item.centre)), branchOd: 2 * far.radius });
 }
+// An attribute text can leave out the zone that its points are measured from. The parts themselves show the shift: both ends of
+// a part must give the same one, and nine in ten parts must agree. Without that agreement no stated point is used.
+const AGREEMENT = 0.9;
+function useStatedPoints(items, tolerance) {
+  const shifts = items.filter((item) => item.start && item.stated.APOS && item.stated.LPOS).map((item) => shiftOf(item, tolerance)).filter(Boolean);
+  if (!shifts.length) return {};
+  const shift = [0, 1, 2].map((axis) => shifts.map((s) => s[axis]).sort((a, b) => a - b)[shifts.length >> 1]);
+  const agree = shifts.filter((s) => size(sub(s, shift)) <= tolerance).length, used = agree >= AGREEMENT * shifts.length;
+  const report = { statedPointsUsed: used, statedPartsCompared: shifts.length, statedPartsAgree: agree };
+  if (!used) return report;
+  for (const item of items) {
+    const { APOS, LPOS, POS } = Object.fromEntries(Object.entries(item.stated).map(([key, point]) => [key, add(point, shift)]));
+    if (TYPE_MAP[item.type] === 'SUPPORT' && POS) { item.support = POS; item.problem = undefined; }
+    if (item.support || !APOS || !LPOS || (item.start && (sameEnds(item, APOS, LPOS, tolerance) || sameEnds(item, LPOS, APOS, tolerance)))) continue;
+    if (size(sub(LPOS, APOS)) <= tolerance && !item.start) continue;
+    Object.assign(item, { start: APOS, end: LPOS, startOut: undefined, endOut: undefined, od: item.start ? item.od : null, note: undefined, problem: undefined });
+  }
+  return { ...report, statedShiftMm: shift };
+}
+function shiftOf({ start, end, stated }, tolerance) {
+  for (const [first, last] of [[stated.APOS, stated.LPOS], [stated.LPOS, stated.APOS]]) if (size(sub(sub(start, first), sub(end, last))) <= tolerance) return sub(start, first);
+  return null;
+}
+function sameEnds(item, first, last, tolerance) { return size(sub(item.start, first)) <= tolerance && size(sub(item.end, last)) <= tolerance; }
 // Two other parts already meet at this point.
 function liesOnPipe(ends) { return ends.some((a) => ends.some((b) => a.item !== b.item && a.item.typeKnown !== false && b.item.typeKnown !== false && dot(a.out, b.out) < -PARALLEL)); }
 
@@ -244,6 +284,21 @@ function joinEnds(items, tolerance) {
   return { joined, largestGapMm };
 }
 
+// The attribute text and the shapes round their numbers differently, so a support goes to the nearest point of its own branch's pipes.
+function placeSupports(items, tolerance) {
+  let supportsPlaced = 0, largestSupportMoveMm = 0;
+  for (const item of items.filter((other) => other.support)) {
+    const near = items.filter((pipe) => pipe.tube && pipe.branch === item.branch && pipe.start).map((pipe) => {
+      const along = sub(pipe.end, pipe.start), length = size(along), station = length ? dot(sub(item.support, pipe.start), along) / length : 0;
+      const point = station <= tolerance ? pipe.start : station >= length - tolerance ? pipe.end : add(pipe.start, along, station / length);
+      return { point, miss: size(sub(point, item.support)) };
+    }).sort((p, q) => p.miss - q.miss)[0];
+    if (!near || near.miss > 2 * tolerance) continue;
+    item.support = near.point; supportsPlaced += 1; largestSupportMoveMm = Math.max(largestSupportMoveMm, near.miss);
+  }
+  return supportsPlaced ? { supportsPlaced, largestSupportMoveMm } : {};
+}
+
 // Flanges, valves, gaskets and the like take the size of the pipe they are joined to. Without one, a flange has its
 // weld neck, and any other part is left without a size.
 function setPipeSizes(items) {
@@ -264,17 +319,25 @@ function setPipeSizes(items) {
 }
 
 const mm = (value) => Math.round(value * 1000) / 1000;
+// The attribute text gives points in the axes of the owner. All points of a UXML are in the axes of the model.
+const OWNER_POINT = /^([A-Z]?POS|POS[A-Z])$/;
+function withoutOwnerPoints(attributes) { return Object.fromEntries(Object.entries(attributes || {}).filter(([key]) => !OWNER_POINT.test(key))); }
 function sourceNode(item) {
-  const attributes = { TYPE: item.type, SOURCE_TYPE_WORD: item.word, SOURCE_SHAPE_IDS: item.shapeIds.join(' ') };
+  const attributes = { ...withoutOwnerPoints(item.attributes), TYPE: item.type, SOURCE_TYPE_WORD: item.word, SOURCE_SHAPE_IDS: item.shapeIds.join(' ') };
   if (item.typeKnown === false) attributes.TYPE_NOT_STATED = 'true';
   if (item.note) attributes.ROUTE_NOTE = item.note;
   if (item.start) { attributes.APOS = text(item.start); attributes.LPOS = text(item.end); if (item.od) attributes.OUTSIDE_DIAMETER_MM = mm(item.od); }
   if (item.centre) attributes.POS = text(item.centre);
   if (item.branchEnd) { attributes.BPOS = text(item.branchEnd); attributes.BRANCH_OD_MM = mm(item.branchOd); }
+  if (item.support) {
+    const { kind, gapMm } = supportFromAttributes(item.attributes);
+    Object.assign(attributes, { POS: text(item.support), SUPPORT_KIND: kind, SUPPORT_KIND_SOURCE: 'attribute text' });
+    if (gapMm !== null) attributes.SUPPORT_GAP_MM = gapMm;
+  }
   if (TYPE_MAP[item.type] === 'REDUCER' && item.outletOd) attributes.OUTLET_OD_MM = mm(item.outletOd);
   return { id: item.id, parentId: item.branch.id, name: item.name, path: `${item.branch.path}/${item.name}`, kind: item.type, componentIds: [], primitiveIds: item.shapeIds, attributes, diagnostics: [] };
 }
 function branchAttributes(branch, items) {
   const name = branch.name.replace(/^BRANCH\s+(?=\/)/i, '');
-  return { TYPE: 'BRANCH', NAME: name, ITEMS: String(items.filter((item) => item.branch === branch).length) };
+  return { ...withoutOwnerPoints(branch.attributes), TYPE: 'BRANCH', NAME: name, ITEMS: String(items.filter((item) => item.branch === branch).length) };
 }

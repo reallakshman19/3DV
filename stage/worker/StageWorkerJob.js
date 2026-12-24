@@ -26,6 +26,7 @@ export function createRvmBinaryWorkerJob(options = {}) {
     fileHash: options.fileHash || '',
     arrayBuffer: options.arrayBuffer,
     byteLength,
+    ...(options.attText ? { attText: String(options.attText) } : {}),
     createdAt: options.createdAt || new Date().toISOString(),
   };
 }
