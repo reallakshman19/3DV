@@ -22,6 +22,7 @@ import {
 } from '../../enrichment/selected-geometry-branch-helpers.js';
 import { rowNumber, rowValue } from '../../enrichment/selected-geometry-shared.js';
 import { detectUnitFromHeader, detectUnitFromText, normalizePressure } from '../../rvm-pcf-extract/RvmLineListUnitDetector.js';
+import { PIPE_SIZES, outsideDiameterForDn } from '../parser/PipeSizes.js';
 import { branchNameForNode, enrichmentStatus, lineKeyForBranch, lineKeySettings } from './StageEnrichmentLookup.js';
 
 export const STAGE_JSON_ENRICHED_ATTRIBUTES_SCHEMA = 'stage-json-enriched-attributes/v2';
@@ -35,19 +36,6 @@ const COMPONENT_KINDS = new Set([
 
 const WEIGHTED_COMPONENT_KINDS = new Set(['FLAN', 'FLANGE', 'VALV', 'VALVE', 'INST', 'TEE', 'REDU', 'REDUCER', 'ELBO', 'ELBOW', 'BEND', 'GASK', 'GASKET', 'OLET']);
 
-// [NPS inches, DN mm, outside diameter mm], from ASME B36.10M/B36.19M.
-const PIPE_SIZES = Object.freeze([
-  [0.125, 6, 10.3], [0.25, 8, 13.7], [0.375, 10, 17.1], [0.5, 15, 21.3], [0.75, 20, 26.7], [1, 25, 33.4],
-  [1.25, 32, 42.2], [1.5, 40, 48.3], [2, 50, 60.3], [2.5, 65, 73.0], [3, 80, 88.9], [3.5, 90, 101.6], [4, 100, 114.3],
-  [5, 125, 141.3], [6, 150, 168.3], [8, 200, 219.1], [10, 250, 273.0], [12, 300, 323.9],
-  [14, 350, 355.6], [16, 400, 406.4], [18, 450, 457.0], [20, 500, 508.0], [22, 550, 559.0], [24, 600, 610.0],
-  [26, 650, 660.0], [28, 700, 711.0], [30, 750, 762.0], [32, 800, 813.0], [34, 850, 864.0], [36, 900, 914.0],
-  [38, 950, 965.0], [40, 1000, 1016.0], [42, 1050, 1067.0], [44, 1100, 1118.0], [46, 1150, 1168.0], [48, 1200, 1219.0],
-]);
-const DN_TO_OD_MM = new Map(PIPE_SIZES.map(([, dn, od]) => [dn, od]));
-// Null for a diameter that is no pipe size. 1 % covers the rounding between inches and mm.
-export function dnForOutsideDiameter(od) { return PIPE_SIZES.find(([, , size]) => Math.abs(size - od) <= size / 100)?.[1] ?? null; }
-export function outsideDiameterForDn(dn) { return DN_TO_OD_MM.get(dn) ?? null; }
 const NPS_TO_DN = Object.fromEntries(PIPE_SIZES.map(([nps, dn]) => [nps, dn]));
 
 // Same column names as the piping class resolver reads.
@@ -160,7 +148,7 @@ function resolveBranchRecord(branchName, itemBore, config, pipingClassIndex, enr
   const schedule = rowValue(classRow, ['schedule', 'Schedule', 'SCHEDULE', 'SCH', 'Sch']);
   const pipeOdMm = firstFinite(
     rowNumber(classRow, ['od', 'OD', 'OD_MM', 'Outside Diameter', 'PIPE_OD']),
-    boreMm != null ? DN_TO_OD_MM.get(Math.round(boreMm)) ?? null : null,
+    boreMm != null ? outsideDiameterForDn(Math.round(boreMm)) : null,
   );
   // The shared resolver reports 0 from an 'override' when it finds nothing, so read both values from
   // the matched master row. A corrosion allowance of 0 in the master is real; a wall of 0 is not.

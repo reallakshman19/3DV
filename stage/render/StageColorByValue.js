@@ -6,7 +6,7 @@
  */
 
 import { TYPE_MAP, numeric } from '../export/JsonViewerUxmlGeometry.js';
-import { dnForOutsideDiameter } from './StageJsonEnrichmentEngine.js';
+import { dnForOutsideDiameter } from '../parser/PipeSizes.js';
 import { routePartsOf } from '../uxml/UxmlToStagedTree.js';
 
 // One hue, dark for low and light for high, checked as an ordered ramp against the dark canvas.

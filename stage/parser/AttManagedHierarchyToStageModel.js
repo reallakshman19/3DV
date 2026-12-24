@@ -1,5 +1,6 @@
 import { createEmptyRvmStageModel } from '../contracts/StageFactory.js';
 import { addStageDiagnostic } from '../contracts/StageDiagnostics.js';
+import { drawnDiameter } from './PipeSizes.js';
 
 export const ATT_MANAGED_HIERARCHY_TO_STAGE_MODEL_VERSION = '20260703-att-managed-hierarchy-to-stage-model-v3-fitting-recipes';
 
@@ -85,9 +86,9 @@ function buildComponentPrimitives(rawType, rawAttrs, nodeId, nextPrimId, sourceA
   const start = pointFromAttr(rawAttrs.APOS) || pointFromAttr(rawAttrs.POS);
   const end = pointFromAttr(rawAttrs.LPOS);
   const pos = pointFromAttr(rawAttrs.POS) || start || end;
-  const arriveRadius = boreRadiusMm(rawAttrs.ABORE) ?? boreRadiusMm(rawAttrs.OUTSIDE_DIAMETER_MM) ?? boreRadiusMm(rawAttrs.HBOR) ?? DEFAULT_RADIUS_MM;
-  const leaveRadius = boreRadiusMm(rawAttrs.LBORE) ?? boreRadiusMm(rawAttrs.OUTLET_OD_MM) ?? boreRadiusMm(rawAttrs.TBOR) ?? arriveRadius;
-  const branchRadius = boreRadiusMm(rawAttrs.BBORE) ?? boreRadiusMm(rawAttrs.BRANCH_OD_MM);
+  const arriveRadius = outsideRadius(rawAttrs.OUTSIDE_DIAMETER_MM, rawAttrs.ABORE) ?? outsideRadius(null, rawAttrs.HBOR) ?? DEFAULT_RADIUS_MM;
+  const leaveRadius = outsideRadius(rawAttrs.OUTLET_OD_MM, rawAttrs.LBORE) ?? outsideRadius(null, rawAttrs.TBOR) ?? arriveRadius;
+  const branchRadius = outsideRadius(rawAttrs.BRANCH_OD_MM, rawAttrs.BBORE);
   const radius = arriveRadius;
   const spanLen = start && end ? distance(start, end) : 0;
   const hasSpan = spanLen > MIN_SEGMENT_LENGTH_MM;
@@ -392,12 +393,10 @@ function pointFromAttr(value) {
   return [x, y, z].every(Number.isFinite) ? { x, y, z } : null;
 }
 
-function boreRadiusMm(value) {
-  if (value === undefined || value === null) return null;
-  const match = String(value).match(/[\d.]+/);
-  if (!match) return null;
-  const bore = Number.parseFloat(match[0]);
-  return Number.isFinite(bore) && bore > 0 ? bore / 2 : null;
+// Pipes are drawn at their outside diameter: DN 100 as 114.3 mm.
+function outsideRadius(statedOd, nominalSize) {
+  const diameter = drawnDiameter(statedOd, nominalSize);
+  return diameter ? diameter / 2 : null;
 }
 
 function plainAttributes(item) {
