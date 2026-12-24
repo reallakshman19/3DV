@@ -4,6 +4,7 @@ import { VALUE_MODES } from '../render/StageColorByValue.js';
 import { dnForOutsideDiameter } from '../parser/PipeSizes.js';
 import { metresPerUnit } from '../render/StageUnits.js';
 import { statedAttributes } from '../uxml/StatedProperties.js';
+import { withElbows } from '../uxml/PipingElbows.js';
 import { routePartsOf } from '../uxml/UxmlToStagedTree.js';
 import { sourcePoint } from './JsonViewerUxmlGeometry.js';
 import { lineFor } from './JsonViewerUxmlExport.js';
@@ -30,7 +31,7 @@ export function stageParts(model, uxml, enrichment, boxOf = () => null) {
   // A tree node may only hold a component, which is the part then.
   const holders = new Set([...found.values()].map((part) => part.component?.nodeId)), mm = (metresPerUnit(model.source?.units) || 0.001) * 1000, route = routeOf(uxml, model);
   const parts = [...found.values()].filter((part) => part.component || part.shapes.length || !holders.has(part.node.id)).map((part) => describePart(part, { byId, route, mm, enrichment, boxOf }));
-  const partOfSegment = new Map(parts.flatMap((part) => part.legs.map((leg) => [leg.componentId, part])));
+  const partOfSegment = new Map(parts.flatMap((part) => part.legs.flatMap((leg) => [leg.componentId, ...(leg.meta?.replaces || [])].map((id) => [id, part]))));
   for (const part of parts) if (part.type === 'Support') part.support = supportOf(part, route, partOfSegment);
   return parts;
 }
@@ -63,12 +64,13 @@ function sizeOf(leg) { return Number(leg.bore) > 0 ? Number(leg.bore) : dnForOut
 function scaled(point, mm) { return point && point.map((value) => value * mm); }
 
 // The segments of the route, found by the tree node or the shape they were made from.
-function routeOf(doc, model) {
+function routeOf(uxml, model) {
+  const doc = uxml && withElbows(uxml);
   const legs = new Map(), shapes = new Map(), supports = new Map(), points = new Map((doc?.anchors || []).map(({ id, point }) => [id, [point.x, point.y, point.z]])), { sourceIdOf, ownerOf } = routePartsOf(doc, model);
   for (const segment of doc?.segments || []) {
     const a = points.get(segment.startAnchorId), b = points.get(segment.endAnchorId), owner = ownerOf(segment);
-    // An elbow states the length of its arc. Anything else is as long as the way between its ends.
-    const leg = { ...segment, lengthMm: segment.length > 0 && segment.lengthUnit === 'MM' ? segment.length : a && b ? Math.hypot(...a.map((value, i) => value - b[i])) : 0, middle: a && b ? a.map((value, i) => (value + b[i]) / 2) : null };
+    // An elbow is as long as its arc: the length our own UXML states for it is the way between its ends. Anything else is as long as that way.
+    const { arc, bendRadiusMm } = segment.meta || {}, leg = { ...segment, lengthMm: arc?.sweepRad > 0 && bendRadiusMm > 0 ? arc.sweepRad * bendRadiusMm : segment.length > 0 && segment.lengthUnit === 'MM' ? segment.length : a && b ? Math.hypot(...a.map((value, i) => value - b[i])) : 0, middle: a && b ? a.map((value, i) => (value + b[i]) / 2) : null };
     legs.set(owner, [...(legs.get(owner) || []), leg]);
   }
   for (const item of (doc?.sources || []).flatMap((source) => source.items || [])) for (const shape of String(item.attributes?.SOURCE_SHAPE_IDS || '').split(' ')) if (shape) shapes.set(shape, legs.get(item.id) || []);

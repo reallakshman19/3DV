@@ -1,12 +1,14 @@
 import { certainHost } from '../../vendor/uxml-axes/uxml-axes.mjs';
 import { TYPE_MAP, distance, sourcePoint } from '../export/JsonViewerUxmlGeometry.js';
+import { withElbows } from './PipingElbows.js';
 
 // Rebuilds the staged tree from a UXML document, so the existing shape builder can draw it.
 // Points always come from the anchors. The source items give names, order and other attributes only.
 const TYPES = Object.freeze({ PIPE: 'PIPE', ELBOW: 'ELBO', TEE: 'TEE', FLANGE: 'FLAN', VALVE: 'VALV', GASKET: 'GASK', REDUCER: 'REDU', OLET: 'OLET', RIGID: 'RIGID', SUPPORT: 'SUPPORT' });
 const POINT_KEYS = ['APOS', 'LPOS', 'POS', 'BPOS'], KNOWN_KINDS = ['REST', 'GUIDE', 'LINESTOP', 'ANCHOR', 'SPRING'];
 
-export function stagedTreeFromUxml(doc) {
+export function stagedTreeFromUxml(uxml) {
+  const doc = withElbows(uxml);
   const items = doc.sources.flatMap((source) => source.items || []);
   const points = routePoints(doc), used = new Set();
   const roots = items.length ? treeOfItems(items.filter(stillThere(doc, points)), points, used, supportKinds(doc)) : [];
@@ -32,7 +34,8 @@ function itemsOfNodes(doc, model) {
 
 // Which part of the route a tree node stands for: sourceIdOf(node) is the ownerOf(segment) of its segments. Parts without a
 // source item have the id of their component.
-export function routePartsOf(doc, model) {
+export function routePartsOf(uxml, model) {
+  const doc = uxml && withElbows(uxml);
   const ids = new Map(doc ? itemsOfNodes(doc, model).map(([node, item]) => [node.id, item.id]) : []), owners = new Map((doc?.segments || []).map((segment) => [segment.componentId, ownerOf(segment)]));
   return { ownerOf, sourceIdOf: (node) => ids.get(node?.id) ?? owners.get(node?.attributes?.UXML_COMPONENT_ID) };
 }
@@ -43,6 +46,7 @@ function ownerOf(segment) { return segment.meta?.sourceStageNodeId || segment.co
 function routePoints(doc) {
   const anchor = new Map(doc.anchors.map((a) => [a.id, a.point])), portAnchor = new Map(doc.ports.map((p) => [p.id, p.anchorId])), parts = new Map(), sizeAt = new Map(), owners = new Map();
   // Some apps state the diameters on the component. That of a flange, a valve or an olet may be the one of its own body, so it is left out.
+  const components = new Map(doc.components.map((c) => [c.id, c])), placeOf = new Map(doc.anchors.map((a) => [`${a.componentId} ${a.role}`, a.point]));
   const geometry = new Map(doc.components.map((c) => [c.id, /^(PIPE|ELBOW|TEE|REDUCER)$/.test(c.type) ? c.derived?.engineeringGeometry || {} : {}]));
   for (const s of doc.segments) {
     const a = s.startAnchorId ?? portAnchor.get(s.startPortId), b = s.endAnchorId ?? portAnchor.get(s.endPortId), owner = ownerOf(s);
@@ -66,6 +70,9 @@ function routePoints(doc) {
         const uses = new Map(); for (const x of list) for (const id of [x.a, x.b]) uses.set(id, (uses.get(id) || 0) + 1);
         const start = list.find((x) => uses.get(x.a) === 1) || first, end = list.find((x) => uses.get(x.b) === 1) || list.at(-1);
         row.APOS = anchor.get(start.a); row.LPOS = anchor.get(end.b);
+        // The piping form has a segment for the run only. The branch is two points of the component: its centre and its branch end.
+        const { componentId } = first.s, branchEnd = /^TEE/.test(first.s.type || '') && placeOf.get(`${componentId} BP`);
+        if (branchEnd) { row.BPOS = branchEnd; row.POS = placeOf.get(`${componentId} CP`); row.legSize = { bore: components.get(componentId)?.branchBore, od: stated.branchOdMm }; }
       }
     }
     const corner = first.s.meta?.sourceCornerMm;

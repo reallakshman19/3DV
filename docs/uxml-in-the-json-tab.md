@@ -77,8 +77,18 @@ of each pipe:
 3. else the size as it stands, when it is no size of that table;
 4. else 50 mm, for a part without any size.
 
+A tee in the `piping-adapter/v1` form has a segment for its run only. Its branch is drawn from the points `CP` and `BP`, and left
+out when the file does not state them.
+
 Flanges, valves and gaskets are drawn in proportion to the pipe, not to a standard. What the viewer adds this way is for drawing
 only: the UXML still says no outside diameter where the source states none. The table is in `stage/parser/PipeSizes.js`.
+
+## Elbows of the piping form
+
+A `piping-adapter/v1` file states an elbow by its two ends and its corner, without a segment, and its pipes run on to the corner.
+The viewer draws and lists the elbow, and ends the pipes at it (`stage/uxml/PipingElbows.js`). The file keeps its own form: Save
+UXML, UXML for CII and the drawn UXML route are as they were. A pipe that only stood for the way from an end to the corner is not
+shown on its own.
 
 ## Tools taken over from the two deleted tabs
 
