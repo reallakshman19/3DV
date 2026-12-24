@@ -191,7 +191,7 @@ function toggleUxmlOverlay(what, handles, state) {
 }
 
 function acceptModel(model, sourceName, state, statusText = `Loaded ${sourceName}`) {
-  const validation = validateRvmStageModel(model); state.sourceFileName = sourceName; state.previewDiagnostics = []; state.previewFitPending = true;
+  const validation = validateRvmStageModel(model); state.sourceFileName = sourceName; state.previewDiagnostics = []; state.previewFitPending = true; state.treeFolded = null;
   if (!validation.valid) return rejectModel(validation.errors, state); state.model = model; state.selectedRef = defaultSelection(model); state.selectedRefs = state.selectedRef ? [state.selectedRef] : []; state.validationErrors = []; state.activePanel = 'properties'; state.statusText = statusText; 
   import('../stage/render/StagePreviewObjectSearch.js').then(m => { state.searchIndex = m.buildJsonSearchIndex(model); });
   return true;
@@ -219,7 +219,7 @@ function applyPreviewSelection(refs, handles, state, reveal = null) {
   if (state.previewRenderer) { Object.assign(state.previewRenderer, { selectedRef: state.selectedRef, selectedRefs: state.selectedRefs }); updateStagePreviewSelection(state.previewRenderer, state.model); }
   state.statusText = refs.length > 1 ? `Selected ${refs.length} items` : refs.length ? `Selected ${refs[0].type} ${refs[0].id}` : 'Selection cleared';
   renderSidePanels(handles, state);
-  if (reveal && !revealHierarchyRow(handles.hierarchyList, treeItemRef(state.model, reveal))) { state.statusText += ' (not in the current tree search or filter)'; updateStatus(handles, state); }
+  if (reveal && !revealHierarchyRow(handles.hierarchyList, treeItemRef(state.model, reveal), state.treeFolded)) { state.statusText += ' (not in the current tree search or filter)'; updateStatus(handles, state); }
 }
 // A 3D click selects the item the part belongs to; Alt-click selects the part itself.
 function selectPicked({ additive, partOnly, ...picked }, handles, state) {

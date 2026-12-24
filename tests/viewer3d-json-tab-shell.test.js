@@ -9,6 +9,7 @@ const files = [
   'tabs/viewer3d-json-tab-renderer.js',
   'stage/ui/JsonViewerShell.js',
   'stage/ui/JsonViewerHierarchyTree.js',
+  'stage/ui/JsonViewerTreeFolding.js',
   'stage/ui/JsonViewerPropertiesPanel.js',
   'stage/ui/JsonViewerDiagnosticsPanel.js',
   'stage/ui/RvmUiHandoff.js',

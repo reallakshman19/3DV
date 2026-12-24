@@ -180,7 +180,7 @@ export function createJsonViewerShell(root) {
   const treeFilterInput = el('input', 'json-viewer-tree-filter', '');
   treeFilterInput.type = 'search'; treeFilterInput.placeholder = 'Search components, nodes, tags...';
   const componentFilters = el('div', 'json-viewer-filter-row', '');
-  componentFilters.append(filterButton('All', 'all', true), filterButton('Components', 'components', false), filterButton('Hidden', 'hidden', false), filterButton('Tagged', 'tagged', false), filterButton('Selected', 'selected', false));
+  componentFilters.append(filterButton('All', 'all', true), filterButton('Components', 'components', false), filterButton('Hidden', 'hidden', false), filterButton('Tagged', 'tagged', false), filterButton('Selected', 'selected', false), button('json-viewer-filter-chip', 'Fold all', 'tree-fold-all'), button('json-viewer-filter-chip', 'Unfold all', 'tree-unfold-all'));
   const hiddenList = el('div', 'json-viewer-hidden-list', '');
   const hierarchyList = el('div', 'json-viewer-hierarchy-list', ''); hierarchyList.setAttribute('role', 'tree');
   const leftResize = el('div', 'json-viewer-panel-resizer is-left', '');

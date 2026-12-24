@@ -286,7 +286,7 @@
   flex: 1 1 0;
   min-height: 140px;
   margin-right: 5px; /* Room for the resize grip beside the scrollbar. */
-  padding: 4px 2px 8px 8px;
+  padding: 4px 2px 8px 4px;
   overflow: hidden auto;
   scrollbar-width: thin;
   scrollbar-color: rgba(148, 163, 184, 0.45) transparent;
@@ -301,6 +301,34 @@
 
 .json-viewer-tree-item.is-hidden-row { opacity: 0.45; }
 .json-viewer-tree-item > .json-viewer-tree-checkbox { margin: 6px 0 0; }
+
+.json-viewer-tree-fold {
+  flex: none;
+  width: 16px;
+  height: 26px;
+  margin-right: -2px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+
+button.json-viewer-tree-fold { display: grid; place-items: center; color: #9fb3c8; cursor: pointer; }
+button.json-viewer-tree-fold:hover { color: #ffffff; }
+button.json-viewer-tree-fold::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border: solid currentColor;
+  border-width: 0 2px 2px 0;
+  transform: translateY(-1px) rotate(45deg);
+}
+.json-viewer-tree-item:has(> .json-viewer-tree-row[aria-expanded='false']) > .json-viewer-tree-fold::before { transform: translateX(-1px) rotate(-45deg); }
+
+.json-viewer-hierarchy-list:not(.is-filtered, .is-searched) > .is-folded-away { display: none; }
+.json-viewer-hierarchy-list:not(.is-filtered, .is-searched) > .has-selected-below > .json-viewer-tree-row { border: 1px dashed rgba(96, 165, 250, 0.7); }
+.is-filtered .json-viewer-tree-fold,
+.is-searched .json-viewer-tree-fold { display: none; }
+.json-viewer-filter-chip[data-action='tree-fold-all'] { margin-left: auto; }
 
 /* A found or filtered row stands without its parents: no indent, and its whole name. */
 .is-filtered > .json-viewer-tree-item,
