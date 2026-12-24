@@ -174,7 +174,7 @@ function updateStatus(handles, state) {
   handles.objectsText.textContent = `objects: ${(state.renderPlan?.entries || []).filter((entry) => entry.output !== 'hidden').length}`;
   const stats = state.visibilityStats || visibilityStats(state.previewRenderer);
   handles.visibleText.textContent = `visible: ${stats.visible || 0}/${stats.total || 0}`;
-  handles.hiddenText.textContent = `hidden: ${stats.hidden || 0}`;
+  handles.hiddenText.textContent = `hidden: ${stats.hidden || 0}`; handles.seeThroughButton.classList.toggle('is-active', state.visibility.seeThrough);
   handles.clipText.textContent = state.clipResult?.summary || clipSummary(state.clip);
   handles.tagText.textContent = `tags: ${tagOverlaySummary(reviewTags(state), state.tagDraft)}`;
   handles.unitsText.textContent = `units: ${model?.source?.units || 'mm'}`;

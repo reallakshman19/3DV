@@ -1,9 +1,10 @@
 import { fitStagePreviewToSelection } from '../render/StageThreePreviewRenderer.js';
 import { clipSummary, createNextClipState } from '../render/StagePreviewClipTools.js';
-import { createHiddenTest, createNextVisibilityState, refFromKey } from '../render/StagePreviewVisibilityTools.js';
+import { createHiddenTest, createNextVisibilityState, refFromKey, stageRefKey } from '../render/StagePreviewVisibilityTools.js';
 import { filterHierarchyRows } from './JsonViewerHierarchyTree.js';
 import { foldAllHierarchyRows, foldHierarchyRow, onTreeArrowKey, treeRowDepth } from './JsonViewerTreeFolding.js';
 import { addToSelection, removeFromSelection, toggleSelection } from './JsonViewerSelection.js';
+import { runListAction } from './JsonViewerListActions.js';
 import { createReviewActions } from './JsonViewerReviewActions.js';
 import { updateJsonViewerEnrichmentTokens } from './JsonViewerEnrichmentPanel.js';
 import { updateClipPanel } from './JsonViewerToolsPanels.js';
@@ -59,7 +60,8 @@ export function createJsonViewerInteractionController(handles, state, api) {
     if (action === 'clear-selection') return clearSelection(state, api);
     if (action === 'toggle-left-panel' || action === 'toggle-right-panel') return togglePanel(handles, action);
     if (action.startsWith('enrich-')) return handleEnrichmentAction(action, state, api);
-    if (applyVisibilityAction(action, state, api)) return;
+    if (action === 'see-through') return toggleSeeThrough(state, api);
+    if (applyVisibilityAction(action, state, api) || runListAction(action, state, api)) return;
     if (CLIP_ACTIONS.has(action)) return applyClipAction(action, state, api);
     if (review.run(action)) return;
     if (action === 'tree-fold-all' || action === 'tree-unfold-all') return foldAll(action === 'tree-fold-all', handles, state, api);
@@ -234,6 +236,13 @@ function foldAll(fold, handles, state, api) {
 function setPanel(panel, api) { api.setPanel(panel); api.renderSidePanels(); }
 function clearSelection(state, api) { api.recordUndo(); api.applyPreviewSelection([]); }
 function applyVisibilityAction(action, state, api) { const command = VISIBILITY_ACTIONS[action]; if (!command) return false; if (!state.model) return status('Visibility: load a model first', state, api); const refs = selectionRefs(state); if (command !== 'show-all' && !refs.length) return status('Visibility: select a row or object first', state, api); changeVisibility(command, refs, command === 'show-all' ? 'Visibility: show all' : `Visibility: ${command} ${refs.length === 1 ? `${refs[0].type} ${refs[0].id}` : `${refs.length} selected items`}`, state, api); return true; }
+// On for the selection. Pressed again for the same parts, or with nothing selected, it ends.
+function toggleSeeThrough(state, api) {
+  const refs = selectionRefs(state).filter((ref) => ref.type !== 'root'), { seeThrough, isolateKeys } = state.visibility, same = refs.every((ref) => isolateKeys.has(stageRefKey(ref)));
+  if (seeThrough && same) return changeVisibility('clear-isolate', [], 'See-through ended', state, api);
+  if (!state.model || !refs.length) return status(`See-through: ${state.model ? 'select the parts that shall stay solid' : 'load a model'} first`, state, api);
+  return changeVisibility('see-through', refs, `See-through: everything but ${refs.length} item${refs.length === 1 ? '' : 's'}`, state, api);
+}
 function selectionRefs(state) { return state.selectedRefs?.length ? state.selectedRefs : state.selectedRef ? [state.selectedRef] : []; }
 function toggleObjectVisibility(state, ref, api) { const hidden = createHiddenTest(state.visibility, state.model)(ref); changeVisibility(hidden ? 'unhide' : 'hide', ref, `${hidden ? 'Unhidden' : 'Hidden'} ${ref.type} ${ref.id}`, state, api); }
 function changeVisibility(command, refs, statusText, state, api) { api.recordUndo(); state.visibility = createNextVisibilityState(state.visibility, command, refs, state.model); state.statusText = statusText; api.syncPreviewTools(); api.renderSidePanels(); }

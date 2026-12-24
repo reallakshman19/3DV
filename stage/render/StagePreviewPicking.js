@@ -46,7 +46,8 @@ function stagePreviewHit(rendererState, clientX, clientY) {
   const raycaster = new THREE.Raycaster();
   raycaster.params.Line.threshold = Math.max((rendererState.cameraControls?.radius || 1) * 0.01, 0.02);
   raycaster.setFromCamera(pointer, rendererState.camera);
-  return raycaster.intersectObjects(rendererState.rootGroup.children, true).find((hit) => isHitShown(rendererState, hit)) || null;
+  const hits = raycaster.intersectObjects(rendererState.rootGroup.children, true).filter((hit) => isHitShown(rendererState, hit));
+  return hits.find((hit) => !hit.object.userData.seeThrough) || hits[0] || null; // A click goes through see-through parts to what stands behind.
 }
 
 // The raycaster also returns hidden meshes and points cut away by clipping, which the user cannot see.

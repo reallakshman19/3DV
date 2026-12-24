@@ -41,7 +41,7 @@ const NO_LINE = 'No line number';
 
 export function buildStageColoring(model, renderPlan, mode, enrichment, uxml = null) {
   if (!model || !(VALUE_MODES[mode] || ['componentType', 'lineNo', 'status'].includes(mode))) return null;
-  const sizes = mode === 'size' ? sizesFromUxml(uxml) : new Map();
+  const sizes = mode === 'size' ? sizesFromUxml(uxml, model) : new Map();
   const nodesById = new Map((model.hierarchy?.nodes || []).map((node) => [node.id, node]));
   const componentsById = new Map((model.components || []).map((component) => [component.id, component]));
   const byOwner = new Map(), groups = new Map(), groupByEntry = new Map();
@@ -81,15 +81,20 @@ function partNode(node, nodesById) {
 }
 
 function describe(mode, component, ownNode, nodesById, enrichment, shape) {
-  const node = partNode(ownNode, nodesById), enriched = component?.enrichedAttributes || node?.enrichedAttributes;
+  const { node, group } = partKind(component, ownNode, nodesById), enriched = component?.enrichedAttributes || node?.enrichedAttributes;
   if (VALUE_MODES[mode]) {
     const value = VALUE_MODES[mode].read({ enriched, node, ...shape }) ?? null;
     return [value === null ? VALUE_MODES[mode].none : String(value), GREY, value];
   }
   if (mode === 'status') return STATUS_GROUPS[enrichmentStatus(enriched)];
   if (mode === 'lineNo') return [enriched?.lineNo || (node && lineKeyForBranch(branchNameForNode(node, nodesById), enrichment)) || NO_LINE, GREY];
-  if (isBranch(node)) return TYPE_GROUPS[0];
-  return TYPE_BY_KIND.get(String(component?.semanticType || '').toUpperCase()) || TYPE_BY_KIND.get(String(node?.kind || '').toUpperCase()) || OTHER_TYPE;
+  return group;
+}
+
+// The part that a component, or a shape in this node, belongs to, and its type: [label, color]. isPart: the node itself is one.
+export function partKind(component, ownNode, nodesById) {
+  const node = partNode(ownNode, nodesById), byKind = (kind) => TYPE_BY_KIND.get(String(kind || '').toUpperCase());
+  return { node, isPart: Boolean(byKind(ownNode?.kind)), group: isBranch(node) ? TYPE_GROUPS[0] : byKind(component?.semanticType) || byKind(node?.kind) || OTHER_TYPE };
 }
 
 function orderGroups(mode, groups) {

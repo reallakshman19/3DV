@@ -25,7 +25,7 @@ export function createReviewKept(items, before) { return { items, rev: '', ready
 export function captureReviewView(state) {
   const { previewRenderer: preview, visibility, clip } = state, selected = state.selectedRefs.filter((ref) => ref.type !== 'root').map(stageRefKey);
   const canvas = preview.renderer.domElement;
-  const view = { camera: stagePreviewCameraView(preview), aspect: canvas.width / Math.max(canvas.height, 1), projection: state.projectionMode, clip: { ...clip }, hiddenKeys: [...visibility.hiddenKeys], isolateKeys: [...visibility.isolateKeys],
+  const view = { camera: stagePreviewCameraView(preview), aspect: canvas.width / Math.max(canvas.height, 1), projection: state.projectionMode, clip: { ...clip }, hiddenKeys: [...visibility.hiddenKeys], isolateKeys: [...visibility.isolateKeys], ...(visibility.seeThrough ? { seeThrough: true } : {}),
     selectedKeys: selected, colorBy: state.colorBy, explode: explodeOf(preview) };
   return { view, image: captureStagePreviewImage(preview), names: labelsForKeys(state.model, [...view.hiddenKeys, ...view.isolateKeys, ...selected]) };
 }
@@ -34,7 +34,7 @@ function explodeOf(preview) { return { factor: preview.explodeFactor || 0, axis:
 
 // Each of these steps draws the model, so only what differs is set.
 export function showReviewView(view, handles, state, api) {
-  state.visibility = { hiddenKeys: new Set(view.hiddenKeys), isolateKeys: new Set(view.isolateKeys) };
+  state.visibility = { hiddenKeys: new Set(view.hiddenKeys), isolateKeys: new Set(view.isolateKeys), seeThrough: Boolean(view.seeThrough && view.isolateKeys.length) };
   state.clip = { ...createStageClipState(), ...view.clip };
   const explode = explodeOf(state.previewRenderer);
   if (state.projectionMode !== view.projection) showProjection(view.projection, handles, state);

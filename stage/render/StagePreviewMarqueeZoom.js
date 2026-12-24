@@ -75,7 +75,7 @@ function depthPointInRect(rendererState, rect) {
   const bounds = renderer.domElement.getBoundingClientRect();
   const found = [];
   for (const object of rootGroup.children) {
-    if (object.visible === false) continue;
+    if (object.visible === false || object.userData.seeThrough) continue;
     const point = new THREE.Box3().setFromObject(object).getCenter(new THREE.Vector3());
     const ndc = point.clone().project(camera);
     const x = bounds.left + (ndc.x + 1) / 2 * bounds.width, y = bounds.top + (1 - ndc.y) / 2 * bounds.height;
