@@ -767,7 +767,7 @@ function renderMasterTab(masterKey, local) {
         <div class="rvm-master-field-map" style="margin-top:1rem;background:#1e2025;padding:12px;border:1px solid #333;border-radius:6px;">
           <div class="rvm-master-section-title" style="color:#fbbf24;margin-bottom:8px;">LINE NO. KEY REGEX (OPTIONAL)</div>
           <div style="font-size:11px;color:#8ab;margin-bottom:8px;">
-            Regex + group used to derive the Line No. Key (e.g. <code>S8810101</code>) from the Branch name. Leave blank to use the built-in pattern &mdash; a position-independent scan already handles variants like <code>S-8810101</code> and <code>/ASIM-88-1885-...</code>.
+            Regex + group used to derive the Line No. Key (e.g. <code>S1234101</code>) from the Branch name. Leave blank to use the built-in pattern &mdash; a position-independent scan already handles variants like <code>S-1234101</code> and <code>/AREA-10-1000-...</code>.
           </div>
           <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
             <input type="text" id="cfg-linekey-regex" value="${esc(localStorage.getItem('rvm_pcf_line_key_regex') || '')}" style="padding:4px;background:#111;color:#fff;border:1px solid #444;border-radius:4px;min-width:320px;" placeholder="Regex for line-no key token (capturing group)">

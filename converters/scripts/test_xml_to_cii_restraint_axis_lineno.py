@@ -47,11 +47,11 @@ class TestRestraintAxisMap(unittest.TestCase):
 
 class TestElementLineNumberField(unittest.TestCase):
     def test_branch_name_length_prefixed(self):
-        name = '/ASIM-1885-10"-S8810101-91261M7-HC/B1'
+        name = '/AREA-1000-10"-S1234101-12345X6-HC/B1'
         field = X._element_line_number_field(name)
         # Length prefix is the character count (37) followed by the name.
         self.assertIn("37 " + name, field)
-        self.assertTrue(field.strip().startswith("37 /ASIM"))
+        self.assertTrue(field.strip().startswith("37 /AREA"))
         # Field width matches the empty A100 column so columns stay aligned.
         self.assertEqual(len(field), len(X.ELEMENT_BLOCK_LONG_ZERO_LINE))
 

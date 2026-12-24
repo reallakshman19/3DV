@@ -13,10 +13,10 @@ import xml_to_cii2019_master_addon as ADDON
 TINY_XML = """<?xml version="1.0"?>
 <PipeStressExport xmlns="http://aveva.com/pipeStress116.xsd">
  <Pipe><FullName>/X</FullName>
-  <Branch><Branchname>/ASIM-1885-10"-S8810101-91261M7-HC/B1</Branchname>
+  <Branch><Branchname>/AREA-1000-10"-S1234101-12345X6-HC/B1</Branchname>
    <Node><NodeNumber>10</NodeNumber><NodeName>PS-1</NodeName><OutsideDiameter>273</OutsideDiameter><Position>150510.00 42980.00 100003.00</Position></Node>
   </Branch>
-  <Branch><Branchname>/ASIM-88-1885-6"-S8810111-91261M7-HC/B1</Branchname>
+  <Branch><Branchname>/AREA-10-1000-6"-S1234111-12345X6-HC/B1</Branchname>
    <Node><NodeNumber>20</NodeNumber><NodeName>PS-2</NodeName><OutsideDiameter>168.3</OutsideDiameter></Node>
   </Branch>
  </Pipe>
@@ -28,13 +28,13 @@ PCLASS = [
     {"Piping Class": "13421", "convertedBore": 150, "Wall thickness": "7.11", "Corrosion": "1", "Material_Name": "ASTM A106-B", "Rating": "300"},
 ]
 MATMAP = [{"code": "106", "material": "A106-B"}]
-LINELIST = [{"ColumnX1": "S8810101", "pipingClass": "13421", "rating": "150"}]
-PROCESS_LINELIST = [{"ColumnX1": "S8810101", "t2": "177.3", "t3": "5"}]
+LINELIST = [{"ColumnX1": "S1234101", "pipingClass": "13421", "rating": "150"}]
+PROCESS_LINELIST = [{"ColumnX1": "S1234101", "t2": "177.3", "t3": "5"}]
 STAGED_JSON = [
     {
-        "name": "/ASIM-1885-10\"-S8810101-91261M7-HC/B1",
+        "name": "/AREA-1000-10\"-S1234101-12345X6-HC/B1",
         "type": "BRANCH",
-        "attributes": {"NAME": "/ASIM-1885-10\"-S8810101-91261M7-HC/B1"},
+        "attributes": {"NAME": "/AREA-1000-10\"-S1234101-12345X6-HC/B1"},
         "children": [
             {
                 "name": "SUPPORT PS-1",
@@ -62,9 +62,9 @@ class TestAddon(unittest.TestCase):
 
     def test_line_key_variants_and_bore(self):
         rows = self._enrich()
-        self.assertEqual(rows[0]["lineNoKey"], "S8810101")
+        self.assertEqual(rows[0]["lineNoKey"], "S1234101")
         self.assertEqual(rows[0]["bore_mm"], 250)            # 10" -> DN250
-        self.assertEqual(rows[1]["lineNoKey"], "S8810111")   # extra-prefix variant
+        self.assertEqual(rows[1]["lineNoKey"], "S1234111")   # extra-prefix variant
         self.assertEqual(rows[1]["bore_mm"], 150)            # 6" -> DN150
 
     def test_class_from_linelist_then_class_bore_master(self):
@@ -89,7 +89,7 @@ class TestAddon(unittest.TestCase):
         xml.write_text(
             '<?xml version="1.0"?>'
             '<PipeStressExport xmlns="http://aveva.com/pipeStress116.xsd"><Pipe>'
-            '<Branch><Branchname>/ASIM-1885-10"-S8810101-91261M7-HC/B1</Branchname>'
+            '<Branch><Branchname>/AREA-1000-10"-S1234101-12345X6-HC/B1</Branchname>'
             '<Node><NodeNumber>10</NodeNumber><OutsideDiameter>273</OutsideDiameter></Node>'
             '<Node><NodeNumber>20</NodeNumber><OutsideDiameter>273</OutsideDiameter></Node>'
             '</Branch></Pipe></PipeStressExport>', encoding="utf-8")
@@ -104,8 +104,8 @@ class TestAddon(unittest.TestCase):
         self.assertEqual(sc["by_node"]["20"]["CA4"], "9.27")  # keyed by to-node for merge
 
     def test_branch_without_linelist_uses_approx_class(self):
-        # S8810111 has no line-list row; class must come from a known-class token
-        # (91261M7 is NOT a known class and must be rejected -> stays unresolved).
+        # S1234111 has no line-list row; class must come from a known-class token
+        # (12345X6 is NOT a known class and must be rejected -> stays unresolved).
         rows = self._enrich()
         self.assertIsNone(rows[1]["pipingClass"])
         self.assertTrue(rows[1]["needs_review"])

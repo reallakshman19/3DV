@@ -26,7 +26,7 @@ function _looksLikeLineKeyToken(value) {
   const text = _toText(value).trim();
   if (!text) return false;
   if (_looksLikeNpsSizeToken(text)) return false;
-  // Project line keys commonly look like S8810105, D8810386, etc. Require both
+  // Project line keys commonly look like S1234105, D1234386, etc. Require both
   // letters and at least four consecutive digits so material/spec tokens such as
   // CS, PL, HC, or 12345X6 are not accidentally treated as line keys.
   return /^(?=.*[A-Za-z])(?=.*\d{4,})[A-Za-z][A-Za-z0-9_./]*$/i.test(text);
@@ -37,7 +37,7 @@ function _autoShiftedLineKeyFromTokens(tokens, configuredParts) {
   const configured = _toText(configuredParts).trim();
   // Only rescue the legacy default case where token 4 has become the NPS size
   // because the branch contains an inserted discipline/service token, e.g.:
-  // /ASIM-1885-PL-10"-CS-S8810105-01/B2
+  // /AREA-1000-PL-10"-CS-S1234105-01/B2
   if (!_looksLikeNpsSizeToken(configured)) return '';
   for (let index = 4; index < tokens.length; index += 1) {
     const token = tokens[index];
@@ -93,7 +93,7 @@ export function deriveLineKeyFromBranchName(branchName, config) {
 
   // Regex is an explicit user override and must take precedence over token fallback.
   // Otherwise a configured regex cannot fix shifted branch formats such as:
-  // /ASIM-1885-PL-10"-CS-S8810105-01/B2, where token 4 is the size, not the line key.
+  // /AREA-1000-PL-10"-CS-S1234105-01/B2, where token 4 is the size, not the line key.
   const byRegex = _regexGroup(text, linelist.branchNameRegex, linelist.lineNoGroup || 1);
   if (byRegex) return byRegex;
 

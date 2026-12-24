@@ -76,7 +76,7 @@ def test_final_xml_enrichment_sets_ins_density_hydro_pressure_and_cii_item_36(tm
       <RestrainOpenEnds>No</RestrainOpenEnds><AmbientTemperature>0</AmbientTemperature>
       <Pipe><FullName>/P</FullName><Ref>=P</Ref>
         <Branch>
-          <Branchname>/ASIM-1885-10&quot;-S8810101-91261M7-HC/B1</Branchname>
+          <Branchname>/AREA-1000-10&quot;-S1234101-12345X6-HC/B1</Branchname>
           <Temperature><Temperature1>0</Temperature1><Temperature2>0</Temperature2><Temperature3>0</Temperature3></Temperature>
           <Pressure><Pressure1>0</Pressure1></Pressure>
           <MaterialNumber>106</MaterialNumber><InsulationDensity>0</InsulationDensity><FluidDensity>0</FluidDensity>
@@ -92,8 +92,8 @@ def test_final_xml_enrichment_sets_ins_density_hydro_pressure_and_cii_item_36(tm
         "linelist": {
             "lineKeyTokenPositions": "4",
             "masterRows": [
-                {"lineNo": "S8810101", "Temp Max ºC": "82", "Temp": "120", "Temp Min ºC": "5", "Mixed kg/m³": "42.8", "__EMPTY_32": "Test Pressure"},
-                {"lineNo": "S8810101", "Temp Max ºC": "82", "Temp": "120", "Temp Min ºC": "5", "Mixed kg/m³": "42.8", "__EMPTY_32": "15000"},
+                {"lineNo": "S1234101", "Temp Max ºC": "82", "Temp": "120", "Temp Min ºC": "5", "Mixed kg/m³": "42.8", "__EMPTY_32": "Test Pressure"},
+                {"lineNo": "S1234101", "Temp Max ºC": "82", "Temp": "120", "Temp Min ºC": "5", "Mixed kg/m³": "42.8", "__EMPTY_32": "15000"},
             ],
             "fieldMap": {"t1": "Temp Max ºC", "t2": "Temp", "t3": "Temp Min ºC", "densityMixed": "Mixed kg/m³"},
         },

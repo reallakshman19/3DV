@@ -135,9 +135,9 @@ def test_actual_bm8_pipeline_outputs_insulation_density_hydro_pressure_and_cii_p
         "linelist": {
             "lineKeyTokenPositions": "4",
             "masterRows": [
-                {"lineNo": "S8810101", "__EMPTY_12": "Density", "__EMPTY_14": "Mixed kg/m³", "__EMPTY_23": "Pressure Min kPa(g)", "__EMPTY_24": "Temp Max ºC", "__EMPTY_25": "Temp Min ºC", "__EMPTY_27": "Insulation Type", "__EMPTY_28": "Insulation Thickness [mm]", "__EMPTY_32": "Test Pressure"},
-                {"lineNo": "S8810101", "__EMPTY_12": "Gas kg/m³", "__EMPTY_14": "-", "__EMPTY_23": "FV", "__EMPTY_24": "82", "__EMPTY_25": "0", "__EMPTY_27": "-", "__EMPTY_28": "50", "__EMPTY_32": "kPa(g)"},
-                {"lineNo": "S8810101", "__EMPTY_12": "8.44", "__EMPTY_14": "42.8", "__EMPTY_23": "0", "__EMPTY_24": "260", "__EMPTY_25": "5", "__EMPTY_27": "PP", "__EMPTY_28": "40", "__EMPTY_32": "15000"},
+                {"lineNo": "S1234101", "__EMPTY_12": "Density", "__EMPTY_14": "Mixed kg/m³", "__EMPTY_23": "Pressure Min kPa(g)", "__EMPTY_24": "Temp Max ºC", "__EMPTY_25": "Temp Min ºC", "__EMPTY_27": "Insulation Type", "__EMPTY_28": "Insulation Thickness [mm]", "__EMPTY_32": "Test Pressure"},
+                {"lineNo": "S1234101", "__EMPTY_12": "Gas kg/m³", "__EMPTY_14": "-", "__EMPTY_23": "FV", "__EMPTY_24": "82", "__EMPTY_25": "0", "__EMPTY_27": "-", "__EMPTY_28": "50", "__EMPTY_32": "kPa(g)"},
+                {"lineNo": "S1234101", "__EMPTY_12": "8.44", "__EMPTY_14": "42.8", "__EMPTY_23": "0", "__EMPTY_24": "260", "__EMPTY_25": "5", "__EMPTY_27": "PP", "__EMPTY_28": "40", "__EMPTY_32": "15000"},
             ],
             "fieldMap": {},
         },
@@ -154,7 +154,7 @@ def test_actual_bm8_pipeline_outputs_insulation_density_hydro_pressure_and_cii_p
     staged = mod._maybe_enrich_from_staged_json(ACTUAL_XML, ACTUAL_JSON, cfg)
     final_xml = mod._apply_process_data_to_xml(staged, cfg)
     root = ET.parse(final_xml).getroot()
-    branch = _branch_with_name(root, "S8810101")
+    branch = _branch_with_name(root, "S1234101")
     temperature = next(c for c in list(branch) if c.tag.split('}', 1)[-1] == 'Temperature')
     pressure = next(c for c in list(branch) if c.tag.split('}', 1)[-1] == 'Pressure')
     assert _child_text(branch, "InsulationDensity") == "210.0"
@@ -211,7 +211,7 @@ def test_actual_bm8_pipeline_outputs_insulation_density_hydro_pressure_and_cii_p
         (artifacts / "bm8-generated.cii").write_text(cii, encoding="utf-8")
         (artifacts / "bm8-validation-summary.json").write_text(json.dumps({
             "fieldMap": fm,
-            "branchNameContains": "S8810101",
+            "branchNameContains": "S1234101",
             "temperature1": _child_text(temperature, "Temperature1"),
             "temperature3": _child_text(temperature, "Temperature3"),
             "hydroPressure": _child_text(pressure, "HydroPressure"),
