@@ -7,6 +7,7 @@
 
 import { TYPE_MAP, numeric } from '../export/JsonViewerUxmlGeometry.js';
 import { dnForOutsideDiameter } from './StageJsonEnrichmentEngine.js';
+import { routePartsOf } from '../uxml/UxmlToStagedTree.js';
 
 // One hue, dark for low and light for high, checked as an ordered ramp against the dark canvas.
 const RAMP = [0x1757ac, 0x2370cd, 0x338ced, 0x6aabf1, 0x9dc8f7, 0xcce3fd];
@@ -26,13 +27,16 @@ function classOf(node) {
   return String(PSPE || '').replace(/^\//, '') || /^\/([^/]+)\/./.exec(String(SPRE || ''))?.[1] || null;
 }
 
-// Nominal size per source item, and per shape for an RVM, whose straight pipes have no item of their own.
-export function sizesFromUxml(doc) {
+// Nominal size per tree node of the model (per source item without one), and per shape for an RVM, whose straight pipes have no item of their own.
+export function sizesFromUxml(doc, model = null) {
   const sizes = new Map(), shapes = new Map((doc?.sources || []).flatMap((source) => source.items || []).map((item) => [item.id, item.attributes?.SOURCE_SHAPE_IDS]));
   for (const segment of doc?.segments || []) {
     const size = positive(segment.bore) ?? dnForOutsideDiameter(segment.diameter), id = segment.meta?.sourceStageNodeId;
     if (size) for (const key of [id, ...String(shapes.get(id) || '').split(' ')]) if (key && !sizes.has(key)) sizes.set(key, size);
   }
+  if (!doc || !model) return sizes;
+  const { sourceIdOf } = routePartsOf(doc, model), { nodes } = model.hierarchy, ofNodes = nodes.map((node) => [node.id, sizes.get(sourceIdOf(node))]);
+  for (const [id, size] of ofNodes) if (size) sizes.set(id, size); else sizes.delete(id);
   return sizes;
 }
 

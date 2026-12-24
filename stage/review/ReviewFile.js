@@ -59,7 +59,7 @@ function readView(view) {
   return { camera: { yaw, pitch, radius, target }, ...(number(view.aspect, 0) > 0 ? { aspect: view.aspect } : {}), projection: view.projection === 'orthographic' ? 'orthographic' : 'perspective',
     clip: { mode: ['box', 'plane'].includes(clip.mode) ? clip.mode : 'off', axis: ['x', 'y', 'z'].includes(clip.axis) ? clip.axis : 'x', percent: number(clip.percent, 50), inverted: Boolean(clip.inverted),
       box: box.length === 6 && box.every(Number.isFinite) ? box : null, marginMm: number(clip.marginMm, 0), source: words(clip.source) || 'off' },
-    hiddenKeys: keys(view.hiddenKeys), isolateKeys: keys(view.isolateKeys), selectedKeys: keys(view.selectedKeys), colorBy: words(view.colorBy) || 'default',
+    hiddenKeys: keys(view.hiddenKeys), isolateKeys: keys(view.isolateKeys), ...(view.seeThrough === true ? { seeThrough: true } : {}), selectedKeys: keys(view.selectedKeys), colorBy: words(view.colorBy) || 'default',
     explode: { factor: number(view.explode?.factor, 0), axis: ['x', 'y', 'z'].includes(view.explode?.axis) ? view.explode.axis : 'radial' } };
 }
 

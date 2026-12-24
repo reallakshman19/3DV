@@ -20,6 +20,8 @@ const SVG = {
   top: '<rect x="5" y="5" width="14" height="14" rx="2"/><path d="M9 9h6v6H9z"/>',
   hide: '<path d="M3 12s3-6 9-6 9 6 9 6-3 6-9 6-9-6-9-6z"/><path d="m4 4 16 16"/>',
   show: '<path d="M3 12s3-6 9-6 9 6 9 6-3 6-9 6-9-6-9-6z"/><circle cx="12" cy="12" r="3"/>',
+  seeThrough: '<path d="M4 8h12v12H4z" stroke-dasharray="3 3"/><path d="M9 4h11v11H9z"/>',
+  list: '<path d="M4 5h16v14H4zM4 10h16M4 15h16M10 5v14"/>',
   isolate: '<path d="M5 5h14v14H5z"/><circle cx="12" cy="12" r="3"/>',
   clear: '<path d="M6 6l12 12M18 6 6 18"/>',
   box: '<path d="M6 8 12 4l6 4v8l-6 4-6-4z"/><path d="M12 12v8M6 8l6 4 6-4"/>',

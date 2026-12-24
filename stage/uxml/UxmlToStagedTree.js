@@ -16,12 +16,25 @@ export function stagedTreeFromUxml(doc) {
 
 // Puts what the user enriched in the tab into the document before it is saved.
 export function keepEnrichment(doc, model) {
-  const byId = new Map(model.hierarchy.nodes.map((node) => [node.id, node])), points = routePoints(doc);
-  doc.sources.flatMap((source) => source.items || []).filter(stillThere(doc, points)).forEach((item, index) => {
-    const same = model.hierarchy.nodes[index], node = same?.name === item.name ? same : byId.get(item.id);
-    if (node?.name === item.name && node.enrichedAttributes) item.enrichedAttributes = node.enrichedAttributes;
-  });
+  for (const [node, item] of itemsOfNodes(doc, model)) if (node.enrichedAttributes) item.enrichedAttributes = node.enrichedAttributes;
   return doc;
+}
+
+// [node, source item] for the nodes that have one. The nodes of an opened UXML are numbered anew, so there each is found by its
+// name and that of its parent; where several share both, they follow each other in the same order.
+function itemsOfNodes(doc, model) {
+  const { nodes } = model.hierarchy, items = doc.sources.flatMap((source) => source.items || []), own = new Map(items.map((item) => [item.id, item]));
+  if (nodes.every((node) => own.get(node.id)?.name === node.name)) return nodes.map((node) => [node, own.get(node.id)]);
+  const named = (list) => { const byId = new Map(list.map((one) => [one.id, one])); return (one) => `${byId.get(one.parentId)?.name || ''}\n${one.name}`; }, nodeName = named(nodes), itemName = named(items), waiting = new Map();
+  for (const item of items.filter(stillThere(doc, routePoints(doc)))) waiting.set(itemName(item), [...(waiting.get(itemName(item)) || []), item]);
+  return nodes.flatMap((node) => { const item = waiting.get(nodeName(node))?.shift(); return item ? [[node, item]] : []; });
+}
+
+// Which part of the route a tree node stands for: sourceIdOf(node) is the ownerOf(segment) of its segments. Parts without a
+// source item have the id of their component.
+export function routePartsOf(doc, model) {
+  const ids = new Map(doc ? itemsOfNodes(doc, model).map(([node, item]) => [node.id, item.id]) : []), owners = new Map((doc?.segments || []).map((segment) => [segment.componentId, ownerOf(segment)]));
+  return { ownerOf, sourceIdOf: (node) => ids.get(node?.id) ?? owners.get(node?.attributes?.UXML_COMPONENT_ID) };
 }
 
 function ownerOf(segment) { return segment.meta?.sourceStageNodeId || segment.componentId || segment.id; }

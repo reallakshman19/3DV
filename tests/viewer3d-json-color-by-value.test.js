@@ -14,7 +14,7 @@ const plan = { entries: shapes.map((shape) => ({ id: `e-${shape.id}`, primitiveI
 const legend = (mode, uxml) => { const { groups, colors } = buildStageColoring(model, plan, mode, {}, uxml); return { groups, colors, rows: groups.map((group) => `${group.label}: ${group.refs.length}`) }; };
 
 // The pipe in the branch takes its size from the UXML, by its shape.
-const uxml = { sources: [{ items: [{ id: 'tube', attributes: { SOURCE_SHAPE_IDS: 'p0 p99' } }] }], segments: [{ diameter: 114.3, meta: { sourceStageNodeId: 'tube' } }, { bore: 80, diameter: 114.3, meta: { sourceStageNodeId: 'other' } }, { diameter: 117, meta: { sourceStageNodeId: 'odd' } }] };
+const uxml = { anchors: [], ports: [], components: [], supports: [], sources: [{ items: [{ id: 'tube', attributes: { SOURCE_SHAPE_IDS: 'p0 p99' } }] }], segments: [{ diameter: 114.3, meta: { sourceStageNodeId: 'tube' } }, { bore: 80, diameter: 114.3, meta: { sourceStageNodeId: 'other' } }, { diameter: 117, meta: { sourceStageNodeId: 'odd' } }] };
 assert.deepEqual([...sizesFromUxml(uxml)], [['tube', 100], ['p0', 100], ['p99', 100], ['other', 80]], 'a stated bore comes before the diameter, and a diameter that is no pipe size gives none');
 
 const size = legend('size', uxml);

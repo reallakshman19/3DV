@@ -21,7 +21,7 @@ function branchFor(node,byId) {
   }
   return null;
 }
-function lineFor(branch,node) {
+export function lineFor(branch,node) {
   const a=attrs(branch), line=text(a.LINE_NO||a.LINENO||a.LINE||a.PIPELINE_REFERENCE);
   if(line)return line;
   const path=text(branch?.name||branch?.path);

@@ -268,6 +268,33 @@ async function navisCase() {
   check('a file from the version before still opens', last.text === 'From before' && last.severity === 'high' && last.labelPoint.y === 2 && last.by === '' && /differences from the Navisworks schema/.test(await status(page)), await status(page));
   errors.push(...two.errors); check('no page errors, Navisworks', errors.length === 0, errors.slice(0, 3).join(' | '));
 }
-const cases = { staged: stagedCase, rvm: rvmCase, repair: repairCase, tools: toolsCase, review: reviewCase, kept: keptCase, navis: navisCase }, only = process.env.ONLY; // ONLY=repair runs one case
+// See-through surroundings, and the lists of parts, supports and lines as CSV.
+async function listsCase() {
+  const { page, errors } = await open(`?rvm=${rvm}`); await shown(page); page.setDefaultTimeout(12000);
+  const drawn = () => page.evaluate(() => { const { rootGroup } = window.jv.state.previewRenderer, all = rootGroup.children; return { faint: all.filter((o) => o.userData.seeThrough && o.visible && o.material.transparent && o.material.opacity < 0.5).length, solid: all.filter((o) => o.visible && !o.userData.seeThrough && !o.material.transparent).length, all: all.length }; });
+  const until = (words) => page.waitForFunction((w) => window.jv.state.statusText.includes(w), words), lines = (text) => text.replace(/^\uFEFF/, '').trimEnd().split('\r\n'), row = (name) => page.locator('.json-viewer-tree-row', { hasText: name }), lit = () => page.locator('[data-action="see-through"]').evaluate((button) => button.classList.contains('is-active'));
+  await press(page, 'clear-selection'); await press(page, 'see-through'); check('see-through asks for a selection first', /select the parts/.test(await status(page)) && (await drawn()).faint === 0, await status(page));
+  await row('VALVE 1').click(); await page.keyboard.press('t'); await until('everything but 1 item'); const on = await drawn();
+  check('what is not selected is drawn see-through', on.solid === 3 && on.faint === on.all - 3 && await lit(), JSON.stringify(on));
+
+  // A click on a see-through part that has the valve behind it reaches the valve. Looking along the pipe, the pipe stands in front.
+  await press(page, 'view-front'); await press(page, 'fit'); await press(page, 'clear-selection'); await page.waitForTimeout(200);
+  const spot = await page.evaluate(async () => { const { state } = window.jv, { stageRefBox } = await import('/stage/render/StagePreviewExtents.js'), p = state.previewRenderer, node = state.model.hierarchy.nodes.find((n) => n.name.startsWith('VALVE 1')), b = stageRefBox(p, state.model, { type: 'node', id: node.id }), v = p.cameraControls.target.clone().set((b[0] + b[3]) / 2, b[1], 1.0).project(p.camera), c = p.renderer.domElement.getBoundingClientRect(); return { x: c.left + ((v.x + 1) / 2) * c.width, y: c.top + ((1 - v.y) / 2) * c.height, id: node.id }; });
+  await page.mouse.click(spot.x, spot.y); await page.waitForTimeout(150); const picked = await page.evaluate(() => window.jv.state.selectedRef?.id); await page.screenshot({ path: `${out}/see-through.png` });
+  check('a click goes through see-through parts', picked === spot.id, `${picked} ${JSON.stringify(spot)}`);
+
+  await press(page, 'review-save-view'); await page.keyboard.press('Enter'); await page.locator('.json-viewer-review-item').waitFor(); const file = await save(page, 'review-export'), only = lines((await save(page, 'list-parts')).text), said = await status(page);
+  check('a list has only what is shown solid', only.length === 2 && only[1].startsWith('VALVE 1') && /1 part\. Only what is shown is counted: 1 of 8 items/.test(said), said);
+  await press(page, 'list-supports'); await until('no supports are shown'); await press(page, 'see-through'); const off = await drawn(); await press(page, 'undo'); const undone = await drawn(); await press(page, 'show-all'); const all = await drawn();
+  check('pressed again it ends, Undo brings it back, Show All ends it', off.faint === 0 && off.solid === off.all && undone.faint === on.faint && all.faint === 0 && !(await lit()), JSON.stringify([off, undone, all]));
+  await page.locator('[data-review-go]').click(); await page.waitForTimeout(150); const again = await drawn(), kept = JSON.parse(file.text).items[0].view.seeThrough; check('a saved view keeps it', kept === true && again.faint === on.faint, JSON.stringify(again)); await press(page, 'show-all');
+
+  const parts = await save(page, 'list-parts'), supports = await save(page, 'list-supports'), line = await save(page, 'list-lines'), [head, one] = lines(line.text).map((text) => text.split(',')), value = (title) => one[head.indexOf(title)];
+  check('the three lists hold the whole model', /-parts\.csv$/.test(parts.name) && lines(parts.text).length === 8 && lines(supports.text).length === 2 && lines(line.text).length === 2 && value('Line names') === '/LINE-1' && value('Straight pipe m') === '2.638' && value('Sizes DN') === '100' && value('Valves') === '1' && value('Supports') === '1', one.join());
+  const uxml = await save(page, 'export-uxml'); await page.locator('input[type=file][accept^=".uxml"]').setInputFiles({ name: 'plant.uxml', mimeType: 'application/xml', buffer: Buffer.from(uxml.text) }); await page.waitForFunction(() => window.jv.state.uxmlKind === 'uxml' && window.jv.state.previewRenderer); await shown(page); const from = lines((await save(page, 'list-lines')).text)[1];
+  check('opened from its UXML, the line has the same sizes, lengths and counts', from === one.join(), from);
+  check('no page errors, lists', errors.length === 0, errors.slice(0, 3).join(' | '));
+}
+const cases = { staged: stagedCase, rvm: rvmCase, repair: repairCase, tools: toolsCase, review: reviewCase, kept: keptCase, navis: navisCase, lists: listsCase }, only = process.env.ONLY; // ONLY=repair runs one case
 const results = await Promise.allSettled(Object.entries(cases).filter(([name]) => !only || name === only).map(([, run]) => run())); for (const r of results) if (r.status === 'rejected') check('case finished', false, String(r.reason).slice(0, 600));
 await browser.close(); server.close(); console.log(failed ? `${failed} FAILED` : 'all passed'); process.exitCode = failed ? 1 : 0;

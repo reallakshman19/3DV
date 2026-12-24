@@ -82,7 +82,7 @@ function collectRefsInRect(rendererState, rect) {
   const bounds = rendererState.renderer.domElement.getBoundingClientRect();
   const refs = new Map();
   rendererState.rootGroup.traverse((object) => {
-    if ((!object.isMesh && !object.isLine && !object.isLineSegments) || object.visible === false) return;
+    if ((!object.isMesh && !object.isLine && !object.isLineSegments) || object.visible === false || object.userData.seeThrough) return;
     const box = new THREE.Box3().setFromObject(object);
     if (box.isEmpty() || !boxProjectsIntoRect(box, rendererState.camera, bounds, rect)) return;
     const ref = makeStageSelectionRefFromObject(object);

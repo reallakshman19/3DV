@@ -1,14 +1,16 @@
 import { ancestorKeys, excludeFromAncestors, hasAncestorIn, stageModelTree } from './StageModelTree.js';
+import { setSeeThrough } from './StagePreviewSeeThrough.js';
 
 /**
  * Stage JSON preview visibility helpers.
  * Parameters: renderer state, StageModel, selection refs, and a visibility state with hiddenKeys/isolateKeys sets.
+ * With seeThrough, what is not isolated is drawn see-through instead of hidden.
  * Outputs: updated Three.js object visibility, row summaries, and display stats.
  * Fallback: missing renderer/model data returns empty objects and leaves geometry unchanged.
  */
 
 export function createStageVisibilityState() {
-  return { hiddenKeys: new Set(), isolateKeys: new Set() };
+  return { hiddenKeys: new Set(), isolateKeys: new Set(), seeThrough: false };
 }
 
 export function stageRefKey(ref) {
@@ -19,7 +21,7 @@ export function stageRefKey(ref) {
 // refs may be one ref or an array, so a command applies to the whole selection in one step.
 // Hiding an item covers everything below it, so hiddenKeys keeps only the topmost hidden items.
 export function createNextVisibilityState(visibility, command, refs, model) {
-  const next = { hiddenKeys: new Set(visibility?.hiddenKeys || []), isolateKeys: new Set(visibility?.isolateKeys || []) };
+  const next = { hiddenKeys: new Set(visibility?.hiddenKeys || []), isolateKeys: new Set(visibility?.isolateKeys || []), seeThrough: Boolean(visibility?.seeThrough) };
   const { hiddenKeys, isolateKeys } = next;
   const keys = (Array.isArray(refs) ? refs : [refs]).map(stageRefKey).filter(Boolean);
   const tree = stageModelTree(model);
@@ -32,17 +34,18 @@ export function createNextVisibilityState(visibility, command, refs, model) {
       excludeFromAncestors(tree, key, hiddenKeys);
       hiddenKeys.delete(key);
       if (key.startsWith('root:')) isolateKeys.clear();
-      else if (isolateKeys.size && !hasAncestorIn(tree, key, isolateKeys)) isolateKeys.add(key);
+      else if (isolateKeys.size && !next.seeThrough && !hasAncestorIn(tree, key, isolateKeys)) isolateKeys.add(key);
     }
     const shown = new Set(keys);
     for (const key of hiddenKeys) if (hasAncestorIn(tree, key, shown)) hiddenKeys.delete(key);
   }
-  if (command === 'isolate' && keys.length) next.isolateKeys = new Set(keys);
+  if ((command === 'isolate' || command === 'see-through') && keys.length) Object.assign(next, { isolateKeys: new Set(keys), seeThrough: command === 'see-through' });
   if (command === 'show-all') {
     hiddenKeys.clear();
     isolateKeys.clear();
   }
   if (command === 'clear-isolate') isolateKeys.clear();
+  if (!next.isolateKeys.size) next.seeThrough = false;
   return next;
 }
 
@@ -53,7 +56,9 @@ export function applyStagePreviewVisibility(rendererState, model, visibility) {
   const isolateSet = objectsForKeys(rendererState, model, visibility?.isolateKeys);
   const hiddenSet = objectsForKeys(rendererState, model, visibility?.hiddenKeys);
   for (const object of allObjects) {
-    object.visible = !hiddenSet.has(object) && (!isolating || isolateSet.has(object));
+    const apart = isolating && !isolateSet.has(object);
+    object.visible = !hiddenSet.has(object) && (!apart || Boolean(visibility.seeThrough));
+    setSeeThrough(object, apart && Boolean(visibility.seeThrough));
   }
   return visibilityStats(rendererState);
 }
@@ -81,7 +86,7 @@ export function visibilityStats(rendererState) {
 
 export function hiddenVisibilityRows(model, visibility) {
   const isolated = visibility?.isolateKeys?.size || 0;
-  const rows = isolated ? [{ key: 'isolate', ref: null, label: `Everything except ${isolated} isolated item${isolated === 1 ? '' : 's'}` }] : [];
+  const rows = isolated ? [{ key: 'isolate', ref: null, label: `${visibility.seeThrough ? 'See-through: e' : 'E'}verything except ${isolated} isolated item${isolated === 1 ? '' : 's'}` }] : [];
   for (const key of visibility?.hiddenKeys || []) {
     const ref = refFromKey(key);
     rows.push({ key, ref, label: labelForRef(model, ref) });
@@ -91,7 +96,7 @@ export function hiddenVisibilityRows(model, visibility) {
 
 // Returns a test that is true for an item with nothing left to see because of Hide or Isolate.
 export function createHiddenTest(visibility, model) {
-  const hiddenKeys = visibility?.hiddenKeys || new Set(), isolateKeys = visibility?.isolateKeys || new Set();
+  const hiddenKeys = visibility?.hiddenKeys || new Set(), isolateKeys = (!visibility?.seeThrough && visibility?.isolateKeys) || new Set();
   const tree = stageModelTree(model);
   const aboveIsolated = new Set([...isolateKeys].flatMap((key) => ancestorKeys(tree, key)));
   return (ref) => {

@@ -16,6 +16,7 @@ import { attachStagePreviewMarqueeZoom, detachStagePreviewMarqueeZoom } from './
 import { attachStagePreviewBoxSelect, detachStagePreviewBoxSelect } from './StagePreviewBoxSelect.js';
 import { attachStagePreviewMeasureTool, detachStagePreviewMeasureTool } from './StagePreviewMeasureTool.js';
 import { disposeStagePreviewClip } from './StagePreviewClipTools.js';
+import { orderSeeThrough } from './StagePreviewSeeThrough.js';
 import { disposeStagePreviewTags } from './StagePreviewTagTools.js';
 import { clearStagePreviewSelection, markStagePreviewSelection } from './StagePreviewSelection.js';
 import { collectObjectsForRef } from './StagePreviewVisibilityTools.js';
@@ -70,6 +71,7 @@ export function createStageThreePreviewRenderer(canvasHost) {
 
   canvasHost.appendChild(renderer.domElement);
   const state = createState(canvasHost, scene, camera, renderer, rootGroup, selectionGroup);
+  orderSeeThrough(state);
   // Follows panel resizing, panel collapse and the bottom drawer as well as the window.
   state.resizeObserver = new ResizeObserver(() => resizeStagePreview(state));
   state.resizeObserver.observe(canvasHost);

@@ -12,7 +12,7 @@ import { stageRefKey } from '../render/StagePreviewVisibilityTools.js';
 
 const DRAG_PIXELS = 6;
 const ENTRIES = [
-  ['fit-selection', 'Fit', 'item'], ['isolate-selection', 'Show only this', 'item'], ['hide-selection', 'Hide', 'item'], ['show-all', 'Show all', ''], ['clip-box-selection', 'Clip box around this', 'item'],
+  ['fit-selection', 'Fit', 'item'], ['isolate-selection', 'Show only this', 'item'], ['see-through', 'See through the rest', 'item'], ['hide-selection', 'Hide', 'item'], ['show-all', 'Show all', ''], ['clip-box-selection', 'Clip box around this', 'item'],
   ['-'], ['right-properties', 'Properties', 'item'], ['copy-name', 'Copy name', 'item'], ['copy-point', 'Copy coordinates of this point', 'point'],
   ['-'], ['clear-selection', 'Clear selection', 'item'],
 ];

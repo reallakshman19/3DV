@@ -36,7 +36,7 @@ function snapshot(state) {
   return {
     selectedRef: cloneRef(state.selectedRef),
     selectedRefs: (state.selectedRefs || []).map(cloneRef).filter(Boolean),
-    visibility: { hiddenKeys: [...(state.visibility?.hiddenKeys || [])], isolateKeys: [...(state.visibility?.isolateKeys || [])] },
+    visibility: { hiddenKeys: [...(state.visibility?.hiddenKeys || [])], isolateKeys: [...(state.visibility?.isolateKeys || [])], seeThrough: Boolean(state.visibility?.seeThrough) },
     clip: plain(state.clip),
     reviewItems: state.reviewItems || [], // Never changed in place, and their pictures are large: shared.
     tagDraft: plain(state.tagDraft),
@@ -52,7 +52,7 @@ function restore(state, snap) {
   state.selectedRef = cloneRef(snap.selectedRef);
   state.selectedRefs = (snap.selectedRefs || []).map(cloneRef).filter(Boolean);
   state.selectedKeys = new Set(state.selectedRefs.map((ref) => `${ref.type}:${ref.id}`));
-  state.visibility = { hiddenKeys: new Set(snap.visibility?.hiddenKeys || []), isolateKeys: new Set(snap.visibility?.isolateKeys || []) };
+  state.visibility = { hiddenKeys: new Set(snap.visibility?.hiddenKeys || []), isolateKeys: new Set(snap.visibility?.isolateKeys || []), seeThrough: Boolean(snap.visibility?.seeThrough) };
   state.clip = snap.clip || state.clip;
   state.reviewItems = snap.reviewItems || [];
   state.tagDraft = snap.tagDraft || null;
