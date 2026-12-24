@@ -205,7 +205,7 @@ function emptyForFilter() {
 }
 
 function tagKeys(viewState) {
-  return new Set((viewState?.tags || []).map((tag) => tag.ref?.type && tag.ref?.id ? `${tag.ref.type}:${tag.ref.id}` : '').filter(Boolean));
+  return new Set((viewState?.reviewItems || []).map((tag) => tag.ref?.type && tag.ref?.id ? `${tag.ref.type}:${tag.ref.id}` : '').filter(Boolean));
 }
 
 function passesFilter(type, key, hidden, tagged, selectedRef, viewState) {

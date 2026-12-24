@@ -4,7 +4,7 @@ import { createHiddenTest, createNextVisibilityState, refFromKey } from '../rend
 import { filterHierarchyRows } from './JsonViewerHierarchyTree.js';
 import { foldAllHierarchyRows, foldHierarchyRow, onTreeArrowKey, treeRowDepth } from './JsonViewerTreeFolding.js';
 import { addToSelection, removeFromSelection, toggleSelection } from './JsonViewerSelection.js';
-import { parseJsonViewerTags, serializeJsonViewerTags } from './JsonViewerTagXml.js';
+import { createReviewActions } from './JsonViewerReviewActions.js';
 import { updateJsonViewerEnrichmentTokens } from './JsonViewerEnrichmentPanel.js';
 import { updateClipPanel } from './JsonViewerToolsPanels.js';
 import { attachJsonViewerContextMenu } from './JsonViewerContextMenu.js';
@@ -26,6 +26,7 @@ const VISIBILITY_ACTIONS = { 'hide-selection': 'hide', 'unhide-selection': 'unhi
 const CLIP_ACTIONS = new Set(['clip-box-selection', 'clip-box-model', 'clip-plane', 'clip-clear', 'clip-margin-less', 'clip-margin-more']);
 
 export function createJsonViewerInteractionController(handles, state, api) {
+  const review = createReviewActions(handles, state, api);
   let clipEditInput = null; // The clip control being edited: one drag or typed number is one undo step.
   const onToolbarClick = (event) => {
     const explodeBtn = event.target?.closest?.('[data-explode-axis]');
@@ -60,7 +61,7 @@ export function createJsonViewerInteractionController(handles, state, api) {
     if (action.startsWith('enrich-')) return handleEnrichmentAction(action, state, api);
     if (applyVisibilityAction(action, state, api)) return;
     if (CLIP_ACTIONS.has(action)) return applyClipAction(action, state, api);
-    if (handleTagAction(action, handles, state, api)) return;
+    if (review.run(action)) return;
     if (action === 'tree-fold-all' || action === 'tree-unfold-all') return foldAll(action === 'tree-fold-all', handles, state, api);
     if (action.startsWith('multi-select-')) {
       const mode = action.replace('multi-select-', '');
@@ -114,9 +115,10 @@ export function createJsonViewerInteractionController(handles, state, api) {
       api.setExplode(event.target.value / 100);
     }
   };
-  const onFileChange = (event) => { const file = event.target.files?.[0]; if (file) api.loadStageFile(file); };
+  const onFileChange = (event) => { openModelFiles(event.target.files, state, api); event.target.value = ''; };
   const onRvmFileChange = (event) => { openModelFiles(event.target.files, state, api); event.target.value = ''; };
-  const onTagFileChange = (event) => { const file = event.target.files?.[0]; if (file) importTagsFile(file, handles, state, api); handles.tagFileInput.value = ''; };
+  const onTagFileChange = (event) => { const file = event.target.files?.[0]; if (file) review.importTags(file); event.target.value = ''; };
+  const onReviewFileChange = (event) => { const file = event.target.files?.[0]; if (file) review.importReview(file); event.target.value = ''; };
   const onQualityChange = () => api.changeQuality(handles.qualitySelect.value);
   const onColorByChange = () => api.changeColorBy(handles.colorBySelect.value);
   const onTreeClick = (event) => {
@@ -125,7 +127,7 @@ export function createJsonViewerInteractionController(handles, state, api) {
     const toggle = event.target.closest?.('[data-visibility-toggle-type]');
     if (toggle) return toggleObjectVisibility(state, { type: toggle.dataset.visibilityToggleType, id: toggle.dataset.visibilityToggleId }, api);
     const tagRow = event.target.closest?.('[data-tag-row-type]');
-    if (tagRow) return startTagCapture(state, api, { type: tagRow.dataset.tagRowType, id: tagRow.dataset.tagRowId });
+    if (tagRow) return review.startTag({ type: tagRow.dataset.tagRowType, id: tagRow.dataset.tagRowId });
     const row = event.target.closest?.('[data-ref-type][data-ref-id]'); if (!row) return;
     const ref = { type: row.dataset.refType, id: row.dataset.refId };
     // Ctrl-click builds up a selection, so keep the view still.
@@ -188,14 +190,12 @@ export function createJsonViewerInteractionController(handles, state, api) {
       else api.syncPreviewTools();
       return;
     }
-    const focusId = event.target?.closest?.('[data-tag-focus]')?.dataset?.tagFocus; if (focusId) return focusTag(focusId, state, api);
-    const toggleId = event.target?.closest?.('[data-tag-toggle]')?.dataset?.tagToggle; if (toggleId) return toggleTagVisibility(toggleId, state, api);
-    const deleteId = event.target?.closest?.('[data-tag-delete]')?.dataset?.tagDelete; if (deleteId) return deleteTag(deleteId, state, api);
+    if (review.click(event.target)) return;
     const action = event.target?.closest?.('[data-action]')?.dataset?.action; if (action) { event.stopPropagation(); onToolbarClick(event); }
   };
   const onRightInput = (event) => {
     const target = event.target;
-    if (target?.matches?.('[data-tag-draft-text], [data-tag-draft-severity]')) return keepTagDraftInput(target, state);
+    if (review.input(event)) return;
     const isPercent = target?.matches?.('[data-clip-percent], [data-clip-percent-number]'), isMargin = target?.matches?.('[data-clip-margin]');
     if (!isPercent && !isMargin && !target?.matches?.('[data-clip-invert]')) return;
     if (event.type === 'change') { clipEditInput = null; return; }
@@ -204,7 +204,7 @@ export function createJsonViewerInteractionController(handles, state, api) {
     if (isMargin) return showClip(createNextClipState(state.clip, 'margin', { value: target.value }), handles, state, api);
     editClipPlane(isPercent ? 'percent' : 'invert', isPercent ? target.value : target.checked, handles, state, api);
   };
-  const onRightSubmit = (event) => { const form = event.target?.closest?.('[data-tag-draft-form]'); if (form) { event.preventDefault(); saveTagDraft(form, state, api); } };
+  const onRightSubmit = (event) => { if (review.submit(event.target)) event.preventDefault(); };
   const onDrop = (event) => { event.preventDefault(); openModelFiles(event.dataTransfer?.files, state, api); };
   const onDragOver = (event) => event.preventDefault();
   const onKeyDown = (event) => {
@@ -217,12 +217,12 @@ export function createJsonViewerInteractionController(handles, state, api) {
   };
   const onShellPointerDown = (event) => startPanelResize(event, handles);
   const attachMenu = () => attachJsonViewerContextMenu(handles, state, api, runAction);
-  return { wireEvents: () => { const unwire = wire(handles, { onToolbarClick, onNavInput, onFileChange, onRvmFileChange, onTagFileChange, onQualityChange, onColorByChange, onTreeClick, onTreeChange, onTreeKeyDown, onTreeFilter, onShellClick, onShellInput, onShellChange, onShellPointerDown, onHiddenClick, onRightClick, onRightInput, onRightSubmit, onDrop, onDragOver, onKeyDown }), closeMenu = attachMenu(); return () => { closeMenu(); unwire(); }; }, handleTagCanvasClick: (hit) => handleTagCanvasClick(hit, state, api) };
+  return { wireEvents: () => { const unwire = wire(handles, { onToolbarClick, onNavInput, onFileChange, onRvmFileChange, onTagFileChange, onReviewFileChange, onQualityChange, onColorByChange, onTreeClick, onTreeChange, onTreeKeyDown, onTreeFilter, onShellClick, onShellInput, onShellChange, onShellPointerDown, onHiddenClick, onRightClick, onRightInput, onRightSubmit, onDrop, onDragOver, onKeyDown }), closeMenu = attachMenu(); return () => { closeMenu(); unwire(); }; }, handleTagCanvasClick: review.canvasClick, importReview: review.importReview };
 }
 
 function wire(handles, events) {
-  handles.toolbar.addEventListener('click', events.onToolbarClick); handles.navRow.addEventListener('click', events.onToolbarClick); handles.navRow.addEventListener('input', events.onNavInput); handles.fileInput.addEventListener('change', events.onFileChange); handles.rvmFileInput.addEventListener('change', events.onRvmFileChange); handles.tagFileInput.addEventListener('change', events.onTagFileChange); handles.qualitySelect.addEventListener('change', events.onQualityChange); handles.colorBySelect?.addEventListener('change', events.onColorByChange); handles.hierarchyList.addEventListener('click', events.onTreeClick); handles.hierarchyList.addEventListener('change', events.onTreeChange); handles.hierarchyList.addEventListener('keydown', events.onTreeKeyDown); handles.hiddenList.addEventListener('click', events.onHiddenClick); handles.treeFilterInput.addEventListener('input', events.onTreeFilter); handles.shell.addEventListener('click', events.onShellClick); handles.shell.addEventListener('input', events.onShellInput); handles.shell.addEventListener('change', events.onShellChange); handles.shell.addEventListener('pointerdown', events.onShellPointerDown); handles.rightPanel.addEventListener('click', events.onRightClick); handles.rightPanel.addEventListener('input', events.onRightInput); handles.rightPanel.addEventListener('change', events.onRightInput); handles.rightPanel.addEventListener('submit', events.onRightSubmit); handles.shell.addEventListener('drop', events.onDrop); handles.shell.addEventListener('dragover', events.onDragOver); document.addEventListener('keydown', events.onKeyDown);
-  return () => { handles.toolbar.removeEventListener('click', events.onToolbarClick); handles.navRow.removeEventListener('click', events.onToolbarClick); handles.navRow.removeEventListener('input', events.onNavInput); handles.fileInput.removeEventListener('change', events.onFileChange); handles.rvmFileInput.removeEventListener('change', events.onRvmFileChange); handles.tagFileInput.removeEventListener('change', events.onTagFileChange); handles.qualitySelect.removeEventListener('change', events.onQualityChange); handles.colorBySelect?.removeEventListener('change', events.onColorByChange); handles.hierarchyList.removeEventListener('click', events.onTreeClick); handles.hierarchyList.removeEventListener('change', events.onTreeChange); handles.hierarchyList.removeEventListener('keydown', events.onTreeKeyDown); handles.hiddenList.removeEventListener('click', events.onHiddenClick); handles.treeFilterInput.removeEventListener('input', events.onTreeFilter); handles.shell.removeEventListener('click', events.onShellClick); handles.shell.removeEventListener('input', events.onShellInput); handles.shell.removeEventListener('change', events.onShellChange); handles.shell.removeEventListener('pointerdown', events.onShellPointerDown); handles.rightPanel.removeEventListener('click', events.onRightClick); handles.rightPanel.removeEventListener('input', events.onRightInput); handles.rightPanel.removeEventListener('change', events.onRightInput); handles.rightPanel.removeEventListener('submit', events.onRightSubmit); handles.shell.removeEventListener('drop', events.onDrop); handles.shell.removeEventListener('dragover', events.onDragOver); document.removeEventListener('keydown', events.onKeyDown); };
+  handles.toolbar.addEventListener('click', events.onToolbarClick); handles.navRow.addEventListener('click', events.onToolbarClick); handles.navRow.addEventListener('input', events.onNavInput); handles.fileInput.addEventListener('change', events.onFileChange); handles.rvmFileInput.addEventListener('change', events.onRvmFileChange); handles.tagFileInput.addEventListener('change', events.onTagFileChange); handles.reviewFileInput.addEventListener('change', events.onReviewFileChange); handles.qualitySelect.addEventListener('change', events.onQualityChange); handles.colorBySelect?.addEventListener('change', events.onColorByChange); handles.hierarchyList.addEventListener('click', events.onTreeClick); handles.hierarchyList.addEventListener('change', events.onTreeChange); handles.hierarchyList.addEventListener('keydown', events.onTreeKeyDown); handles.hiddenList.addEventListener('click', events.onHiddenClick); handles.treeFilterInput.addEventListener('input', events.onTreeFilter); handles.shell.addEventListener('click', events.onShellClick); handles.shell.addEventListener('input', events.onShellInput); handles.shell.addEventListener('change', events.onShellChange); handles.shell.addEventListener('pointerdown', events.onShellPointerDown); handles.rightPanel.addEventListener('click', events.onRightClick); handles.rightPanel.addEventListener('input', events.onRightInput); handles.rightPanel.addEventListener('change', events.onRightInput); handles.rightPanel.addEventListener('submit', events.onRightSubmit); handles.shell.addEventListener('drop', events.onDrop); handles.shell.addEventListener('dragover', events.onDragOver); document.addEventListener('keydown', events.onKeyDown);
+  return () => { handles.toolbar.removeEventListener('click', events.onToolbarClick); handles.navRow.removeEventListener('click', events.onToolbarClick); handles.navRow.removeEventListener('input', events.onNavInput); handles.fileInput.removeEventListener('change', events.onFileChange); handles.rvmFileInput.removeEventListener('change', events.onRvmFileChange); handles.tagFileInput.removeEventListener('change', events.onTagFileChange); handles.reviewFileInput.removeEventListener('change', events.onReviewFileChange); handles.qualitySelect.removeEventListener('change', events.onQualityChange); handles.colorBySelect?.removeEventListener('change', events.onColorByChange); handles.hierarchyList.removeEventListener('click', events.onTreeClick); handles.hierarchyList.removeEventListener('change', events.onTreeChange); handles.hierarchyList.removeEventListener('keydown', events.onTreeKeyDown); handles.hiddenList.removeEventListener('click', events.onHiddenClick); handles.treeFilterInput.removeEventListener('input', events.onTreeFilter); handles.shell.removeEventListener('click', events.onShellClick); handles.shell.removeEventListener('input', events.onShellInput); handles.shell.removeEventListener('change', events.onShellChange); handles.shell.removeEventListener('pointerdown', events.onShellPointerDown); handles.rightPanel.removeEventListener('click', events.onRightClick); handles.rightPanel.removeEventListener('input', events.onRightInput); handles.rightPanel.removeEventListener('change', events.onRightInput); handles.rightPanel.removeEventListener('submit', events.onRightSubmit); handles.shell.removeEventListener('drop', events.onDrop); handles.shell.removeEventListener('dragover', events.onDragOver); document.removeEventListener('keydown', events.onKeyDown); };
 }
 
 function foldAll(fold, handles, state, api) {
@@ -240,18 +240,6 @@ function changeVisibility(command, refs, statusText, state, api) { api.recordUnd
 function applyClipAction(action, state, api) { if (action === 'clip-box-selection' && !selectionRefs(state).length) return status('Clip: select a row or object first', state, api); if (action.startsWith('clip-margin') && state.clip.mode !== 'box') return status('Clip: set a clip box first', state, api); api.recordUndo(); const command = action === 'clip-clear' ? 'clear' : action.replace('clip-', ''); state.clip = createNextClipState(state.clip, command, { rendererState: state.previewRenderer, model: state.model, selectedRefs: selectionRefs(state) }); state.activePanel = 'clip'; state.statusText = state.clip.mode === 'off' ? 'Clip: off' : clipSummary(state.clip); api.syncPreviewTools(); api.renderSidePanels(); }
 function editClipPlane(field, value, handles, state, api) { showClip(createNextClipState(createNextClipState(state.clip, field, { value }), 'plane'), handles, state, api); }
 function showClip(clip, handles, state, api) { state.clip = clip; state.statusText = clipSummary(state.clip); api.syncPreviewTools(); updateClipPanel(handles.clipPanel, state.clip, state.clipResult); api.updateStatus(); }
-function keepTagDraftInput(input, state) { if (!state.tagDraft) return; if (input.matches('[data-tag-draft-text]')) state.tagDraft.text = input.value; else state.tagDraft.severity = input.value; }
-// ref is set when a tree row starts the tag; otherwise the tag links to the object under the anchor click.
-function startTagCapture(state, api, ref = null) { state.tagCapture = state.tagCapture.active && !ref ? { active: false, anchor: null } : { active: true, anchor: null, ref }; state.tagDraft = state.tagCapture.active ? state.tagDraft : null; state.activePanel = 'tags'; state.statusText = state.tagCapture.active ? 'Tag: click anchor point' : 'Tag creation cancelled'; api.renderSidePanels(); }
-function handleTagCanvasClick(hit, state, api) { if (!state.tagCapture.active) return; const { anchor, ref } = state.tagCapture; if (!anchor && !hit.point) return status('Tag: click directly on model geometry', state, api); state.activePanel = 'tags'; if (!anchor) { state.tagCapture = { active: true, anchor: hit.point, ref: ref || hit.ref }; state.statusText = 'Tag: anchor set, click label point'; } else { const labelPoint = hit.point || hit.pointAtDepthOf(anchor); if (!labelPoint) return; state.tagDraft = { anchor, labelPoint, ref }; state.tagCapture = { active: false, anchor: null }; state.statusText = 'Tag: draft ready'; } api.syncPreviewTools(); api.renderSidePanels(); }
-function saveTagDraft(form, state, api) { if (!state.tagDraft) return; api.recordUndo(); const text = form.querySelector('[data-tag-draft-text]')?.value || 'Manual tag'; const severity = form.querySelector('[data-tag-draft-severity]')?.value || 'info'; state.tags = [...state.tags, { id: `tag-${Date.now()}`, text, severity, ref: state.tagDraft.ref || state.selectedRef, anchor: state.tagDraft.anchor, labelPoint: state.tagDraft.labelPoint }]; state.tagDraft = null; state.statusText = `Tag saved: ${text}`; api.syncPreviewTools(); api.renderSidePanels(); }
-function handleTagAction(action, handles, state, api) { if (action === 'tag-create') { startTagCapture(state, api); return true; } if (action === 'tag-view') { state.activePanel = 'tags'; api.renderSidePanels(); return true; } if (action === 'tag-hide-all' || action === 'tag-show-all') { setAllTagsHidden(action === 'tag-hide-all', state, api); return true; } if (action === 'tag-import') { handles.tagFileInput.click(); return true; } if (action === 'tag-export') { exportTags(state, api); return true; } if (action === 'tag-cancel-draft') { state.tagDraft = null; api.renderSidePanels(); return true; } return false; }
-function exportTags(state, api) { const xml = serializeJsonViewerTags(state.tags, state.sourceFileName || state.model?.source?.fileName, state.model?.source?.units); const url = URL.createObjectURL(new Blob([xml], { type: 'application/xml' })); const a = document.createElement('a'); a.href = url; a.download = 'json-viewer-tags.xml'; a.click(); URL.revokeObjectURL(url); state.statusText = `Exported ${state.tags.length} tag(s)`; api.updateStatus(); }
-async function importTagsFile(file, handles, state, api) { if (!file) return; let imported; try { imported = parseJsonViewerTags(await file.text(), state.model?.source?.units); } catch (error) { return status(`Tag import failed: ${file.name} is not a readable tag XML file`, state, api); } api.recordUndo(); const importedIds = new Set(imported.map((tag) => tag.id)); const unplaced = imported.filter((tag) => !tag.hasPosition).length; state.tags = [...state.tags.filter((tag) => !importedIds.has(tag.id)), ...imported]; state.activePanel = 'tags'; state.statusText = `Imported ${imported.length} tag(s) from ${file.name}${unplaced ? `, ${unplaced} without a 3D position placed at the origin` : ''}`; api.syncPreviewTools(); api.renderSidePanels(); }
-function focusTag(id, state, api) { const tag = state.tags.find((item) => item.id === id); if (!tag) return; if (tag.ref) { api.applyPreviewSelection([tag.ref], tag.ref); if (state.previewRenderer) fitStagePreviewToSelection(state.previewRenderer, state.model, tag.ref); } status(`Focused tag: ${tag.text || tag.id}`, state, api); }
-function toggleTagVisibility(id, state, api) { api.recordUndo(); state.tags = state.tags.map((tag) => tag.id === id ? { ...tag, hidden: !tag.hidden } : tag); api.syncPreviewTools(); api.renderSidePanels(); }
-function setAllTagsHidden(hidden, state, api) { api.recordUndo(); state.tags = state.tags.map((tag) => ({ ...tag, hidden })); state.statusText = hidden ? 'Tags hidden' : 'Tags shown'; api.syncPreviewTools(); api.renderSidePanels(); }
-function deleteTag(id, state, api) { api.recordUndo(); state.tags = state.tags.filter((tag) => tag.id !== id); state.statusText = `Deleted tag ${id}`; api.syncPreviewTools(); api.renderSidePanels(); }
 function status(text, state, api) { state.statusText = text; api.updateStatus(); return true; }
 
 function handleEnrichmentAction(action, state, api) {

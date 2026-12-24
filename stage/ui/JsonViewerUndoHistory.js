@@ -38,7 +38,7 @@ function snapshot(state) {
     selectedRefs: (state.selectedRefs || []).map(cloneRef).filter(Boolean),
     visibility: { hiddenKeys: [...(state.visibility?.hiddenKeys || [])], isolateKeys: [...(state.visibility?.isolateKeys || [])] },
     clip: plain(state.clip),
-    tags: plain(state.tags || []),
+    reviewItems: state.reviewItems || [], // Never changed in place, and their pictures are large: shared.
     tagDraft: plain(state.tagDraft),
     tagCapture: plain(state.tagCapture || { active: false, anchor: null }),
     activePanel: state.activePanel,
@@ -54,7 +54,7 @@ function restore(state, snap) {
   state.selectedKeys = new Set(state.selectedRefs.map((ref) => `${ref.type}:${ref.id}`));
   state.visibility = { hiddenKeys: new Set(snap.visibility?.hiddenKeys || []), isolateKeys: new Set(snap.visibility?.isolateKeys || []) };
   state.clip = snap.clip || state.clip;
-  state.tags = snap.tags || [];
+  state.reviewItems = snap.reviewItems || [];
   state.tagDraft = snap.tagDraft || null;
   state.tagCapture = snap.tagCapture || { active: false, anchor: null };
   state.activePanel = snap.activePanel || state.activePanel;
