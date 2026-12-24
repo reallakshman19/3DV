@@ -44,7 +44,7 @@ test('ATT-managed hierarchy JSON with APOS/LPOS/POS synthesizes schematic geomet
   assert.equal(result.stageModel.primitives.length, 3);
   const pipePrim = result.stageModel.primitives.find((p) => p.renderKind === 'CYLINDER');
   assert.ok(pipePrim);
-  assert.equal(pipePrim.nativeParams.radius, 125);
+  assert.equal(pipePrim.nativeParams.radius, 136.5); // DN 250 is 273.0 mm outside.
   assert.deepEqual(pipePrim.nativeParams.startPoint, { x: 0, y: 0, z: 0 });
   assert.deepEqual(pipePrim.nativeParams.endPoint, { x: 1000, y: 0, z: 0 });
   assert.equal(pipePrim.confidence.geometry, 'derived');

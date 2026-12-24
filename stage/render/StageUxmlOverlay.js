@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { buildThreeObjectsFromGraphicIR } from '../../vendor/graphic-mapping/three-adapter.js';
 import { compileSupportGraphicIR } from '../../vendor/graphic-mapping/supports.js';
+import { drawnDiameter } from '../parser/PipeSizes.js';
 
 // Draws the UXML documents over the models: its route as lines, its restraints as symbols. Helpers only, never picked.
 const FAMILY = Object.freeze({ REST: 'REST', GUIDE: 'GUIDE', LINESTOP: 'LINE_STOP', ANCHOR: 'ANCHOR', SPRING: 'SPRING_CAN', RESTRAINT: 'AXIS_RESTRAINT' });
@@ -62,7 +63,7 @@ function restraintMeshes(doc, anchors, counts) {
       const family = FAMILY[row?.kind];
       if (!at || !family || !a || !b) { counts.notDrawn += 1; return; }
       const direction = String(row.direction || ''), record = { id: support.id, family, gapMm: row.gap ?? undefined, ...(family === 'AXIS_RESTRAINT' ? { axis: direction.replace(/^[+-]/, ''), sign: /^[+-]/.exec(direction)?.[0] || '' } : {}) };
-      drawn.push(compileSupportGraphicIR(record, { point: [at.x, at.y, at.z], tangent: [b.x - a.x, b.y - a.y, b.z - a.z], odMm: host.diameter || host.bore || 100, worldUp: Z_UP, slotIndex }));
+      drawn.push(compileSupportGraphicIR(record, { point: [at.x, at.y, at.z], tangent: [b.x - a.x, b.y - a.y, b.z - a.z], odMm: drawnDiameter(host.diameter, host.bore) || 100, worldUp: Z_UP, slotIndex }));
       counts.symbols += 1;
     });
   }

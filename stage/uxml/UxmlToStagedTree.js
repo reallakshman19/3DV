@@ -42,6 +42,8 @@ function ownerOf(segment) { return segment.meta?.sourceStageNodeId || segment.co
 // Ports of each part, from its segments: a tee is the segments around one centre, anything else is a chain with two free ends.
 function routePoints(doc) {
   const anchor = new Map(doc.anchors.map((a) => [a.id, a.point])), portAnchor = new Map(doc.ports.map((p) => [p.id, p.anchorId])), parts = new Map(), sizeAt = new Map(), owners = new Map();
+  // Some apps state the diameters on the component. That of a flange, a valve or an olet may be the one of its own body, so it is left out.
+  const geometry = new Map(doc.components.map((c) => [c.id, /^(PIPE|ELBOW|TEE|REDUCER)$/.test(c.type) ? c.derived?.engineeringGeometry || {} : {}]));
   for (const s of doc.segments) {
     const a = s.startAnchorId ?? portAnchor.get(s.startPortId), b = s.endAnchorId ?? portAnchor.get(s.endPortId), owner = ownerOf(s);
     if (!anchor.get(a) || !anchor.get(b)) continue;
@@ -51,15 +53,15 @@ function routePoints(doc) {
   }
   for (const [owner, list] of parts) {
     const first = list[0], sizeOf = (id, own) => (own?.bore ?? own?.diameter) ? { bore: own.bore ?? null, od: own.diameter ?? null } : sizeAt.get(id).find((x) => x.owner !== owner && (x.bore ?? x.od)) || {};
-    const row = { size: { bore: first.s.bore ?? null, od: first.s.diameter ?? null } };
-    if (/OLET$/.test(first.s.type || '') && list.length === 1) { row.POS = anchor.get(first.a); row.BPOS = anchor.get(first.b); row.legSize = sizeOf(first.b, first.s); }
+    const stated = geometry.get(first.s.componentId) || {}, row = { size: { bore: first.s.bore ?? null, od: first.s.diameter ?? stated.odMm ?? null }, outletOd: first.s.meta?.outletOdMm ?? stated.reducerSmallOdMm };
+    if (/OLET/.test(first.s.type || '') && list.length === 1) { if (row.size.bore) row.size.od = null; row.POS = anchor.get(first.a); row.BPOS = anchor.get(first.b); row.legSize = sizeOf(first.b, first.s); }
     else {
       const centre = /^TEE/.test(first.s.type || '') && list.length > 1 ? [first.a, first.b].find((id) => list.every((x) => x.a === id || x.b === id)) : null;
       if (centre) {
         const ordered = first.s.meta?.sourceStageNodeId ? list : [...list].sort((x, y) => x.leg - y.leg), ports = ordered.map((x) => (x.a === centre ? x.b : x.a));
         row.POS = anchor.get(centre);
         ['APOS', 'LPOS', 'BPOS'].forEach((key, i) => { if (ports[i]) row[key] = anchor.get(ports[i]); });
-        if (ports[2]) row.legSize = sizeOf(ports[2], ordered[2].s);
+        if (ports[2]) { const leg = sizeOf(ports[2], ordered[2].s); row.legSize = { ...leg, od: leg.od ?? stated.branchOdMm }; }
       } else {
         const uses = new Map(); for (const x of list) for (const id of [x.a, x.b]) uses.set(id, (uses.get(id) || 0) + 1);
         const start = list.find((x) => uses.get(x.a) === 1) || first, end = list.find((x) => uses.get(x.b) === 1) || list.at(-1);
@@ -75,8 +77,10 @@ function routePoints(doc) {
 // A bore is written as a bore, an outside diameter as an outside diameter. Never one as the other.
 function putSizes(attributes, row) {
   if (row.size?.bore && !Number.parseFloat(attributes.ABORE)) attributes.ABORE = `${row.size.bore}mm`;
-  if (!row.size?.bore && row.size?.od) attributes.OUTSIDE_DIAMETER_MM ??= row.size.od;
-  if (row.legSize?.bore) attributes.BBORE ??= `${row.legSize.bore}mm`; else if (row.legSize?.od) attributes.BRANCH_OD_MM ??= row.legSize.od;
+  if (row.size?.od) attributes.OUTSIDE_DIAMETER_MM ??= row.size.od;
+  if (row.outletOd) attributes.OUTLET_OD_MM ??= row.outletOd;
+  if (row.legSize?.bore) attributes.BBORE ??= `${row.legSize.bore}mm`;
+  if (row.legSize?.od) attributes.BRANCH_OD_MM ??= row.legSize.od;
 }
 function gap(a, b) { return Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z); }
 

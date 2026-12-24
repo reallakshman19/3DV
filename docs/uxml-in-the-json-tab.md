@@ -66,6 +66,20 @@ files tried did not state for pipes. For 3DV and Iso Draw use **Save UXML**.
 **Not in the UXML.** Items without two different end points, supports that touch no pipe, and restraint types the source
 does not state (`UNKNOWN`). They are counted in Diagnostics and in UXML QA.
 
+## Diameters
+
+An RVM has shapes of its own. The shapes of a staged JSON or a UXML are made from its points and sizes, with the outside diameter
+of each pipe:
+
+1. the one the file states: `OUTSIDE_DIAMETER_MM` in a staged JSON, `diameter` of a segment in a UXML, or `odMm`, `branchOdMm`
+   and `reducerSmallOdMm` of a pipe, elbow, tee or reducer;
+2. else the one that belongs to the nominal size in ASME B36.10M: DN 100 is drawn 114.3 mm wide;
+3. else the size as it stands, when it is no size of that table;
+4. else 50 mm, for a part without any size.
+
+Flanges, valves and gaskets are drawn in proportion to the pipe, not to a standard. What the viewer adds this way is for drawing
+only: the UXML still says no outside diameter where the source states none. The table is in `stage/parser/PipeSizes.js`.
+
 ## Tools taken over from the two deleted tabs
 
 - **Properties** show the size, centre and limits of the selection, and with two items the way and the clear gap between

@@ -1,7 +1,7 @@
 import { branchNameForNode, lineKeyForBranch } from '../render/StageEnrichmentLookup.js';
 import { partKind } from '../render/StageColorBy.js';
 import { VALUE_MODES } from '../render/StageColorByValue.js';
-import { dnForOutsideDiameter } from '../render/StageJsonEnrichmentEngine.js';
+import { dnForOutsideDiameter } from '../parser/PipeSizes.js';
 import { metresPerUnit } from '../render/StageUnits.js';
 import { statedAttributes } from '../uxml/StatedProperties.js';
 import { routePartsOf } from '../uxml/UxmlToStagedTree.js';

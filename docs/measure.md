@@ -19,9 +19,8 @@ The result names the two parts. With both points on straight pipes it also gives
 - The free space between the walls, with the outside diameters it was made from. It is left out where the shortest way starts at
   the open end of a pipe. Insulation is not counted.
 
-A staged JSON or a UXML states nominal sizes, and the viewer draws its pipes with them: DN 100 is drawn 100 mm wide. The free
-space is made with the outside diameter of ASME B36.10M, 114.3 mm. A point on the surface, however, is on the drawn surface. An
-RVM has the real diameters.
+Pipes are drawn at their outside diameter, so a point on the surface is on the wall. An RVM has the real diameters. For a staged
+JSON or a UXML see [Diameters](uxml-in-the-json-tab.md#diameters): DN 100 is drawn 114.3 mm wide.
 
 What is hidden or clipped away is not taken. Measuring does not change the selection. The next click starts a new measurement, and
 Esc ends Measure.

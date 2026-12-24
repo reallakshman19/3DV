@@ -2,9 +2,7 @@ import * as THREE from 'three';
 import { betweenLines } from './StageLineDistance.js';
 import { isStagePreviewDrag, makeStageSelectionRefFromObject } from './StagePreviewPicking.js';
 import { linesText, measureText } from './StagePreviewExtents.js';
-import { outsideDiameterForDn } from './StageJsonEnrichmentEngine.js';
 import { snapAt } from './StageSnapPoints.js';
-import { metresPerUnit } from './StageUnits.js';
 import { treeItemRef } from '../ui/JsonViewerSelection.js';
 
 /**
@@ -79,18 +77,12 @@ function addPoint(rendererState, tool, snap) {
   tool.points.push(snap);
   addMarker(tool, snap.point, rendererState);
   if (tool.points.length < 2) { tool.onReadout?.(`Measure: select second point\nFrom ${nameOf(rendererState, snap)}`); render(rendererState); return; }
-  const [a, b] = tool.points, { units } = rendererState.lastModel?.source || {}, pipes = a.line && b.line && a.object !== b.object ? [a, b].map((snap) => ({ ...snap.line, radius: wallRadius(snap, rendererState.lastModel) })) : null, between = pipes && betweenLines(...pipes, a.point.toArray()), lines = between?.distance > pipes?.[0].radius / 100 ? between : null;
+  const [a, b] = tool.points, { units } = rendererState.lastModel?.source || {}, pipes = a.line && b.line && a.object !== b.object ? [a.line, b.line] : null, between = pipes && betweenLines(...pipes, a.point.toArray()), lines = between?.distance > pipes?.[0].radius / 100 ? between : null;
   drawLine(tool, a.point, b.point, COLOR);
   if (lines) drawLine(tool, ...lines.points.map((point) => new THREE.Vector3(...point)), SHORTEST_COLOR);
   tool.onReadout?.([measureText(a.point, b.point, units), `From ${nameOf(rendererState, a)} to ${nameOf(rendererState, b)}`, lines && linesText(lines, pipes, units)].filter(Boolean).join('\n'));
   tool.points = [];
   render(rendererState);
-}
-
-// A staged JSON or a UXML states nominal sizes, and its pipes are drawn with them: DN 100 as 100 mm. The wall is at 114.3 mm.
-function wallRadius({ line: { radius }, object }, model) {
-  const millimetre = (metresPerUnit(model.source?.units) || 0.001) * 1000, isMeasured = model.primitives.find((one) => one.id === object.userData.primitiveId)?.native?.code > 0;
-  return isMeasured || !radius ? radius : (outsideDiameterForDn(Math.round(radius * 2 * millimetre)) ?? radius * 2 * millimetre) / 2 / millimetre;
 }
 
 function nameOf({ lastModel: model }, { kind, object }) {
