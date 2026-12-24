@@ -43,6 +43,7 @@ function ownerOf(segment) { return segment.meta?.sourceStageNodeId || segment.co
 function routePoints(doc) {
   const anchor = new Map(doc.anchors.map((a) => [a.id, a.point])), portAnchor = new Map(doc.ports.map((p) => [p.id, p.anchorId])), parts = new Map(), sizeAt = new Map(), owners = new Map();
   // Some apps state the diameters on the component. That of a flange, a valve or an olet may be the one of its own body, so it is left out.
+  const components = new Map(doc.components.map((c) => [c.id, c])), placeOf = new Map(doc.anchors.map((a) => [`${a.componentId} ${a.role}`, a.point]));
   const geometry = new Map(doc.components.map((c) => [c.id, /^(PIPE|ELBOW|TEE|REDUCER)$/.test(c.type) ? c.derived?.engineeringGeometry || {} : {}]));
   for (const s of doc.segments) {
     const a = s.startAnchorId ?? portAnchor.get(s.startPortId), b = s.endAnchorId ?? portAnchor.get(s.endPortId), owner = ownerOf(s);
@@ -66,6 +67,9 @@ function routePoints(doc) {
         const uses = new Map(); for (const x of list) for (const id of [x.a, x.b]) uses.set(id, (uses.get(id) || 0) + 1);
         const start = list.find((x) => uses.get(x.a) === 1) || first, end = list.find((x) => uses.get(x.b) === 1) || list.at(-1);
         row.APOS = anchor.get(start.a); row.LPOS = anchor.get(end.b);
+        // The piping form has a segment for the run only. The branch is two points of the component: its centre and its branch end.
+        const { componentId } = first.s, branchEnd = /^TEE/.test(first.s.type || '') && placeOf.get(`${componentId} BP`);
+        if (branchEnd) { row.BPOS = branchEnd; row.POS = placeOf.get(`${componentId} CP`); row.legSize = { bore: components.get(componentId)?.branchBore, od: stated.branchOdMm }; }
       }
     }
     const corner = first.s.meta?.sourceCornerMm;

@@ -77,6 +77,9 @@ of each pipe:
 3. else the size as it stands, when it is no size of that table;
 4. else 50 mm, for a part without any size.
 
+A tee in the `piping-adapter/v1` form has a segment for its run only. Its branch is drawn from the points `CP` and `BP`, and left
+out when the file does not state them.
+
 Flanges, valves and gaskets are drawn in proportion to the pipe, not to a standard. What the viewer adds this way is for drawing
 only: the UXML still says no outside diameter where the source states none. The table is in `stage/parser/PipeSizes.js`.
 

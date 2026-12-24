@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { dnForOutsideDiameter, drawnDiameter } from '../stage/parser/PipeSizes.js';
+import { toPipingDocument } from '../stage/uxml/PipingUxml.js';
 import { parseUxml, serializeUxml } from '../stage/uxml/UxmlFile.js';
 import { openStagedTree, openUxmlText } from '../stage/uxml/UxmlPipeline.js';
 
@@ -39,4 +40,14 @@ test('a UXML is drawn with the diameters it states, on the segment or on the com
   Object.assign(component(of('REDUCER')[0]), { derived: { engineeringGeometry: { reducerSmallOdMm: 85 } } }); delete of('REDUCER')[0].meta.outletOdMm;
   const opened = openUxmlText(serializeUxml(doc), { fileName: 'line.uxml' }), all = opened.stageModel.primitives.map(({ nativeParams: n }) => (n.radius ? n.radius * 2 : n.radiusTop && [n.radiusBottom * 2, n.radiusTop * 2]));
   assert.ok(all.includes(108)); assert.ok(all.includes(85)); assert.ok(all.includes(57)); assert.deepEqual(all.find(Array.isArray), [114.3, 85]);
+});
+
+test('a tee of the piping form is drawn with its branch, as wide as stated', () => {
+  const whole = openStagedTree(line, context), legs = (opened, name = 'TEE') => { const { nodes } = opened.stageModel.hierarchy, tee = nodes.find((one) => one.kind === name); return opened.stageModel.primitives.filter((one) => one.nodeId === tee.id).map(({ nativeParams: n }) => [n.startPoint, n.endPoint, n.radius * 2]); };
+  const piping = parseUxml(serializeUxml(toPipingDocument(whole.uxml))), open = (doc) => openUxmlText(serializeUxml(doc), { fileName: 'line-cii.uxml' });
+  assert.equal(piping.segments.filter((segment) => /^TEE/.test(segment.type)).length, 1);
+  assert.deepEqual(legs(open(piping)), legs(whole)); assert.deepEqual(legs(whole).at(-1), [p(1100), p(1100, 100), 60.3]);
+
+  const tee = piping.components.find((one) => one.type === 'TEE'); tee.derived.engineeringGeometry.branchOdMm = 57; assert.equal(legs(open(piping)).at(-1)[2], 57);
+  piping.anchors = piping.anchors.filter((anchor) => !(anchor.componentId === tee.id && anchor.role === 'BP')); assert.equal(legs(open(piping)).length, 1, 'no branch where the file states none');
 });
