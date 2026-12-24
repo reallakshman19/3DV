@@ -11,7 +11,7 @@ const rowsByPanel = new WeakMap();
 
 export function renderReviewPanel(target, state) {
   // The panel can be drawn anew while the user types. Leaving the field first stores what is in it.
-  const field = target.contains(document.activeElement) ? document.activeElement : null, cursor = [field?.selectionStart, field?.selectionEnd];
+  const field = target.contains(document.activeElement) ? document.activeElement : null, typed = field?.value, cursor = [field?.selectionStart, field?.selectionEnd];
   field?.blur();
   const head = document.createElement('div'), list = document.createElement('div'), rows = rowsByPanel.get(target) || new Map(), next = new Map();
   head.innerHTML = headMarkup(state);
@@ -28,6 +28,7 @@ export function renderReviewPanel(target, state) {
   const again = field?.dataset.reviewFocus && target.querySelector(`[data-review-focus="${CSS.escape(field.dataset.reviewFocus)}"]`);
   if (!again) return;
   again.focus({ preventScroll: true });
+  if (typed && again.value === typed.trim()) again.value = typed; // Titles are stored without spaces at the end, but the next word may follow.
   if (Number.isInteger(cursor[0])) again.setSelectionRange(...cursor);
 }
 
