@@ -1,10 +1,11 @@
 import { buildJsonViewerUxml } from '../export/JsonViewerUxmlExport.js';
 import { serializeUxml } from '../uxml/UxmlFile.js';
+import { toPipingDocument } from '../uxml/PipingUxml.js';
 import { buildUxmlDocument, sourceModelOf } from '../uxml/UxmlDocument.js';
 import { keepEnrichment } from '../uxml/UxmlToStagedTree.js';
 import { showToast } from '../../core/toast.js';
 
-// Save UXML and UXML QA. Both use the document made when the file was opened; neither changes it.
+// Save UXML, UXML for CII and UXML QA. All use the document made when the file was opened; none changes it.
 export function runJsonViewerUxmlAction(state, mode, download, updateStatus) {
   try {
     const doc = keepEnrichment(state.uxml, state.model), stem = (state.sourceFileName || '3dv-model').replace(/\.[^.]+$/, '').replace(/[^a-zA-Z0-9_.-]+/g, '-') || '3dv-model';
@@ -15,8 +16,9 @@ export function runJsonViewerUxmlAction(state, mode, download, updateStatus) {
       download(name, JSON.stringify({ schema: '3dv-uxml-connectivity-review/v1', source: state.sourceFileName, engineeringQualified: false, summary: c || null, counts, ...sourceReview(state, doc), joinedEnds: doc.header.joinedEnds || null, notes: state.uxmlNotes, leftOut: doc.lossContract, diagnostics: doc.diagnostics }, null, 2), 'application/json');
       state.statusText = `Validated UXML: ${c?.status || 'no connection data in the file'}. ${counts}. Downloaded ${name}`;
     } else {
-      download(`${stem}.uxml`, serializeUxml(doc), 'application/xml');
-      state.statusText = `Exported ${stem}.uxml: ${counts}`;
+      const name = `${stem}${mode === 'cii' ? '-cii' : ''}.uxml`, rigid = mode === 'cii' ? doc.segments.filter((s) => s.type === 'RIGID').length : 0;
+      download(name, serializeUxml(mode === 'cii' ? toPipingDocument(doc) : doc), 'application/xml');
+      state.statusText = `Exported ${name}: ${counts}${rigid ? `. UXML to CII does not place the ${rigid} rigid parts or instruments` : ''}`;
     }
     showToast(state.statusText, state.uxmlNotes.length ? 'warn' : 'success', 8000);
   } catch (error) {

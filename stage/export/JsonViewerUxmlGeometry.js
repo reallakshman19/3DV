@@ -1,7 +1,7 @@
 // Source topology only. Render meshes, bbox and schematic bore defaults are not engineering ports.
 export const TYPE_MAP = Object.freeze({ PIPE:'PIPE', TUBI:'PIPE', ELBO:'ELBOW', ELBOW:'ELBOW', BEND:'ELBOW', TEE:'TEE',
   FLAN:'FLANGE', FLANGE:'FLANGE', FBLI:'FLANGE', VALV:'VALVE', VALVE:'VALVE', GASK:'GASKET', GASKET:'GASKET',
-  REDU:'REDUCER', REDUCER:'REDUCER', OLET:'OLET', WELDOLET:'OLET', SOCKOLET:'OLET', RIGID:'RIGID', INST:'RIGID',
+  REDU:'REDUCER', REDUCER:'REDUCER', OLET:'OLET', WELDOLET:'OLET', SOCKOLET:'OLET', RIGID:'RIGID', INST:'RIGID', PCOM:'RIGID',
   ATTA:'SUPPORT', SUPPORT:'SUPPORT' });
 export const text = value => String(value ?? '').trim();
 export const upper = value => text(value).toUpperCase();

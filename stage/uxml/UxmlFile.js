@@ -13,7 +13,8 @@ export function isUxmlText(text) { return /^\uFEFF?\s*</.test(String(text || '')
 export function serializeUxml(doc) {
   const item = (tag, value, pad) => `${pad}<${tag} data="${encode(JSON.stringify(value))}"/>`;
   const section = (tag, values) => [`  <${tag}>`, ...(values || []).map((value) => item('Item', value, '    ')), `  </${tag}>`];
-  return ['<?xml version="1.0" encoding="UTF-8"?>', `<UXML schemaVersion="uxml-topology-v1" profile="${encode(doc.profile || 'UXML-TOPOLOGY-FULL')}">`,
+  // No XML declaration: readers in use expect the text to start with <UXML. Without one, XML is UTF-8.
+  return [`<UXML schemaVersion="uxml-topology-v1" profile="${encode(doc.profile || 'UXML-TOPOLOGY-FULL')}">`,
     ...SINGLES.filter(([key]) => doc[key]).map(([key, tag]) => item(tag, doc[key], '  ')),
     ...UXML_SECTIONS.flatMap(([key, tag]) => section(tag, doc[key])),
     ...Object.entries(doc.otherSections || {}).flatMap(([tag, value]) => (Array.isArray(value) ? section(tag, value) : [item(tag, value, '  ')])), '</UXML>'].join('\n');
