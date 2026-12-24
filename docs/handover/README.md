@@ -16,4 +16,9 @@ Changed since the plan was written:
   So `RvmRoute.js`, `RvmWideRecordReader.js`, `make-rvm.mjs` and `uxml-cases.mjs` are newer than in Appendix B.
   Do not run `apply-plan.mjs` for them again.
 - A third export, with steel, showed that a line (code 10) is a width and a length along Z, not a start and an end along X
-  as A9 of the plan says. Fixed. In the same file the box of each sphere is twice the size drawn; not settled which is right.
+  as A9 of the plan says. Fixed. In the same file the box of each sphere is twice the size drawn. The size drawn is
+  right: the number is a diameter (55 mm), the balls sit on the joints of 50 mm handrail tubes, and two pairs stand
+  105 mm apart, so balls of 110 mm would run into each other.
+- The staged JSON files come from `converters/rmss-attribute-parser.js` in the repository `3D_Converters`. Do not copy
+  the change of step 5 there on its own. Its XML writer leaves instruments out, so there the pipe laid through an
+  instrument is all that joins the line. The writer has to write the instrument first.

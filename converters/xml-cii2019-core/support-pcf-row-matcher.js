@@ -6,7 +6,7 @@
 import {
   toFiniteNumber,
   toText,
-} from './config.js';
+} from '../../enrichment/line-rules/config.js';
 import { resolveXmlCiiSupportDescriptor } from './support-mapping.js';
 
 function parseNumericMm(value) {

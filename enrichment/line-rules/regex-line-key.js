@@ -28,7 +28,7 @@ function _looksLikeLineKeyToken(value) {
   if (_looksLikeNpsSizeToken(text)) return false;
   // Project line keys commonly look like S8810105, D8810386, etc. Require both
   // letters and at least four consecutive digits so material/spec tokens such as
-  // CS, PL, HC, or 91261M7 are not accidentally treated as line keys.
+  // CS, PL, HC, or 12345X6 are not accidentally treated as line keys.
   return /^(?=.*[A-Za-z])(?=.*\d{4,})[A-Za-z][A-Za-z0-9_./]*$/i.test(text);
 }
 

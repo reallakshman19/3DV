@@ -1,14 +1,14 @@
-import { deriveLineKeyFromBranchName } from '../converters/xml-cii2019-core/regex-line-key.js';
-import { resolveBranchProcessData } from '../converters/xml-cii2019-core/branch-process-resolver.js';
+import { deriveLineKeyFromBranchName } from '../enrichment/line-rules/regex-line-key.js';
+import { resolveBranchProcessData } from '../enrichment/line-rules/branch-process-resolver.js';
 import {
   buildDtxrContext,
   resolveDtxrForXmlNode,
 } from '../converters/xml-cii2019-core/dtxr-resolver.js';
-import { rankXmlCiiWeightCandidates } from '../converters/xml-cii2019-core/weight-valve-hints.js';
+import { rankXmlCiiWeightCandidates } from '../enrichment/line-rules/weight-valve-hints.js';
 import { buildStagedSupportIndex } from '../converters/xml-cii2019-core/support-mapping.js';
 import { resolveSupportMatchForPcfRow } from '../converters/xml-cii2019-core/support-pcf-row-matcher.js';
 import { prepareXmlCiiMasterContext } from '../converters/xml-cii2019-core/master-context.js';
-import { toFiniteNumber, toText } from '../converters/xml-cii2019-core/config.js';
+import { toFiniteNumber, toText } from '../enrichment/line-rules/config.js';
 
 function clean(value) { return toText(value).trim(); }
 function upper(value) { return clean(value).toUpperCase(); }

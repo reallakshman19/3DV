@@ -10,10 +10,10 @@
  */
 
 import { buildSelectedGeometryWorkflowConfig } from '../../enrichment/selected-geometry-branch-workflow.js';
-import { buildPipingClassIndex, normalizePipingClass } from '../../converters/xml-cii2019-core/piping-class-resolver.js';
-import { resolveBranchProcessData } from '../../converters/xml-cii2019-core/branch-process-resolver.js';
-import { resolveLineListDensity } from '../../converters/xml-cii2019-core/line-density-resolver.js';
-import { rankXmlCiiWeightCandidates } from '../../converters/xml-cii2019-core/weight-valve-hints.js';
+import { buildPipingClassIndex, normalizePipingClass } from '../../enrichment/line-rules/piping-class-resolver.js';
+import { resolveBranchProcessData } from '../../enrichment/line-rules/branch-process-resolver.js';
+import { resolveLineListDensity } from '../../enrichment/line-rules/line-density-resolver.js';
+import { rankXmlCiiWeightCandidates } from '../../enrichment/line-rules/weight-valve-hints.js';
 import {
   deriveBoreFromBranchName,
   derivePipingClassFromBranchName,

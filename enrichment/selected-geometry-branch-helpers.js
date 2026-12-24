@@ -3,10 +3,10 @@
  * the workflow module stays small and reviewable.
  */
 
-import { tokenAtPosition, tokenizeBranchName } from '../converters/xml-cii2019-core/regex-line-key.js';
-import { computeLineNoKey } from '../converters/xml-cii2019-core/linelist-mapping.js';
-import { toFiniteNumber } from '../converters/xml-cii2019-core/config.js';
-import { rankXmlCiiWeightCandidates } from '../converters/xml-cii2019-core/weight-valve-hints.js';
+import { tokenAtPosition, tokenizeBranchName } from './line-rules/regex-line-key.js';
+import { computeLineNoKey } from './line-rules/linelist-mapping.js';
+import { toFiniteNumber } from './line-rules/config.js';
+import { rankXmlCiiWeightCandidates } from './line-rules/weight-valve-hints.js';
 import { normalizeKey, rowNumber, rowValue, text } from './selected-geometry-shared.js';
 
 const MATERIAL_TOKENS = /^(CS|SS|LTCS|DSS|SDSS|ALLOY|GI|CI|DI|PVC|CPVC|HDPE|GRP|GRE)$/i;
