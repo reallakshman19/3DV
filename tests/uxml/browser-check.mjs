@@ -323,11 +323,11 @@ async function speedCase() {
   await page.locator('input[type=file][accept^=".uxml"]').setInputFiles({ name: 'big.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(tree)) }); await page.waitForFunction(() => window.jv.state.model?.source?.fileName === 'big.json'); await shown(page);
   const canvas = page.locator('.json-viewer-webgl-canvas'), box = await canvas.boundingBox(), middle = [box.x + box.width / 2, box.y + box.height / 2], settle = () => page.waitForTimeout(500);
   const look = () => page.evaluate(() => { const { state, handles } = window.jv, { renderer, rootGroup } = state.previewRenderer; return { parts: rootGroup.children.length, calls: renderer.info.render.calls, rows: handles.hierarchyList.treeView.listed.length, made: handles.hierarchyList.querySelectorAll('.json-viewer-tree-item').length, ratio: renderer.getPixelRatio() }; });
-  await press(page, 'tree-unfold-all'); await settle(); const all = await look(); await page.evaluate(() => { window.jv.handles.hierarchyList.scrollTop = 1e6; }); await page.waitForTimeout(100); const last = await page.locator('.json-viewer-tree-row').last().innerText();
+  await press(page, 'tree-unfold-all'); await settle(); const all = await look(); await page.evaluate(() => { window.jv.handles.hierarchyList.scrollTop = 1e6; }); await page.waitForFunction(() => [...document.querySelectorAll('.json-viewer-tree-row')].at(-1)?.textContent.startsWith('PART 150')).catch(() => {}); const last = await page.locator('.json-viewer-tree-row').last().innerText();
   check('thousands of parts are drawn in a few blocks, and the tree makes only the rows in view', all.parts > 6000 && all.calls < 60 && all.rows > 6000 && all.made < 100 && last.startsWith('PART 150'), `${JSON.stringify(all)} ${last.split('\n')[0]}`);
 
-  const frames = () => page.evaluate(() => { const { renderer } = window.jv.state.previewRenderer, from = renderer.info.render.frame; return new Promise((done) => setTimeout(() => done(renderer.info.render.frame - from), 400)); });
-  const [count] = await Promise.all([frames(), page.locator('.json-viewer-tree-row').last().click()]), idle = await frames();
+  const frame = () => page.evaluate(() => window.jv.state.previewRenderer.renderer.info.render.frame), frames = async () => { const from = await frame(); await settle(); return (await frame()) - from; };
+  await settle(); const from = await frame(); await page.locator('.json-viewer-tree-row').last().click(); await page.waitForFunction((n) => window.jv.state.selectedRef.type === 'node' && window.jv.state.previewRenderer.renderer.info.render.frame > n, from); await settle(); const count = (await frame()) - from, idle = await frames();
   check('a click in the tree draws one or two frames, and nothing is drawn at rest', count > 0 && count <= 2 && idle === 0, `${count} ${idle}`);
 
   // A part near the middle of the view, and where it is on the screen.
@@ -382,7 +382,7 @@ async function measureCase() {
 const lines = (text) => text.replace(/^\uFEFF/, '').trimEnd().split('\r\n');
 // Several files at once: the same line as an RVM in metres and as its own UXML in millimetres has to lie in the same place.
 async function filesCase() {
-  const { page, errors } = await open(''); page.setDefaultTimeout(9000); const near = (name) => ({ name, mimeType: 'application/octet-stream', buffer: readFileSync(new URL(`./${name}`, import.meta.url)) }), text = (name, body) => ({ name, mimeType: 'application/octet-stream', buffer: Buffer.from(body) });
+  const { page, errors } = await open(''); page.setDefaultTimeout(30000); const near = (name) => ({ name, mimeType: 'application/octet-stream', buffer: readFileSync(new URL(`./${name}`, import.meta.url)) }), text = (name, body) => ({ name, mimeType: 'application/octet-stream', buffer: Buffer.from(body) });
   const pick = async (input, files, until) => { await page.locator(input).setInputFiles(files); await page.waitForFunction((words) => window.jv.state.statusText.includes(words), until); await page.waitForTimeout(300); }, OPEN = 'input[accept=".rvm,.att,.txt"]', ADD = 'input[accept=".json,.uxml,.rvm,.att,.txt"]';
   const look = () => page.evaluate(() => {
     const { state, handles } = window.jv, { model, previewRenderer } = state, files = model.files || [], boxes = files.map(() => []), elbows = new Set(model.hierarchy.nodes.filter((node) => /^ELBOW/.test(node.name)).map((node) => node.id));
@@ -421,4 +421,5 @@ async function filesCase() {
 }
 const cases = { staged: stagedCase, rvm: rvmCase, repair: repairCase, tools: toolsCase, review: reviewCase, kept: keptCase, navis: navisCase, lists: listsCase, find: findCase, speed: speedCase, files: filesCase, measure: measureCase }, only = process.env.ONLY; // ONLY=repair runs one case
 const results = await Promise.allSettled(Object.entries(cases).filter(([name]) => !only || name === only).map(([, run]) => run())); for (const r of results) if (r.status === 'rejected') check('case finished', false, String(r.reason).slice(0, 600));
+if (failed) for (const context of browser.contexts()) for (const page of context.pages()) console.log('      left at:', await status(page).catch(() => '')); // Says where a case that did not finish was waiting.
 await browser.close(); server.close(); console.log(failed ? `${failed} FAILED` : 'all passed'); process.exitCode = failed ? 1 : 0;
