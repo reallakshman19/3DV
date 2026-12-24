@@ -1,8 +1,11 @@
 export const VIEW_CUBE_DEFS = [
-  { action: 'view-iso',   title: 'Isometric view',    icon: cubeIsoSvg(),     label: 'ISO',   active: true },
+  { action: 'view-iso',   title: 'Isometric view, from the south-east',    icon: cubeIsoSvg(),     label: 'ISO',   active: true },
   { action: 'view-top',   title: 'Top view',           icon: cubeTopSvg(),     label: 'TOP'   },
   { action: 'view-front', title: 'Front view',         icon: cubeFrontSvg(),   label: 'FRONT' },
   { action: 'view-side',  title: 'Right view',         icon: cubeSideSvg(),    label: 'SIDE'  },
+  { action: 'view-nw',    title: 'View from the north-west', text: 'NW', label: 'NW' },
+  { action: 'view-ne',    title: 'View from the north-east', text: 'NE', label: 'NE' },
+  { action: 'view-sw',    title: 'View from the south-west', text: 'SW', label: 'SW' },
   { divider: true },
   { action: 'fit',        title: 'Fit all',            icon: cornersSvg(),     label: 'Fit'   },
   { action: 'fit-selection', title: 'Fit selection',   icon: fitSelSvg(),      label: 'FitSel'},
@@ -20,7 +23,7 @@ export function buildViewCubeBar() {
     btn.dataset.action = def.action;
     btn.title = def.title;
     btn.setAttribute('aria-label', def.title);
-    btn.innerHTML = `${def.icon}<span class="json-viewer-sr">${def.label}</span>`;
+    btn.innerHTML = def.text ? `<span class="json-viewer-viewcube-text">${def.text}</span>` : `${def.icon}<span class="json-viewer-sr">${def.label}</span>`;
     bar.appendChild(btn);
   }
   return bar;

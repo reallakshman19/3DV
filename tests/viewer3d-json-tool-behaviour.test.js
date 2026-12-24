@@ -90,6 +90,8 @@ assert.deepEqual([...state.visibility.isolateKeys], ['node:b1', 'primitive:p3'])
 const index = buildJsonSearchIndex(model);
 assert.deepEqual(searchJsonIndex(index, '', 'component').results.map((entry) => entry.id), ['c1']);
 assert.equal(searchJsonIndex(index, 'support').total, 3);
+const described = buildJsonSearchIndex({ hierarchy: { nodes: [{ id: 'n', name: 'VALVE 1', attributes: { SPRE: '/CLASS-A/GATE:100', LOCK: 'false' } }] } });
+assert.deepEqual([searchJsonIndex(described, 'class-a/gate').total, searchJsonIndex(described, 'false').total], [1, 0], 'Find looks in the class, type and reference of a part, not in every attribute');
 const many = searchJsonIndex(Array.from({ length: 501 }, () => index[0]), '');
 assert.deepEqual([many.results.length, many.total], [500, 501]);
 

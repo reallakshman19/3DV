@@ -45,6 +45,8 @@ const PIPE_SIZES = Object.freeze([
   [38, 950, 965.0], [40, 1000, 1016.0], [42, 1050, 1067.0], [44, 1100, 1118.0], [46, 1150, 1168.0], [48, 1200, 1219.0],
 ]);
 const DN_TO_OD_MM = new Map(PIPE_SIZES.map(([, dn, od]) => [dn, od]));
+// Null for a diameter that is no pipe size. 1 % covers the rounding between inches and mm.
+export function dnForOutsideDiameter(od) { return PIPE_SIZES.find(([, , size]) => Math.abs(size - od) <= size / 100)?.[1] ?? null; }
 const NPS_TO_DN = Object.fromEntries(PIPE_SIZES.map(([nps, dn]) => [nps, dn]));
 
 // Same column names as the piping class resolver reads.

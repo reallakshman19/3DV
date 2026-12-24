@@ -11,6 +11,10 @@ export const VIEW_PRESETS = Object.freeze({
   top: { yaw: -Math.PI / 2, pitch: Math.PI / 2 },
   front: { yaw: -Math.PI / 2, pitch: 0 },
   side: { yaw: 0, pitch: 0 },
+  // From the other corners. iso looks from the south-east.
+  ne: { yaw: Math.PI / 4, pitch: Math.PI / 6 },
+  nw: { yaw: (3 * Math.PI) / 4, pitch: Math.PI / 6 },
+  sw: { yaw: (-3 * Math.PI) / 4, pitch: Math.PI / 6 },
 });
 
 const EMPTY_BOUNDS = Object.freeze([-2, -2, -2, 2, 2, 2]);

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { collectObjectsForRef } from './StagePreviewVisibilityTools.js';
+import { metresPerUnit } from './StageUnits.js';
 
 /**
  * Stage JSON preview clip helpers.
@@ -8,8 +9,11 @@ import { collectObjectsForRef } from './StagePreviewVisibilityTools.js';
  * Fallback: invalid bounds clear clipping and report an inactive/off state.
  */
 
+export const CLIP_MARGIN_STEP_MM = 100;
+
+// marginMm moves all six sides of a clip box out, or in when it is below zero.
 export function createStageClipState() {
-  return { mode: 'off', axis: 'x', percent: 50, inverted: false, box: null, source: 'off' };
+  return { mode: 'off', axis: 'x', percent: 50, inverted: false, box: null, marginMm: 0, source: 'off' };
 }
 
 export function createNextClipState(clip, command, context) {
@@ -17,6 +21,10 @@ export function createNextClipState(clip, command, context) {
   if (command === 'clear') return createStageClipState();
   if (command === 'axis') next.axis = validAxis(context?.value);
   if (command === 'percent') next.percent = clampPercent(context?.value);
+  if (command.startsWith('margin')) {
+    const change = { 'margin-less': -CLIP_MARGIN_STEP_MM, 'margin-more': CLIP_MARGIN_STEP_MM }[command];
+    next.marginMm = change ? (Number(next.marginMm) || 0) + change : Number(context?.value) || 0;
+  }
   if (command === 'invert') next.inverted = Boolean(context?.value);
   if (command === 'plane') {
     next.mode = 'plane';
@@ -41,9 +49,10 @@ export function applyStagePreviewClip(rendererState, clip) {
   rendererState.renderer.clippingPlanes = [];
   const box = activeBox(rendererState, clip);
   if (clip?.mode === 'box' && box) {
+    addMargin(box, clip.marginMm, rendererState.lastModel?.source?.units);
     rendererState.renderer.clippingPlanes = planesForBox(box);
     addClipHelper(rendererState, new THREE.Box3Helper(box, 0xfbbf24));
-    return { active: true, summary: `Clip: ${clip.source}` };
+    return { active: true, summary: clipSummary(clip) };
   }
   if (clip?.mode === 'plane' && box) {
     const plane = planeForBox(box, validAxis(clip.axis), clampPercent(clip.percent), Boolean(clip.inverted));
@@ -61,7 +70,7 @@ export function disposeStagePreviewClip(rendererState) {
 
 export function clipSummary(clip) {
   if (!clip || clip.mode === 'off') return 'Clip: off';
-  if (clip.mode === 'box') return `Clip: ${clip.source || 'box'}`;
+  if (clip.mode === 'box') return `Clip: ${clip.source || 'box'}${clip.marginMm ? ` ${clip.marginMm > 0 ? '+' : '-'} ${Math.abs(clip.marginMm)} mm` : ''}`;
   return `Clip: ${validAxis(clip.axis).toUpperCase()} plane at ${clampPercent(clip.percent)}%`;
 }
 
@@ -95,6 +104,12 @@ function clearClipHelpers(rendererState) {
 
 function activeBox(rendererState, clip) {
   return clip?.box ? boxFromBbox(clip.box) : boxFromBbox(rendererState?.currentBbox);
+}
+
+// A margin below zero stops where a side would pass the middle of the box.
+function addMargin(box, marginMm, units) {
+  const margin = (Number(marginMm) || 0) / 1000 / (metresPerUnit(units) || 0.001), size = box.getSize(new THREE.Vector3());
+  box.expandByVector(new THREE.Vector3(...size.toArray().map((length) => Math.max(margin, -0.49 * length))));
 }
 
 function boxForObjects(objects) {
