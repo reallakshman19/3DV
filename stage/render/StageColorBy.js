@@ -1,7 +1,7 @@
 /**
  * Functionality: works out the colour of every drawn part for Color By, and the matching legend.
  * Parameters: StageModel, render plan, mode ('componentType', 'lineNo', 'status' or one of VALUE_MODES),
- * the enrichment settings that say where the line number sits in a branch name, and the UXML document.
+ * the enrichment settings that say where the line number sits in a branch name, and the UXML document or a Map of its sizes.
  * Outputs: { title, note, groups, colors }: groups are the legend rows with the tree items they
  * cover, colors maps render entry ids to hex numbers.
  * Fallback: null for 'default' or without a model; items that fit no group are grey.
@@ -41,7 +41,7 @@ const NO_LINE = 'No line number';
 
 export function buildStageColoring(model, renderPlan, mode, enrichment, uxml = null) {
   if (!model || !(VALUE_MODES[mode] || ['componentType', 'lineNo', 'status'].includes(mode))) return null;
-  const sizes = mode === 'size' ? sizesFromUxml(uxml, model) : new Map();
+  const sizes = mode !== 'size' ? new Map() : uxml instanceof Map ? uxml : sizesFromUxml(uxml, model);
   const nodesById = new Map((model.hierarchy?.nodes || []).map((node) => [node.id, node]));
   const componentsById = new Map((model.components || []).map((component) => [component.id, component]));
   const byOwner = new Map(), groups = new Map(), groupByEntry = new Map();

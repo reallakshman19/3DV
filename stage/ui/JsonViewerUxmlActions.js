@@ -8,6 +8,7 @@ import { showToast } from '../../core/toast.js';
 // Save UXML, UXML for CII and UXML QA. All use the document made when the file was opened; none changes it.
 export function runJsonViewerUxmlAction(state, mode, download, updateStatus) {
   try {
+    if (!state.uxml) throw new Error(`${state.sourceFileName} has no UXML, see Diagnostics`);
     const doc = keepEnrichment(state.uxml, state.model), stem = (state.sourceFileName || '3dv-model').replace(/\.[^.]+$/, '').replace(/[^a-zA-Z0-9_.-]+/g, '-') || '3dv-model';
     const c = doc.header.connectivity, repairs = doc.header.topologyRepair?.actions?.length || 0;
     const counts = `${doc.segments.length} segments, ${doc.supports.length} supports${c ? `, ${c.connectedGroups} connected groups` : ''}, ${repairs} repairs applied`;

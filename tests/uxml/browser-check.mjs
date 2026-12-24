@@ -272,7 +272,7 @@ async function navisCase() {
 async function listsCase() {
   const { page, errors } = await open(`?rvm=${rvm}`); await shown(page); page.setDefaultTimeout(12000);
   const drawn = () => page.evaluate(() => { const { rootGroup } = window.jv.state.previewRenderer, all = rootGroup.children; return { faint: all.filter((o) => o.userData.seeThrough && o.visible && o.material.transparent && o.material.opacity < 0.5).length, solid: all.filter((o) => o.visible && !o.userData.seeThrough && !o.material.transparent).length, all: all.length }; });
-  const until = (words) => page.waitForFunction((w) => window.jv.state.statusText.includes(w), words), lines = (text) => text.replace(/^\uFEFF/, '').trimEnd().split('\r\n'), row = (name) => page.locator('.json-viewer-tree-row', { hasText: name }), lit = () => page.locator('[data-action="see-through"]').evaluate((button) => button.classList.contains('is-active'));
+  const until = (words) => page.waitForFunction((w) => window.jv.state.statusText.includes(w), words), row = (name) => page.locator('.json-viewer-tree-row', { hasText: name }), lit = () => page.locator('[data-action="see-through"]').evaluate((button) => button.classList.contains('is-active'));
   await press(page, 'clear-selection'); await press(page, 'see-through'); check('see-through asks for a selection first', /select the parts/.test(await status(page)) && (await drawn()).faint === 0, await status(page));
   await row('VALVE 1').click(); await page.keyboard.press('t'); await until('everything but 1 item'); const on = await drawn();
   check('what is not selected is drawn see-through', on.solid === 3 && on.faint === on.all - 3 && await lit(), JSON.stringify(on));
@@ -352,6 +352,46 @@ async function speedCase() {
   check('the arrow keys go on past the rows in view', down.startsWith('PART 70') && up.startsWith('/BIG-0/B1'), `${down} ${up}`);
   check('no page errors, speed', errors.length === 0, errors.slice(0, 3).join(' | '));
 }
-const cases = { staged: stagedCase, rvm: rvmCase, repair: repairCase, tools: toolsCase, review: reviewCase, kept: keptCase, navis: navisCase, lists: listsCase, find: findCase, speed: speedCase }, only = process.env.ONLY; // ONLY=repair runs one case
+const lines = (text) => text.replace(/^\uFEFF/, '').trimEnd().split('\r\n');
+// Several files at once: the same line as an RVM in metres and as its own UXML in millimetres has to lie in the same place.
+async function filesCase() {
+  const { page, errors } = await open(''); page.setDefaultTimeout(9000); const near = (name) => ({ name, mimeType: 'application/octet-stream', buffer: readFileSync(new URL(`./${name}`, import.meta.url)) }), text = (name, body) => ({ name, mimeType: 'application/octet-stream', buffer: Buffer.from(body) });
+  const pick = async (input, files, until) => { await page.locator(input).setInputFiles(files); await page.waitForFunction((words) => window.jv.state.statusText.includes(words), until); await page.waitForTimeout(300); }, OPEN = 'input[accept=".rvm,.att,.txt"]', ADD = 'input[accept=".json,.uxml,.rvm,.att,.txt"]';
+  const look = () => page.evaluate(() => {
+    const { state, handles } = window.jv, { model, previewRenderer } = state, files = model.files || [], boxes = files.map(() => []), elbows = new Set(model.hierarchy.nodes.filter((node) => /^ELBOW/.test(node.name)).map((node) => node.id));
+    for (const object of previewRenderer.rootGroup.children) { if (!elbows.has(object.userData.nodeId)) continue; object.geometry.computeBoundingBox(); const b = object.geometry.boundingBox.clone().applyMatrix4(object.matrixWorld), at = files.findLastIndex((file) => object.userData.nodeId.startsWith(file.prefix)); if (at >= 0) boxes[at].push([...b.min.toArray(), ...b.max.toArray()]); }
+    const box = (all) => all[0]?.map((_, i) => (i < 3 ? Math.min : Math.max)(...all.map((one) => one[i])));
+    return { files: files.map((file) => file.name), boxes: boxes.map(box), rows: handles.hierarchyList.treeView.list.rows().map((row) => row.label), shapes: model.primitives.length, drawn: previewRenderer.rootGroup.children.length, visible: state.visibilityStats.visible, status: state.statusText };
+  });
+  await pick(OPEN, [near('known.rvm')], 'UXML:'); const alone = await look(), saved = await save(page, 'export-uxml'), nodes = await page.evaluate(() => window.jv.state.model.hierarchy.nodes.length);
+  const list = lines((await save(page, 'list-lines')).text);
+  await page.evaluate(() => { for (const object of window.jv.state.previewRenderer.rootGroup.children) object.userData.seen = true; });
+  await pick(ADD, [text('same.uxml', saved.text)], 'Added same.uxml'); const two = await look(), seen = await page.evaluate(() => window.jv.state.previewRenderer.rootGroup.children.filter((object) => object.userData.seen).length), off = Math.max(...two.boxes[0].map((value, i) => Math.abs(value - two.boxes[1][i]))); await page.screenshot({ path: `${out}/files.png` });
+  check('an elbow of a file in mm lies where the same elbow in metres lies', two.files.join() === 'known.rvm,same.uxml' && off < 0.01 && !two.status.includes('away') && two.shapes > alone.shapes && seen === alone.drawn, `${seen} parts not made again, ${off.toFixed(4)} m off, ${two.status}`);
+  check('each file has its row in the tree, and the added one comes in folded', two.rows.includes('known.rvm') && two.rows.at(-1) === 'same.uxml' && two.rows.length === alone.rows.length + 2, two.rows.join(' | '));
+  const both = lines((await save(page, 'list-lines')).text).map((line) => line.split(',')), one = list[1]; check('the lists say which file a line is in, and keep the lines of the files apart', both.length === 3 && both[0][0] === 'File' && both[1].slice(1).join() === one && both[2][0] === 'same.uxml' && both[2].slice(1).join() === one, both.map((row) => row.slice(0, 5).join()).join(' | '));
+
+  // What is hidden, coloured or saved goes by the file as well.
+  const file = page.locator('.json-viewer-tree-item.is-file-row').last(); await file.locator('.json-viewer-tree-row').click(); await press(page, 'hide-selection'); const hidden = await look(); await press(page, 'undo');
+  const own = await save(page, 'export-uxml'), first = await (async () => { await page.locator('.json-viewer-tree-item.is-file-row').first().locator('.json-viewer-tree-row').click(); return save(page, 'export-uxml'); })();
+  check('a whole file is hidden by its row', hidden.visible === hidden.drawn - (two.drawn - alone.drawn), `${hidden.visible} of ${hidden.drawn}`);
+  check('Save UXML saves the file of the selected item', own.name === 'same.uxml' && first.name === 'known.uxml' && first.text === saved.text, `${own.name} ${first.name}`);
+  const colours = await page.evaluate(async () => { const { state, handles } = window.jv; handles.colorBySelect.value = 'size'; handles.colorBySelect.dispatchEvent(new Event('change', { bubbles: true })); const { prefix } = state.model.files[1], groups = state.coloring.groups.map(({ label, refs }) => `${label}: ${refs.filter((ref) => !ref.id.startsWith(prefix)).length} and ${refs.filter((ref) => ref.id.startsWith(prefix)).length}`); handles.colorBySelect.value = 'default'; handles.colorBySelect.dispatchEvent(new Event('change', { bubbles: true })); return groups; }); check('Color By covers both files', /^DN 100: [1-9]\d* and [1-9]/.test(colours[0]), colours.join(', '));
+  await press(page, 'show-uxml-route'); const route = await status(page); await press(page, 'show-uxml-route'); console.log('     ', route);
+
+  // A saved view that is about a part of the second file, seen again without it and with it.
+  await page.evaluate(() => { const { state, handles } = window.jv, valve = state.model.hierarchy.nodes.findLast((node) => /VALV/.test(node.name)); handles.hierarchyList.treeView.folded.clear(); handles.hierarchyList.treeView.refresh(); handles.hierarchyList.querySelector(`[data-ref-id="${valve.id}"]`).click(); });
+  await press(page, 'isolate-selection'); const only = (await look()).visible; await press(page, 'review-save-view'); await page.keyboard.press('Enter'); await press(page, 'show-all'); await page.locator('[data-close-file]').click(); await page.waitForTimeout(300); const closed = await look();
+  check('a file is closed by its row, and the first is as it was', closed.files.length === 0 && closed.shapes === alone.shapes && closed.rows.join() === alone.rows.join() && await page.evaluate(() => window.jv.state.model.hierarchy.nodes.length) === nodes, closed.status);
+  await page.locator('[data-review-go]').click(); await page.waitForTimeout(200); const without = await look(); await pick(ADD, [text('same.uxml', saved.text)], 'Added same.uxml'); await page.locator('[data-review-go]').click(); await page.waitForTimeout(200); const again = await look();
+  check('a view of a part in a closed file says so, and works once the file is there again', without.visible === without.drawn && /not open/.test(without.status) && again.visible === only && only < again.drawn && !/not open/.test(again.status), `${without.status} | ${again.visible} ${again.status}`); await press(page, 'show-all');
+
+  // Chosen together, with the attribute text of one of them, and one that is no model.
+  await page.locator(OPEN).setInputFiles([near('known.rvm'), near('e3d-forms.rvm'), near('e3d-forms.att'), text('broken.json', '{')]); await page.waitForFunction(() => /broken.json was not added/.test(window.jv.state.statusText)); await page.waitForTimeout(300); const chosen = await look(), attributes = await page.evaluate(() => { const { model } = window.jv.state, [, file] = model.files; return model.hierarchy.nodes.slice(...file.nodes).filter((node) => node.attributes?.TYPE).length; });
+  check('files chosen together open together, each RVM with its own text', chosen.files.join() === 'known.rvm,e3d-forms.rvm' && attributes > 0, `${attributes} ${chosen.status}`);
+  await page.keyboard.press('/'); await page.locator('[data-jvs-add]').click(); await page.locator('[data-condition="name"]').fill('File'); await page.locator('[data-condition="test"]').selectOption('is'); await page.locator('[data-condition="value"]').fill('e3d-forms.rvm'); const found = await page.locator('.json-viewer-search-count').textContent(); check('Find goes by file', /^[1-9]\d* items$/.test(found), found);
+  check('no page errors, files', errors.length === 0, errors.slice(0, 3).join(' | '));
+}
+const cases = { staged: stagedCase, rvm: rvmCase, repair: repairCase, tools: toolsCase, review: reviewCase, kept: keptCase, navis: navisCase, lists: listsCase, find: findCase, speed: speedCase, files: filesCase }, only = process.env.ONLY; // ONLY=repair runs one case
 const results = await Promise.allSettled(Object.entries(cases).filter(([name]) => !only || name === only).map(([, run]) => run())); for (const r of results) if (r.status === 'rejected') check('case finished', false, String(r.reason).slice(0, 600));
 await browser.close(); server.close(); console.log(failed ? `${failed} FAILED` : 'all passed'); process.exitCode = failed ? 1 : 0;

@@ -1,4 +1,5 @@
 import { createNextVisibilityState } from '../render/StagePreviewVisibilityTools.js';
+import { partsOfFiles } from '../files/FileParts.js';
 import { buildAttributeIndex } from '../search/AttributeIndex.js';
 import { closeSearch, openSearch } from './JsonViewerSearchDialog.js';
 
@@ -15,7 +16,7 @@ export function openFind(state, api) {
   const say = (text) => { state.statusText = text; api.updateStatus(); };
   if (!state.model) return say('Find: load a model first');
   // Made anew each time, so it has what was enriched since.
-  return openSearch(buildAttributeIndex(state.model, state.uxml, state.enrichment, state.searchIndex || undefined), ({ action, refs, what }) => {
+  return openSearch(buildAttributeIndex(state.model, state.uxml, state.enrichment, state.searchIndex || undefined, partsOfFiles(state)), ({ action, refs, what }) => {
     if (action === 'copy') return copy(refs[0].id, say);
     if (action !== 'hide') { api.recordUndo(); api.applyPreviewSelection(refs, refs[0]); }
     if (COMMANDS[action]) show(COMMANDS[action][0], refs, state, api);

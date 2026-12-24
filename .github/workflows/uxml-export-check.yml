@@ -16,6 +16,7 @@ on:
       - 'tests/viewer3d-json-lists.test.mjs'
       - 'tests/viewer3d-json-find.test.mjs'
       - 'tests/viewer3d-json-speed.test.mjs'
+      - 'tests/viewer3d-json-files.test.mjs'
       - 'package.json'
       - '.github/workflows/uxml-export-check.yml'
   workflow_dispatch:
@@ -43,7 +44,7 @@ jobs:
         run: |
           npm test
           node --test tests/viewer3d-json-tab-shell.test.js
-          node --test tests/viewer3d-json-review.test.mjs tests/viewer3d-json-navis.test.mjs tests/viewer3d-json-lists.test.mjs tests/viewer3d-json-find.test.mjs tests/viewer3d-json-speed.test.mjs
+          node --test tests/viewer3d-json-review.test.mjs tests/viewer3d-json-navis.test.mjs tests/viewer3d-json-lists.test.mjs tests/viewer3d-json-find.test.mjs tests/viewer3d-json-speed.test.mjs tests/viewer3d-json-files.test.mjs
           node --test vendor/uxml-axes/uxml-axes.test.mjs
           node tests/uxml/uxml-cases.mjs "$PWD" data/tmp-verify-managed-stage.json tests/uxml/known.rvm
           node tests/uxml/import-check.mjs "$PWD" data/tmp-verify-managed-stage.json tests/uxml/known.rvm "$PIPECOMPONENTDATA_CHECKOUT"

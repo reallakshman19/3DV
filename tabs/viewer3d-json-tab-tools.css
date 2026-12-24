@@ -413,6 +413,10 @@ button.json-viewer-tree-fold::before {
 .json-viewer-tree-visibility[aria-pressed='true'] { --json-tree-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2'%3E%3Cpath d='M3 12s3-6 9-6 9 6 9 6-3 6-9 6-9-6-9-6z'/%3E%3Cpath d='m4 4 16 16'/%3E%3C/svg%3E"); }
 .json-viewer-tree-tag { --json-tree-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2'%3E%3Cpath d='M20 12 12 20 4 12V4h8z'/%3E%3Ccircle cx='9' cy='9' r='1.5'/%3E%3C/svg%3E"); color: #a7f3d0; }
 
+.json-viewer-tree-close { --json-tree-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2'%3E%3Cpath d='m6 6 12 12M18 6 6 18'/%3E%3C/svg%3E"); }
+/* The row of a file, when several are open. */
+.json-viewer-tree-item.is-file-row > .json-viewer-tree-row { font-weight: 700; }
+
 .json-viewer-tag-hint,
 .json-viewer-tool-card,
 .json-viewer-tag-draft {

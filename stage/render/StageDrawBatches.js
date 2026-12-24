@@ -15,22 +15,31 @@ const PLAIN = 0, MARKED = 1, FAINT = 2, FAINT_MARKED = 3, HIDDEN = 4;
 const COVER = 0, SEE_THROUGH = 1; // See-through parts are drawn twice: first only their depth, so that one layer of them is seen.
 const OPACITY = 0.28;
 
+// Makes blocks of the parts that are in none yet.
 export function buildStagePreviewBatches(rendererState) {
-  disposeStagePreviewBatches(rendererState);
-  const group = new THREE.Group(), sources = { front: [], double: [], line: [] };
+  const batches = rendererState.batches ||= { group: new THREE.Group(), blocks: [], materials: {}, stale: true }, sources = { front: [], double: [], line: [] };
+  const held = new Set(batches.blocks.flatMap(({ parts }) => parts.map((part) => part.object)));
   for (const object of rendererState.rootGroup.children) {
     object.updateMatrixWorld(true);
+    if (held.has(object)) continue;
     const source = partSource(object);
     if (source) sources[source.kind].push(source);
   }
-  const batches = { group, blocks: [], materials: {}, stale: true };
   for (const [kind, list] of Object.entries(sources)) {
     if (!list.length) continue;
-    batches.materials[kind] = createMaterials(kind);
+    batches.materials[kind] ||= createMaterials(kind);
     for (const parts of regions(list)) addBlock(batches, kind, parts);
   }
-  rendererState.batches = batches;
-  rendererState.scene.add(group);
+  batches.stale = true;
+  rendererState.scene.add(batches.group);
+}
+
+// Takes away the blocks that hold any other part than the given objects.
+export function keepStagePreviewBatches({ batches }, objects) {
+  if (!batches) return;
+  const [kept, others] = [true, false].map((whole) => batches.blocks.filter(({ parts }) => parts.every(({ object }) => objects.has(object)) === whole));
+  for (const { mesh } of others) { mesh.removeFromParent(); mesh.geometry.dispose(); }
+  batches.blocks = kept;
 }
 
 export function disposeStagePreviewBatches(rendererState) {

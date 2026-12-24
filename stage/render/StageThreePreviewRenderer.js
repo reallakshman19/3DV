@@ -16,8 +16,9 @@ import { attachStagePreviewMarqueeZoom, detachStagePreviewMarqueeZoom } from './
 import { attachStagePreviewBoxSelect, detachStagePreviewBoxSelect } from './StagePreviewBoxSelect.js';
 import { attachStagePreviewMeasureTool, detachStagePreviewMeasureTool } from './StagePreviewMeasureTool.js';
 import { disposeStagePreviewClip } from './StagePreviewClipTools.js';
-import { buildStagePreviewBatches, disposeStagePreviewBatches, moveStagePreviewBatches, prepareStagePreviewBatches, touchStagePreviewBatches } from './StageDrawBatches.js';
+import { buildStagePreviewBatches, disposeStagePreviewBatches, keepStagePreviewBatches, moveStagePreviewBatches, prepareStagePreviewBatches, touchStagePreviewBatches } from './StageDrawBatches.js';
 import { AT_REST, createFrameLoop } from './StageFrameLoop.js';
+import { keepSameParts, partMadeFrom } from './StagePartReuse.js';
 import { forgetPartTree, shownPartBox } from './StagePartTree.js';
 import { orderSeeThrough } from './StagePreviewSeeThrough.js';
 import { disposeStagePreviewTags } from './StagePreviewTagTools.js';
@@ -122,17 +123,18 @@ export function setStagePreviewCanvasClickCallback(rendererState, callback) {
 
 export function renderStagePreview(rendererState, model, renderPlan) {
   if (!rendererState || rendererState.disposed) return;
-  disposeStagePreviewBatches(rendererState);
-  disposeObjectTree(rendererState.rootGroup);
+  const isShown = model && renderPlan?.schema === STAGE_RENDER_PLAN_SCHEMA, entries = (isShown && renderPlan.entries) || [];
+  const primitiveById = new Map((isShown && model.primitives ? model.primitives : []).map((primitive) => [primitive.id, primitive]));
+  const kept = keepSameParts(rendererState, entries, primitiveById);
+  keepStagePreviewBatches(rendererState, new Set(kept.values()));
   disposeObjectTree(rendererState.selectionGroup);
   forgetPartTree(rendererState.rootGroup);
   resetObjectIndex(rendererState);
   rendererState.markedObjects = [];
-  if (!model || renderPlan?.schema !== STAGE_RENDER_PLAN_SCHEMA) return draw(rendererState);
+  if (!isShown) return draw(rendererState);
 
-  const primitiveById = new Map((model.primitives || []).map((primitive) => [primitive.id, primitive]));
   const visibleBboxes = [];
-  for (const entry of renderPlan.entries || []) addRenderEntry(rendererState, entry, primitiveById, visibleBboxes);
+  for (const entry of entries) addRenderEntry(rendererState, entry, primitiveById, visibleBboxes, kept);
   rendererState.partBboxes = visibleBboxes.filter(isBbox);
   rendererState.currentBbox = mergeBboxes(rendererState.partBboxes) || modelBbox(model);
   rendererState.lastModel = model;
@@ -232,10 +234,11 @@ function createState(canvasHost, scene, camera, renderer, rootGroup, selectionGr
   };
 }
 
-function addRenderEntry(state, entry, primitiveById, visibleBboxes) {
+function addRenderEntry(state, entry, primitiveById, visibleBboxes, kept) {
   if (entry.output === 'hidden') return;
-  const object = createPreviewObject(entry, primitiveById.get(entry.primitiveId));
+  const primitive = primitiveById.get(entry.primitiveId), object = kept.get(entry.primitiveId) || createPreviewObject(entry, primitive);
   if (!object) return;
+  object.userData.madeFrom = partMadeFrom(entry, primitive);
   object.userData.baseColor = object.material.color.getHex();
   object.userData.originalPosition = object.position.clone();
   object.userData.renderEntryId = entry.id;

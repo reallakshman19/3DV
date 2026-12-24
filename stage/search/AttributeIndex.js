@@ -3,11 +3,12 @@ import { enrichmentStatus } from '../render/StageEnrichmentLookup.js';
 import { refFromKey, stageRefKey } from '../render/StagePreviewVisibilityTools.js';
 import { ENRICHMENT_STATUS, partRows, supportRows } from '../export/StageLists.js';
 import { stageParts } from '../export/StageParts.js';
+import { fileOfId } from '../files/CombinedModel.js';
 
 /**
  * Functionality: everything a part can be searched by: the values of the lists (type, size, line, class), those of the
  * enrichment, and every attribute of the source.
- * Parameters: StageModel, its UXML document or null, the enrichment settings, and the entries of Find.
+ * Parameters: StageModel, its UXML document or null, the enrichment settings, the entries of Find, and the parts if several files are open.
  * Outputs: { items, names }. An item is an entry of Find with values, a Map of the first two kinds, and attributes, those of the
  * source. names lists the attributes that are filled in somewhere, the values of the lists first.
  * Fallback: points and other compound attributes are left out. An item that is no part, such as a branch, has only its source
@@ -17,18 +18,20 @@ import { stageParts } from '../export/StageParts.js';
 const ENRICHED = [['Design temperature C', 'designTemperatureC'], ['Design pressure MPa', 'designPressureMpa'], ['Operating temperature C', 'operatingTemperatureC'], ['Fluid', 'fluidService'], ['Fluid phase', 'fluidPhase'], ['Insulation mm', 'insulationThicknessMm'], ['Corrosion allowance mm', 'corrosionAllowanceMm']];
 const PLACE = /^(Centre )?[ENU]( mm)?$/;
 
-export function buildAttributeIndex(model, uxml, enrichment, entries = buildJsonSearchIndex(model)) {
-  const parts = stageParts(model, uxml, enrichment), values = new Map(), nodes = new Map((model?.hierarchy?.nodes || []).map((node) => [`node:${node.id}`, node])), components = new Map((model?.components || []).map((component) => [`component:${component.id}`, component]));
+export function buildAttributeIndex(model, uxml, enrichment, entries = buildJsonSearchIndex(model), parts = stageParts(model, uxml, enrichment)) {
+  const values = new Map(), nodes = new Map((model?.hierarchy?.nodes || []).map((node) => [`node:${node.id}`, node])), components = new Map((model?.components || []).map((component) => [`component:${component.id}`, component]));
   const isSupport = (part) => part.type === 'Support';
   addTable(values, parts.filter((part) => !isSupport(part)), partRows(parts, true)); addTable(values, parts.filter(isSupport), supportRows(parts, true));
   for (const part of parts) {
     const own = values.get(part.key), { enriched } = part;
     own.set('Type', part.type);
+    if (part.file) own.set('File', part.file);
     if (isSupport(part)) own.set('Size DN', own.get('Pipe size DN')).delete('Pipe size DN');
     for (const [name, key] of ENRICHED) own.set(name, enriched[key]);
     if (Object.keys(enriched).length) own.set('Line list check', ENRICHMENT_STATUS[enrichmentStatus(enriched)]);
   }
-  const items = entries.map((entry) => { const key = stageRefKey(entry.ref); return { ...entry, kind: values.get(key)?.get('Type') || nodes.get(key)?.kind || entry.kind, values: values.get(key) || new Map([['Name', entry.label]]), attributes: (nodes.get(key) || components.get(key))?.attributes || {} }; });
+  const others = (entry) => { const file = fileOfId(model, entry.id); return new Map([['Name', entry.label], ...(file ? [['File', file.name]] : [])]); };
+  const items = entries.map((entry) => { const key = stageRefKey(entry.ref); return { ...entry, kind: values.get(key)?.get('Type') || nodes.get(key)?.kind || entry.kind, values: values.get(key) || others(entry), attributes: (nodes.get(key) || components.get(key))?.attributes || {} }; });
   // Straight pipes that are drawn in their branch have no entry of their own.
   for (const part of parts) if (part.key.startsWith('primitive:')) items.push({ kind: part.type, id: refFromKey(part.key).id, label: part.name, searchText: part.name.toLowerCase(), ref: refFromKey(part.key), values: values.get(part.key), attributes: {} });
   return { items, names: namesOf(items) };

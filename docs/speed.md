@@ -8,6 +8,7 @@ How the 3D Json Viewer stays quick, for whoever changes it next.
 | Frames | Changes ask the frame loop for a frame. It draws once per screen refresh at most, and not at all at rest. While the view moves on a machine that cannot follow, it leaves out the smallest shapes first, then lowers the resolution. At rest the full picture is back after 0.2 s. | `StageFrameLoop.js` |
 | Picking | A tree of boxes finds the parts along the ray. | `StagePartTree.js` |
 | Component tree | The rows are plain data. Only the rows in view, and some above and below, are made. | `JsonViewerTreeRows.js`, `JsonViewerRowWindow.js`, `JsonViewerHierarchyTree.js` |
+| Showing again | When a file is added or closed, or the quality of a branch changes, only the parts that differ are made. The others keep their place in the blocks. | `StagePartReuse.js` |
 | Opening | Supports look up their node and pipe by place and line, instead of being compared with every one. | `JsonViewerUxmlSupports.js` |
 
 **Rules to keep it so**

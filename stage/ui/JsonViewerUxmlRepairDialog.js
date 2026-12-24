@@ -9,10 +9,9 @@ const element=(tag,txt='')=>{const el=document.createElement(tag);el.textContent
 const button=(txt,action)=>{const b=element('button',txt);b.type='button';b.dataset.repairAction=action;return b;};
 const count=(r)=>r.summary.connectivity;
 const summary=(before,after)=>`Connected groups: ${before.connectedGroups} → ${after.connectedGroups}; overlaps: ${before.duplicateEndpointGroups} → ${after.duplicateEndpointGroups}; exact unjoined references: ${before.explicitExactUnjoinedPairs} → ${after.explicitExactUnjoinedPairs}; source branch splits: ${before.splitPipelines} → ${after.splitPipelines}; orphan anchors: ${after.orphanAnchors}; unhosted support rows: ${before.unattachedSupportRows} → ${after.unattachedSupportRows}; omitted source items: ${before.omittedSourceItems} → ${after.omittedSourceItems}.`;
-export function currentUxmlRepair(state){return state.uxmlRepair?.model===state.model?state.uxmlRepair:null;}
 export function showJsonViewerUxmlRepair(state,updateStatus){
   try{
-    const model=state.model,previous=currentUxmlRepair(state),source=repairSource(state);
+    const model=state.model,previous=state.uxmlRepair,source=repairSource(state);
     if(!source)throw Error('only a staged JSON opened in this session can be repaired');
     const options={previewRepair:true,toleranceMm:previous?.toleranceMm??TOPOLOGY_CONNECTION_TOLERANCE_MM,supportToleranceMm:previous?.supportToleranceMm??0.5};
     let base=buildJsonViewerUxml(source,state.sourceFileName,options),preview=null;
@@ -81,7 +80,7 @@ export function showJsonViewerUxmlRepair(state,updateStatus){
     }catch(e){result.textContent=e.message;}};
     apply.onclick=()=>{try{checkModel();if(!preview||JSON.stringify(selected())!==JSON.stringify(preview.ids))throw Error('Preview the current selection first.');
       rebuildUxml(state,source,{repairSelection:preview.ids,toleranceMm:options.toleranceMm,supportToleranceMm:options.supportToleranceMm});
-      state.uxmlRepair={model,toleranceMm:options.toleranceMm,supportToleranceMm:options.supportToleranceMm,ids:preview.ids,receipt:preview.receipt};
+      state.uxmlRepair={toleranceMm:options.toleranceMm,supportToleranceMm:options.supportToleranceMm,ids:preview.ids,receipt:preview.receipt};
       state.statusText='Applied '+preview.ids.length+' reviewed UXML export repairs. Original Stage JSON unchanged. Use UXML to download, UXML QA to review, or UXML Repair to reset.';
       showToast(state.statusText,'success',10000);dialog.close();updateStatus();
     }catch(e){result.textContent=e.message;}};

@@ -1,3 +1,4 @@
+import { FILE_KIND, FIRST_KEY } from '../files/CombinedModel.js';
 import { enrichmentStatus, hasBlockedDiagnostic } from '../render/StageEnrichmentLookup.js';
 import { stageModelTree } from '../render/StageModelTree.js';
 import { createHiddenTest, stageRefKey } from '../render/StagePreviewVisibilityTools.js';
@@ -76,9 +77,9 @@ function matches(row, { search, isTagged, isHidden }) {
 }
 
 function rowElement(row, view) {
-  const { key, type, id, label, meta, title, item: { enrichedAttributes } } = row, hidden = view.isHidden(row), tagged = view.isTagged(key), selected = view.isSelected(key), isFolded = view.folded.has(key);
+  const { key, type, id, label, meta, title, item: { enrichedAttributes, kind } } = row, hidden = view.isHidden(row), tagged = view.isTagged(key), selected = view.isSelected(key), isFolded = view.folded.has(key);
   const item = document.createElement('div');
-  item.className = `json-viewer-tree-item${hidden ? ' is-hidden-row' : ''}${tagged ? ' is-tagged-row' : ''}${isFolded && view.aboveSelected.has(key) ? ' has-selected-below' : ''}`;
+  item.className = `json-viewer-tree-item${hidden ? ' is-hidden-row' : ''}${tagged ? ' is-tagged-row' : ''}${isFolded && view.aboveSelected.has(key) ? ' has-selected-below' : ''}${kind === FILE_KIND ? ' is-file-row' : ''}`;
   item.style.setProperty('--json-tree-depth', String(row.depth));
   Object.assign(item.dataset, { rowKey: key, rowKind: type, rowHidden: String(hidden), rowTagged: String(tagged) });
   const checkbox = document.createElement('input');
@@ -104,6 +105,7 @@ function rowElement(row, view) {
   }
   node.append(name, states, badge);
   const actions = document.createElement('span'); actions.className = 'json-viewer-tree-actions';
+  if (kind === FILE_KIND && id !== FIRST_KEY && view.model.files) actions.append(actionButton('Close', type, id, 'close', label));
   actions.append(actionButton(hidden ? 'Show' : 'Hide', type, id, 'visibility', label), actionButton('Tag', type, id, 'tag', label));
   item.append(foldButton(row.hasBelow), checkbox, node, actions);
   return item;
@@ -133,7 +135,8 @@ function actionButton(text, type, id, action, label) {
   if (action === 'visibility') {
     Object.assign(button.dataset, { visibilityToggleType: type, visibilityToggleId: id });
     button.setAttribute('aria-pressed', text === 'Show' ? 'true' : 'false');
-  } else Object.assign(button.dataset, { tagRowType: type, tagRowId: id });
+  } else if (action === 'close') button.dataset.closeFile = id;
+  else Object.assign(button.dataset, { tagRowType: type, tagRowId: id });
   return button;
 }
 
