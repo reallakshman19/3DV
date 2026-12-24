@@ -42,7 +42,7 @@ ${list(xml.filter((f) => needed.has(f) && !tab.has(f)))}
 
 These can be deleted together, after the owner's OK.
 
-${list(xml.filter((f) => !needed.has(f)))}
+${list(xml.filter((f) => !needed.has(f))) || 'None. The 126 files listed here before are deleted; git history has them, and so has the repository `3D_Converters` (12 of them in another version).'}
 
 ## Used only by the hidden tabs "3D Viewer" and "3D RVM Viewer"
 

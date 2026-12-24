@@ -6,11 +6,11 @@ Made by `node tests/uxml/retire-list.mjs .`; run it again after a change.
 
 | Group | Size |
 | --- | --- |
-| All code, without tests | 764 files, 162626 lines |
+| All code, without tests | 638 files, 149850 lines |
 | Used by the 3D Json Viewer tab (stays) | 126 files, 22076 lines |
 | Used only by the two hidden tabs | 196 files, 60297 lines |
-| Reached by no tab in this scan | 436 files, 78910 lines |
-| XML code, by file or folder name | 147 files, 18627 lines |
+| Reached by no tab in this scan | 310 files, 66134 lines |
+| XML code, by file or folder name | 21 files, 5851 lines |
 
 The scan follows fixed import texts only. A file "reached by no tab" may still be loaded by a computed name.
 
@@ -48,132 +48,7 @@ It goes when the hidden tabs and the code that imports it go.
 
 These can be deleted together, after the owner's OK.
 
-- `converters/inputxml-basic-glb/InputXmlBasicGlbExporter.js`
-- `converters/inputxml-basic-glb/InputXmlBasicParser.js`
-- `converters/inputxml-basic-glb/InputXmlBasicPostProcessor.js`
-- `converters/inputxml-basic-glb/InputXmlBasicRestraintShapeFixes.js`
-- `converters/inputxml-basic-glb/InputXmlBasicSceneBuilder.js`
-- `converters/inputxml-basic-glb/InputXmlBasicStagedJsonBuilder.js`
-- `converters/inputxml-basic-glb/inputxml-basic-glb-runner.js`
-- `converters/inputxml-glb/BmCiiSupportAnnotationEnrichment.js`
-- `converters/inputxml-glb/InputXmlBranchExtractor.js`
-- `converters/inputxml-glb/InputXmlCaesarSupportMetadata.js`
-- `converters/inputxml-glb/InputXmlGlbNodeLabels.js`
-- `converters/inputxml-glb/inputxml-to-glb-runner.js`
-- `converters/inputxml-managed-stage/InputXmlDirectManagedStageBuilder.js`
-- `converters/inputxml-managed-stage/inputxml-managed-stage-runner.js`
-- `converters/inputxml-rvm/RvmxComponentModelToRvm.js`
-- `converters/inputxml-rvm/RvmxInputXmlBranchExtractor.js`
-- `converters/inputxml-rvm/RvmxInputXmlCaesarSupportMetadata.js`
-- `converters/inputxml-rvm/inputxml-to-rvm-runner.js`
-- `converters/xml-cii2019-core/custom-input-api.js`
-- `converters/xml-cii2019-core/custom-input-auto-bend.js`
-- `converters/xml-cii2019-core/custom-input-auto-reducer.js`
-- `converters/xml-cii2019-core/custom-input-auto-tee.js`
-- `converters/xml-cii2019-core/custom-input-model.js`
-- `converters/xml-cii2019-core/custom-input-staged-json-source.js`
-- `converters/xml-cii2019-core/custom-input-table-parser.js`
-- `converters/xml-cii2019-core/custom-input-xml-builder.js`
-- `converters/xml-cii2019-core/dtxr-wall-thickness-resolver.js`
-- `converters/xml-cii2019-core/element-length.js`
-- `converters/xml-cii2019-core/flange-weight-fallback.js`
-- `converters/xml-cii2019-core/output-normalizer.js`
-- `converters/xml-cii2019-core/post-split-element-length-cleanup.js`
-- `converters/xml-cii2019-core/rigid-weight-auto-apply.js`
-- `converters/xml-cii2019-core/sideload-apply.js`
-- `converters/xml-cii2019-core/sideload-json-config.js`
-- `converters/xml-cii2019-core/sideload-ledger.js`
-- `converters/xml-cii2019-core/sideload-resolver.js`
-- `converters/xml-cii2019-core/sideload-restraints.js`
-- `converters/xml-cii2019-core/staged-geometry-authority.js`
-- `converters/xml-cii2019-core/topology/xml-cii-topology-element-length.js`
-- `converters/xml-cii2019-core/weight-match-model.js`
-- `converters/xml-cii2019-core/weight-subset-validator.js`
-- `converters/xml-cii2019-core/xml-cii-node-block-cleanup.js`
-- `rvm-viewer/RvmInputXmlAutoBendGraphics.js`
-- `rvm-viewer/RvmInputXmlSupportGraphics.js`
-- `rvm-viewer/RvmInputXmlSupportGraphicsSetModelBridge.js`
-- `rvm-viewer/RvmInputXmlSupportGraphicsUiBridge.js`
-- `rvm/AvevaJsonInputXmlDisplayOverride.js`
-- `tabs/xml-compare-candidate-review-runtime.js`
-- `tabs/xml-compare-categorized-converter-runtime.js`
-- `tabs/xml-compare-enriched-sample-pickers.js`
-- `tabs/xml-compare-enriched-samples-data.js`
-- `tabs/xml-compare-linewise-info-rule-runtime.js`
-- `tabs/xml-compare-linewise-toolbar-gate.js`
-- `tabs/xml-compare-load-diagnostics-runtime.js`
-- `tabs/xml-compare-tab.js`
-- `tabs/xml-compare-table-categorized-runtime.js`
-- `tabs/xml-compare-transfer-apply-runtime.js`
-- `xml-compare/CategorizedInputXmlConverter.js`
-- `xml-compare/XmlCompareAutoMapPopup.js`
-- `xml-compare/XmlCompareCanvasHost.js`
-- `xml-compare/XmlCompareCanvasLevelModel.js`
-- `xml-compare/XmlCompareCanvasLevelSelector.js`
-- `xml-compare/XmlCompareCanvasNavigation.js`
-- `xml-compare/XmlCompareCanvasRecordInteraction.js`
-- `xml-compare/XmlCompareCanvasStateController.js`
-- `xml-compare/XmlCompareCanvasToolbar.js`
-- `xml-compare/XmlCompareCategorizedInputXmlCanvasBuilder.js`
-- `xml-compare/XmlCompareCategorizedTransferApplier.js`
-- `xml-compare/XmlCompareCiiEnrichedStageAdapter.js`
-- `xml-compare/XmlCompareCiiEnrichedXmlAdapter.js`
-- `xml-compare/XmlCompareConnectorCandidateModel.js`
-- `xml-compare/XmlCompareConnectorOverlay.js`
-- `xml-compare/XmlCompareCoordinateSideload.js`
-- `xml-compare/XmlCompareDebugPanel.js`
-- `xml-compare/XmlCompareDetailsPanel.js`
-- `xml-compare/XmlCompareDiagnosticsPanel.js`
-- `xml-compare/XmlCompareElementIndex.js`
-- `xml-compare/XmlCompareEnrichmentApply.js`
-- `xml-compare/XmlCompareEnrichmentConfig.js`
-- `xml-compare/XmlCompareFieldCompareModel.js`
-- `xml-compare/XmlCompareFitController.js`
-- `xml-compare/XmlCompareGraphCanvas.js`
-- `xml-compare/XmlCompareGraphConnectorLane.js`
-- `xml-compare/XmlCompareGraphLayout.js`
-- `xml-compare/XmlCompareHierarchyProfiler.js`
-- `xml-compare/XmlCompareHoverInspector.js`
-- `xml-compare/XmlCompareLineNodeHierarchy.js`
-- `xml-compare/XmlCompareLinewiseWorkspaceModel.js`
-- `xml-compare/XmlCompareLoadIntake.js`
-- `xml-compare/XmlCompareLogScreen.js`
-- `xml-compare/XmlCompareManualConnectorState.js`
-- `xml-compare/XmlCompareMatchMap.js`
-- `xml-compare/XmlCompareOwnershipIndex.js`
-- `xml-compare/XmlComparePnmAutoMapper.js`
-- `xml-compare/XmlCompareProfileDetector.js`
-- `xml-compare/XmlComparePropertySchema.js`
-- `xml-compare/XmlCompareSideloadEnricher.js`
-- `xml-compare/XmlCompareSideloadPopup.js`
-- `xml-compare/XmlCompareTextValidationRules.js`
-- `xml-compare/XmlCompareTransferPreview.js`
-- `xml-compare/XmlCompareTransferPreviewPanel.js`
-- `xml-compare/XmlCompareValidationModel.js`
-- `xml-compare/XmlCompareWorkspaceModel.js`
-- `xml-compare/XmlCompareWorkspaceShell.js`
-- `xml-compare/table-categorizer/contracts/table-categorized-xml-contracts.js`
-- `xml-compare/table-categorizer/table-categorized-xml-audit-export.js`
-- `xml-compare/table-categorizer/table-categorized-xml-canvas-handoff.js`
-- `xml-compare/table-categorizer/table-categorized-xml-controller.js`
-- `xml-compare/table-categorizer/table-categorized-xml-coordinate-cluster.js`
-- `xml-compare/table-categorizer/table-categorized-xml-exporter.js`
-- `xml-compare/table-categorizer/table-categorized-xml-graph-builder.js`
-- `xml-compare/table-categorizer/table-categorized-xml-graph-canvas-adapter.js`
-- `xml-compare/table-categorizer/table-categorized-xml-graph-connector-builder.js`
-- `xml-compare/table-categorizer/table-categorized-xml-graph-contracts.js`
-- `xml-compare/table-categorizer/table-categorized-xml-join-engine.js`
-- `xml-compare/table-categorizer/table-categorized-xml-pilot-profiles.js`
-- `xml-compare/table-categorizer/table-categorized-xml-profile-designer.js`
-- `xml-compare/table-categorizer/table-categorized-xml-profile-validation.js`
-- `xml-compare/table-categorizer/table-categorized-xml-ps-mapping-compare.js`
-- `xml-compare/table-categorizer/table-categorized-xml-resolver-contracts.js`
-- `xml-compare/table-categorizer/table-categorized-xml-resolver-engine.js`
-- `xml-compare/table-categorizer/table-categorized-xml-shell.js`
-- `xml-compare/table-categorizer/table-categorized-xml-source-manager.js`
-- `xml-compare/table-categorizer/table-categorized-xml-source-parser.js`
-- `xml-compare/table-categorizer/table-categorized-xml-stage-preview.js`
-- `xml-compare/table-categorizer/table-categorized-xml-validation.js`
+None. The 126 files listed here before are deleted; git history has them, and so has the repository `3D_Converters` (12 of them in another version).
 
 ## Used only by the hidden tabs "3D Viewer" and "3D RVM Viewer"
 
