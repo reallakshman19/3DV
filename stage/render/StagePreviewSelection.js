@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import { hasAncestorIn, stageModelTree } from './StageModelTree.js';
+import { touchStagePreviewBatches } from './StageDrawBatches.js';
+import { shownPartBox } from './StagePartTree.js';
 import { createSelectionBox } from './StagePreviewGeometry.js';
 import { collectObjectsForRef, stageRefKey } from './StagePreviewVisibilityTools.js';
 
@@ -34,11 +36,15 @@ export function clearStagePreviewSelection(rendererState) {
   for (const { object, color } of rendererState.markedObjects) {
     object.material.color.setHex(color);
     object.material.emissive?.setHex(0);
+    object.userData.marked = false;
   }
   rendererState.markedObjects = [];
+  touchStagePreviewBatches(rendererState);
 }
 
 function recolor(rendererState, object) {
+  if (object.userData.marked) return;
+  object.userData.marked = true;
   rendererState.markedObjects.push({ object, color: object.material.color.getHex() });
   object.material.color.setHex(rendererState.partColors ? SELECTED_OVER_COLORS : SELECTED_COLOR);
   object.material.emissive?.setHex(rendererState.partColors ? SELECTED_OVER_COLORS_GLOW : SELECTED_GLOW);
@@ -46,7 +52,7 @@ function recolor(rendererState, object) {
 
 function outline(rendererState, objects) {
   const bounds = new THREE.Box3();
-  for (const object of objects) bounds.expandByObject(object);
+  for (const object of objects) bounds.union(shownPartBox(object));
   if (bounds.isEmpty()) return;
   const box = createSelectionBox([...bounds.min.toArray(), ...bounds.max.toArray()]);
   box.material.depthTest = false; // Stays visible behind other parts.

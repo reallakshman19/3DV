@@ -2,7 +2,7 @@ import { fitStagePreviewToSelection } from '../render/StageThreePreviewRenderer.
 import { clipSummary, createNextClipState } from '../render/StagePreviewClipTools.js';
 import { createHiddenTest, createNextVisibilityState, refFromKey, stageRefKey } from '../render/StagePreviewVisibilityTools.js';
 import { filterHierarchyRows } from './JsonViewerHierarchyTree.js';
-import { foldAllHierarchyRows, foldHierarchyRow, onTreeArrowKey, treeRowDepth } from './JsonViewerTreeFolding.js';
+import { foldAllHierarchyRows, foldHierarchyRow, hierarchyRowsFrom, listedHierarchyRows, onTreeArrowKey, rowKey } from './JsonViewerTreeFolding.js';
 import { addToSelection, removeFromSelection, toggleSelection } from './JsonViewerSelection.js';
 import { runListAction } from './JsonViewerListActions.js';
 import { createReviewActions } from './JsonViewerReviewActions.js';
@@ -68,8 +68,7 @@ export function createJsonViewerInteractionController(handles, state, api) {
     if (action.startsWith('multi-select-')) {
       const mode = action.replace('multi-select-', '');
       if (mode === 'all') {
-        const visibleCheckboxes = Array.from(handles.hierarchyList.querySelectorAll('.json-viewer-tree-checkbox')).filter(cb => cb.closest('.json-viewer-tree-item').style.display !== 'none');
-        return api.applyPreviewSelection(visibleCheckboxes.map((cb) => ({ type: cb.dataset.checkType, id: cb.dataset.checkId })));
+        return api.applyPreviewSelection(listedHierarchyRows(handles.hierarchyList).map(({ type, id }) => ({ type, id })));
       }
       if (mode === 'clear') return clearSelection(state, api);
       if (!state.selectedKeys?.size) return;
@@ -125,7 +124,7 @@ export function createJsonViewerInteractionController(handles, state, api) {
   const onColorByChange = () => api.changeColorBy(handles.colorBySelect.value);
   const onTreeClick = (event) => {
     const fold = event.target.closest?.('button.json-viewer-tree-fold');
-    if (fold) return foldHierarchyRow(handles.hierarchyList, fold.parentElement, state.treeFolded, undefined, event.altKey);
+    if (fold) return foldHierarchyRow(handles.hierarchyList, rowKey(fold), state.treeFolded, undefined, event.altKey);
     const toggle = event.target.closest?.('[data-visibility-toggle-type]');
     if (toggle) return toggleObjectVisibility(state, { type: toggle.dataset.visibilityToggleType, id: toggle.dataset.visibilityToggleId }, api);
     const tagRow = event.target.closest?.('[data-tag-row-type]');
@@ -143,12 +142,7 @@ export function createJsonViewerInteractionController(handles, state, api) {
     const current = Array.from(state.selectedKeys, refFromKey);
     if (!cb.checked) return api.applyPreviewSelection(removeFromSelection(state.model, current, ref));
     // Ticking a branch ticks the rows below it too.
-    const item = cb.closest('.json-viewer-tree-item'), depth = treeRowDepth(item), refs = [ref];
-    for (let next = item.nextElementSibling; next && treeRowDepth(next) > depth; next = next.nextElementSibling) {
-      const { checkType, checkId } = next.querySelector('.json-viewer-tree-checkbox').dataset;
-      refs.push({ type: checkType, id: checkId });
-    }
-    api.applyPreviewSelection(addToSelection(current, refs));
+    api.applyPreviewSelection(addToSelection(current, hierarchyRowsFrom(handles.hierarchyList, rowKey(cb)).map(({ type, id }) => ({ type, id }))));
   };
   const onTreeKeyDown = (event) => onTreeArrowKey(event, handles.hierarchyList, state.treeFolded);
   const onTreeFilter = () => filterHierarchyRows(handles.hierarchyList, handles.treeFilterInput.value);

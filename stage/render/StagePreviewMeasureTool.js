@@ -74,5 +74,5 @@ function clearMeasure(rendererState, tool) {
 }
 
 function render(rendererState) {
-  rendererState.renderer.render(rendererState.scene, rendererState.camera);
+  rendererState.frames.request();
 }

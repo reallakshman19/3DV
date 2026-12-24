@@ -8,10 +8,19 @@ export function deriveRvmStageUiSummary(model, workerMessages = []) {
   return {
     source: { fileName: model?.source?.fileName || '', kind: model?.source?.kind || '', attAvailable: model?.source?.attAvailable === true, byteLength: Number(model?.source?.byteLength || model?.source?.fileSize) || 0 },
     parser: { parserComplete: model?.parser?.parserComplete === true, visualParityClaimed: model?.parser?.visualParityClaimed === true },
-    counts: { hierarchyNodes: Array.isArray(model?.hierarchy?.nodes) ? model.hierarchy.nodes.length : 0, totalPrimitives: primitives.length, decodedPrimitives: primitives.filter((p) => p.geometryDecoded === true).length, unsupportedPrimitives: primitives.filter((p) => p.decodeStatus === 'unsupported-diagnostic').length, failedPrimitives: primitives.filter((p) => p.decodeStatus === 'failed-diagnostic').length, diagnostics: diagnostics.length, workerMessages: workerMessages.length },
+    counts: { ...countStageModel(model), diagnostics: diagnostics.length, workerMessages: workerMessages.length },
     coverage: coverageRows(primitives),
     diagnostics: diagnostics.map(diagnosticRow),
   };
+}
+
+const counted = new WeakMap(); // The status bar asks for these after every step.
+export function countStageModel(model) {
+  if (model && counted.has(model)) return counted.get(model);
+  const primitives = Array.isArray(model?.primitives) ? model.primitives : [];
+  const counts = { hierarchyNodes: Array.isArray(model?.hierarchy?.nodes) ? model.hierarchy.nodes.length : 0, totalPrimitives: primitives.length, decodedPrimitives: primitives.filter((p) => p.geometryDecoded === true).length, unsupportedPrimitives: primitives.filter((p) => p.decodeStatus === 'unsupported-diagnostic').length, failedPrimitives: primitives.filter((p) => p.decodeStatus === 'failed-diagnostic').length };
+  if (model) counted.set(model, counts);
+  return counts;
 }
 
 export function buildStageModelDownload(model, sourceFileName = '') {

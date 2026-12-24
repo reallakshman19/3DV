@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { formatStageDistance, metresPerUnit } from './StageUnits.js';
 import { ancestorKeys, stageModelTree } from './StageModelTree.js';
+import { partBox } from './StagePartTree.js';
 import { makeStageSelectionRefFromObject } from './StagePreviewPicking.js';
 import { collectObjectsForRef, refFromKey, stageRefKey } from './StagePreviewVisibilityTools.js';
 import { treeItemRef } from '../ui/JsonViewerSelection.js';
@@ -11,8 +12,6 @@ import { treeItemRef } from '../ui/JsonViewerSelection.js';
  * Outputs: rows of text for the Properties panel and the Measure readout, in mm. E, N and U are the X, Y and Z of the model.
  * Fallback: no rows for a selection without shapes. Unknown units are shown as they are, without a unit name.
  */
-
-const boxes = new WeakMap(); // The shapes never change after they are drawn, so each is measured once.
 
 export function selectionExtentGroups(rendererState, model, refs) {
   const each = refs.map((ref) => boxOf(collectObjectsForRef(rendererState, model, ref))), all = each.reduce((sum, box) => sum.union(box), new THREE.Box3());
@@ -64,12 +63,6 @@ function axes(vector, mm) { return `E ${number(vector.x, mm)}, N ${number(vector
 // The box of the points themselves, at the place of the part in the model: Explode only moves it on the screen.
 function boxOf(objects) {
   const sum = new THREE.Box3();
-  for (const object of objects) {
-    if (!boxes.has(object)) {
-      const shift = object.userData.originalPosition ? object.userData.originalPosition.clone().sub(object.position) : new THREE.Vector3();
-      boxes.set(object, new THREE.Box3().setFromObject(object, true).translate(shift));
-    }
-    sum.union(boxes.get(object));
-  }
+  for (const object of objects) sum.union(partBox(object));
   return sum;
 }

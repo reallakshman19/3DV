@@ -1,31 +1,32 @@
 import * as THREE from 'three';
 import { VIEW_PRESETS, boundsCenter, boundsOf, boundsRadius, fitView, presetForView, viewAxes, wheelZoomFactor } from './StageCameraMath.js';
+import { aimAt, axesOf, canvasBounds, clampRadius, fovOf, moveTarget, orbit, pan, unitsPerPixel, zoomAt } from './StageCameraMoves.js';
 
 /**
  * Functionality: orbit, pan, zoom, fit, presets and view history for the Stage preview camera.
  * Parameters: the renderer state created by StageThreePreviewRenderer.
- * Outputs: positioned perspective and orthographic cameras, redrawn at most once per frame while dragging.
+ * Outputs: positioned perspective and orthographic cameras. The frame loop draws them, at most once per frame.
  * Fallback: calls without attached controls are ignored.
  *
  * Left drag follows the active tool. In every tool, right drag orbits and middle drag pans.
+ * A drag or a zoom goes by what is under the pointer when it starts.
  * On touch, one finger orbits (or pans with the Pan tool) and two fingers pan and zoom.
  */
 
-const MIN_RADIUS = 0.001;
-const MAX_RADIUS = 1e8;
 const WHEEL_SETTLE_MS = 400;
 const HISTORY_MAX = 32;
+const AIM_AGAIN_PX = 8; // A zoom aims again when the pointer has gone to something else.
 
 export function attachStagePreviewCameraControls(rendererState) {
   if (!rendererState || rendererState.cameraControls) return rendererState?.cameraControls;
   const canvas = rendererState.renderer.domElement;
   const controls = {
     rendererState, ...VIEW_PRESETS.iso,
-    target: new THREE.Vector3(), radius: 10,
+    target: new THREE.Vector3(), radius: 10, pivot: null,
     lastFit: [], fittedView: null,
     mode: 'select', initialized: false,
     pointers: new Map(), action: '', moved: false,
-    frameId: null, wheelTimer: null,
+    wheelTimer: null,
     viewHistory: [], viewHistoryIndex: -1,
   };
   controls.onPointerDown = (event) => pointerDown(event, controls);
@@ -48,7 +49,6 @@ export function attachStagePreviewCameraControls(rendererState) {
 export function detachStagePreviewCameraControls(rendererState) {
   const controls = rendererState?.cameraControls;
   if (!controls) return;
-  cancelAnimationFrame(controls.frameId);
   clearTimeout(controls.wheelTimer);
   const canvas = rendererState.renderer.domElement;
   canvas.removeEventListener('pointerdown', controls.onPointerDown);
@@ -147,7 +147,7 @@ export function syncStagePreviewOrthoCamera(rendererState) {
   Object.assign(orthoCamera, { left: -halfHeight * perspCamera.aspect, right: halfHeight * perspCamera.aspect, top: halfHeight, bottom: -halfHeight, near: 0, far: reach * 2 });
   orthoCamera.quaternion.copy(perspCamera.quaternion);
   orthoCamera.position.fromArray(viewAxes(controls.yaw, controls.pitch).back).multiplyScalar(reach).add(controls.target);
-  orthoCamera.updateProjectionMatrix();
+  orthoCamera.updateProjectionMatrix(); orthoCamera.updateMatrixWorld();
 }
 
 function pointerDown(event, controls) {
@@ -158,6 +158,7 @@ function pointerDown(event, controls) {
   controls.action = action;
   controls.moved = false;
   controls.pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+  if (action !== 'select' && controls.pointers.size === 1) aimAt(controls, event.clientX, event.clientY);
   event.currentTarget.setPointerCapture?.(event.pointerId);
 }
 
@@ -182,7 +183,7 @@ function pointerMove(event, controls) {
   else if (controls.action === 'orbit') orbit(controls, dx, dy);
   else return;
   controls.moved = true;
-  requestFrame(controls);
+  updateCamera(controls, true);
 }
 
 function pointerUp(event, controls) {
@@ -193,8 +194,10 @@ function pointerUp(event, controls) {
 
 function wheel(event, controls) {
   event.preventDefault();
-  zoomAt(controls, event.clientX, event.clientY, wheelZoomFactor(event, canvasBounds(controls).height));
-  requestFrame(controls);
+  const { clientX, clientY } = event, from = controls.zoomFrom;
+  if (!controls.wheelTimer || Math.hypot(clientX - from.x, clientY - from.y) > AIM_AGAIN_PX) { controls.zoomFrom = { x: clientX, y: clientY }; aimAt(controls, clientX, clientY); }
+  zoomAt(controls, clientX, clientY, wheelZoomFactor(event, canvasBounds(controls).height));
+  updateCamera(controls, true);
   clearTimeout(controls.wheelTimer);
   controls.wheelTimer = setTimeout(() => settleView(controls), WHEEL_SETTLE_MS);
 }
@@ -204,61 +207,20 @@ function gesture(controls) {
   return b ? { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, spread: Math.hypot(a.x - b.x, a.y - b.y) } : { x: a.x, y: a.y, spread: 0 };
 }
 
-// Dragging the full height of the view turns the model once, and the near side follows the cursor.
-function orbit(controls, dx, dy) {
-  const perPixel = (2 * Math.PI) / canvasBounds(controls).height;
-  controls.yaw -= dx * perPixel;
-  controls.pitch = Math.min(Math.max(controls.pitch + dy * perPixel, -Math.PI / 2), Math.PI / 2);
-}
-
-function pan(controls, dx, dy) {
-  const unit = unitsPerPixel(controls);
-  moveTarget(controls, -dx * unit, dy * unit);
-}
-
-function zoomAt(controls, clientX, clientY, factor) {
-  const bounds = canvasBounds(controls);
-  const before = unitsPerPixel(controls);
-  controls.radius = clampRadius(controls.radius * factor);
-  const shift = before - unitsPerPixel(controls);
-  moveTarget(controls, (clientX - bounds.left - bounds.width / 2) * shift, (bounds.top + bounds.height / 2 - clientY) * shift);
-}
-
-function moveTarget(controls, alongRight, alongUp) {
-  const { right, up } = viewAxes(controls.yaw, controls.pitch);
-  controls.target.addScaledVector(new THREE.Vector3().fromArray(right), alongRight);
-  controls.target.addScaledVector(new THREE.Vector3().fromArray(up), alongUp);
-}
-
-function unitsPerPixel(controls) {
-  return (2 * controls.radius * Math.tan(fovOf(controls.rendererState.perspCamera) / 2)) / canvasBounds(controls).height;
-}
-
-function canvasBounds(controls) {
-  const { left, top, width, height } = controls.rendererState.renderer.domElement.getBoundingClientRect();
-  return { left, top, width: Math.max(width, 1), height: Math.max(height, 1) };
-}
-
-function requestFrame(controls) {
-  controls.frameId ??= requestAnimationFrame(() => updateCamera(controls));
-}
-
-function updateCamera(controls) {
-  cancelAnimationFrame(controls.frameId);
-  controls.frameId = null;
+function updateCamera(controls, isMove = false) {
   const state = controls.rendererState;
   const { perspCamera } = state;
-  const [right, up, back] = Object.values(viewAxes(controls.yaw, controls.pitch)).map((axis) => new THREE.Vector3().fromArray(axis));
+  const [right, up, back] = axesOf(controls);
   const sceneRadius = boundsRadius(boundsOf(state.currentBbox));
   // The logarithmic depth buffer keeps this near/far range free of Z-fighting.
   perspCamera.near = Math.max(Math.min(controls.radius / 1000, sceneRadius / 10000), 0.001);
   perspCamera.far = Math.max(controls.radius + sceneRadius * 6, controls.radius * 20, 5000);
   perspCamera.position.copy(controls.target).addScaledVector(back, controls.radius);
   perspCamera.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(right, up, back));
-  perspCamera.updateProjectionMatrix();
+  perspCamera.updateProjectionMatrix(); perspCamera.updateMatrixWorld(); // Picking may come before the next frame.
   if (state.projectionMode === 'orthographic') syncStagePreviewOrthoCamera(state);
-  state.renderer.render(state.scene, state.camera);
-  state.onCameraUpdate?.(state.camera);
+  state.cameraMoved = true;
+  state.frames.request(isMove);
 }
 
 // Also for views from outside this file, such as a saved view: draws it and adds it to the history.
@@ -284,12 +246,4 @@ function recordView(controls) {
   if (current && current.yaw === view.yaw && current.pitch === view.pitch && current.radius === view.radius && current.target.equals(view.target)) return;
   controls.viewHistory = [...controls.viewHistory.slice(0, controls.viewHistoryIndex + 1), view].slice(-HISTORY_MAX);
   controls.viewHistoryIndex = controls.viewHistory.length - 1;
-}
-
-function fovOf(camera) {
-  return THREE.MathUtils.degToRad(camera.fov);
-}
-
-function clampRadius(radius) {
-  return Math.min(Math.max(radius, MIN_RADIUS), MAX_RADIUS);
 }

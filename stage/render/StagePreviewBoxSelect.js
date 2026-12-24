@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { shownPartBox } from './StagePartTree.js';
 import { makeStageSelectionRefFromObject } from './StagePreviewPicking.js';
 
 /**
@@ -83,7 +84,7 @@ function collectRefsInRect(rendererState, rect) {
   const refs = new Map();
   rendererState.rootGroup.traverse((object) => {
     if ((!object.isMesh && !object.isLine && !object.isLineSegments) || object.visible === false || object.userData.seeThrough) return;
-    const box = new THREE.Box3().setFromObject(object);
+    const box = shownPartBox(object);
     if (box.isEmpty() || !boxProjectsIntoRect(box, rendererState.camera, bounds, rect)) return;
     const ref = makeStageSelectionRefFromObject(object);
     if (ref) refs.set(`${ref.type}:${ref.id}`, ref);

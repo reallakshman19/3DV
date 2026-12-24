@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { nearestPartHit } from './StagePartTree.js';
 
 export function attachStagePreviewPicking(rendererState, onSelect) {
   if (!rendererState || rendererState.picking) return rendererState?.picking;
@@ -46,8 +47,8 @@ function stagePreviewHit(rendererState, clientX, clientY) {
   const raycaster = new THREE.Raycaster();
   raycaster.params.Line.threshold = Math.max((rendererState.cameraControls?.radius || 1) * 0.01, 0.02);
   raycaster.setFromCamera(pointer, rendererState.camera);
-  const hits = raycaster.intersectObjects(rendererState.rootGroup.children, true).filter((hit) => isHitShown(rendererState, hit));
-  return hits.find((hit) => !hit.object.userData.seeThrough) || hits[0] || null; // A click goes through see-through parts to what stands behind.
+  // A click goes through see-through parts to what stands behind.
+  return nearestPartHit(rendererState.rootGroup, raycaster, (hit) => isHitShown(rendererState, hit), (hit) => !hit.object.userData.seeThrough);
 }
 
 // The raycaster also returns hidden meshes and points cut away by clipping, which the user cannot see.

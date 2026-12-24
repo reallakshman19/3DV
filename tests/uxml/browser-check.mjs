@@ -39,7 +39,7 @@ async function stagedCase() {
   const started = Date.now(), { page, errors } = await open(`?stageJson=${staged}`), first = await shown(page);
   check('the JSON tab opens first and the other two are gone', await page.evaluate(() => { const text = document.body.innerText; return text.includes('3D Json Viewer') && !text.includes('3D RVM Viewer'); }));
   check('staged JSON is shown from its UXML', first.segments > 0 && first.kind === 'staged-json', `${first.status} (${Date.now() - started} ms with the dialog)`);
-  const opening = await page.evaluate(() => { const rows = [...window.jv.handles.hierarchyList.children], shown = rows.filter((row) => row.offsetParent); return { all: rows.length, shown: shown.length, deepest: Math.max(...shown.map((row) => Number(row.style.getPropertyValue('--json-tree-depth')))) }; });
+  const opening = await page.evaluate(() => { const { listed, list } = window.jv.handles.hierarchyList.treeView, shown = list.rows(); return { all: listed.length, shown: shown.length, deepest: Math.max(...shown.map((row) => row.depth)) }; });
   check('a large tree opens folded', opening.all > 1000 && opening.deepest === 1, JSON.stringify(opening)); // Its branches all stand right below the root.
   await press(page, 'show-uxml-route'); console.log('     ', await status(page)); await press(page, 'show-uxml-restraints'); const drawn = await status(page); check('restraints are drawn', /[1-9]\d* shown/.test(drawn), drawn);
   await page.waitForTimeout(400); await page.screenshot({ path: `${out}/staged-overlay.png` });
@@ -72,7 +72,7 @@ async function rvmCase() {
     return { cut, short, sideways };
   });
   check('the tree shows whole names and does not scroll sideways', tree.cut === 0 && tree.short > 0 && tree.sideways.every((n) => n === 0), JSON.stringify(tree));
-  const list = () => page.evaluate(() => { const rows = [...window.jv.handles.hierarchyList.children]; return { all: rows.length, shown: rows.filter((row) => row.offsetParent).length, selected: window.jv.state.selectedKeys.size, selectedShown: rows.some((row) => row.offsetParent && row.querySelector('.is-selected')) }; });
+  const list = () => page.evaluate(() => { const tree = window.jv.handles.hierarchyList, { listed, list } = tree.treeView, box = tree.getBoundingClientRect(); return { all: listed.length, shown: list.rows().length, selected: window.jv.state.selectedKeys.size, selectedShown: [...tree.querySelectorAll('.is-selected')].some((row) => { const r = row.getBoundingClientRect(); return r.top >= box.top && r.bottom <= box.bottom; }) }; });
   await press(page, 'tree-fold-all'); const folded = await list(); await press(page, 'multi-select-all'); const ticked = await list();
   await press(page, 'search-open'); await page.locator('[data-jvs-query]').fill('ELBOW'); await page.locator('[data-result-action="fit"]').first().click(); const found = await list();
   await press(page, 'tree-unfold-all'); const unfolded = await list();
@@ -315,6 +315,43 @@ async function findCase() {
   check('an unknown attribute is named; the text field works as before', unknown.includes('No item has an attribute nothing-like-this.') && text === 1 && picked.selected === 1 && !picked.open, `${unknown} ${text} ${JSON.stringify(picked)}`);
   check('no page errors, find', errors.length === 0, errors.slice(0, 3).join(' | '));
 }
-const cases = { staged: stagedCase, rvm: rvmCase, repair: repairCase, tools: toolsCase, review: reviewCase, kept: keptCase, navis: navisCase, lists: listsCase, find: findCase }, only = process.env.ONLY; // ONLY=repair runs one case
+// A large model: how much is drawn and made, and that moving the view goes by what is under the pointer.
+async function speedCase() {
+  const { page, errors } = await open(''); page.setDefaultTimeout(30000);
+  const p = (x, y) => ({ x, y, z: 0 }), part = (type, name, a, b) => ({ type, name, attributes: { TYPE: type, APOS: a, LPOS: b, ABORE: '100mm' } }), LINES = 40, PARTS = 150;
+  const tree = Array.from({ length: LINES }, (_, l) => ({ type: 'BRANCH', name: `/BIG-${l}/B1`, attributes: { HPOS: p(0, l * 600), TPOS: p(PARTS * 500, l * 600) }, children: Array.from({ length: PARTS }, (_, i) => part(i % 5 === 4 ? 'VALV' : 'PIPE', `PART ${i + 1} of BRANCH /BIG-${l}/B1`, p(i * 500, l * 600), p((i + 1) * 500, l * 600))) }));
+  await page.locator('input[type=file][accept^=".uxml"]').setInputFiles({ name: 'big.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(tree)) }); await page.waitForFunction(() => window.jv.state.model?.source?.fileName === 'big.json'); await shown(page);
+  const canvas = page.locator('.json-viewer-webgl-canvas'), box = await canvas.boundingBox(), middle = [box.x + box.width / 2, box.y + box.height / 2], settle = () => page.waitForTimeout(500);
+  const look = () => page.evaluate(() => { const { state, handles } = window.jv, { renderer, rootGroup } = state.previewRenderer; return { parts: rootGroup.children.length, calls: renderer.info.render.calls, rows: handles.hierarchyList.treeView.listed.length, made: handles.hierarchyList.querySelectorAll('.json-viewer-tree-item').length, ratio: renderer.getPixelRatio() }; });
+  await press(page, 'tree-unfold-all'); await settle(); const all = await look(); await page.evaluate(() => { window.jv.handles.hierarchyList.scrollTop = 1e6; }); await page.waitForTimeout(100); const last = await page.locator('.json-viewer-tree-row').last().innerText();
+  check('thousands of parts are drawn in a few blocks, and the tree makes only the rows in view', all.parts > 6000 && all.calls < 60 && all.rows > 6000 && all.made < 100 && last.startsWith('PART 150'), `${JSON.stringify(all)} ${last.split('\n')[0]}`);
+
+  const frames = () => page.evaluate(() => { const { renderer } = window.jv.state.previewRenderer, from = renderer.info.render.frame; return new Promise((done) => setTimeout(() => done(renderer.info.render.frame - from), 400)); });
+  const [count] = await Promise.all([frames(), page.locator('.json-viewer-tree-row').last().click()]), idle = await frames();
+  check('a click in the tree draws one or two frames, and nothing is drawn at rest', count > 0 && count <= 2 && idle === 0, `${count} ${idle}`);
+
+  // A part near the middle of the view, and where it is on the screen.
+  await press(page, 'clear-selection'); await press(page, 'view-iso'); await press(page, 'fit'); await settle();
+  const pointAt = (x, y) => page.evaluate(async ([a, b]) => { const { pickStagePreviewPoint } = await import('/stage/render/StagePreviewPicking.js'); return pickStagePreviewPoint(window.jv.state.previewRenderer, a, b)?.toArray() || null; }, [x, y]);
+  const onScreen = (point) => page.evaluate(([x, y, z]) => { const { camera, cameraControls, renderer } = window.jv.state.previewRenderer, v = cameraControls.target.clone().set(x, y, z), away = v.distanceTo(camera.position), c = renderer.domElement.getBoundingClientRect(); v.project(camera); return [c.left + ((v.x + 1) / 2) * c.width, c.top + ((1 - v.y) / 2) * c.height, away]; }, point);
+  let at = null, point = null; for (let i = 0; i < 60 && !point; i += 1) { at = [Math.round(middle[0]) - 150, Math.round(middle[1]) - 60 + i * 2]; point = await pointAt(...at); }
+  const start = await onScreen(point); await page.mouse.move(...at); for (let i = 0; i < 40; i += 1) await page.mouse.wheel(0, -480); await settle(); const near = await onScreen(point);
+  check('zooming goes to what is under the pointer, and it stays there', Math.hypot(near[0] - at[0], near[1] - at[1]) < 1.5 && near[2] < start[2] / 50, `${start.map(Math.round)} -> ${near.map(Math.round)}`);
+  const grip = await pointAt(...at); await page.mouse.down({ button: 'right' }); await page.mouse.move(at[0] + 90, at[1] + 40, { steps: 6 }); await page.waitForTimeout(60); const turned = await onScreen(grip); await page.mouse.up({ button: 'right' });
+  check('the view turns around what is under the pointer', Math.hypot(turned[0] - at[0], turned[1] - at[1]) < 1.5, turned.map(Math.round).join());
+  await settle(); await page.mouse.move(...at); const held = await pointAt(...at); await page.mouse.down({ button: 'middle' }); await page.mouse.move(at[0] + 70, at[1] - 30, { steps: 5 }); await page.waitForTimeout(60); const moved = held && await onScreen(held); await page.mouse.up({ button: 'middle' }); await settle();
+  check('a shift keeps hold of what is under the pointer, and the full detail is back at rest', moved && Math.hypot(moved[0] - at[0] - 70, moved[1] - at[1] + 30) < 1.5 && (await look()).ratio === all.ratio, moved?.map(Math.round).join()); await page.screenshot({ path: `${out}/speed.png` });
+
+  // Right in front of a part, then beside it: what is farther off sets the pace, or a shift over open space would hardly move the view.
+  await press(page, 'view-iso'); await press(page, 'fit'); await settle(); for (let i = 0; i < 12; i += 1) await page.mouse.wheel(0, -480); await settle();
+  const empty = await page.evaluate(async () => { const { pickStagePreviewPoint } = await import('/stage/render/StagePreviewPicking.js'), { renderer } = window.jv.state.previewRenderer, c = renderer.domElement.getBoundingClientRect(); for (let y = 40; y < c.height - 40; y += 7) for (let x = 40; x < c.width - 40; x += 7) if (!pickStagePreviewPoint(window.jv.state.previewRenderer, c.left + x, c.top + y)) return [c.left + x, c.top + y]; return null; });
+  const radius = () => page.evaluate(() => window.jv.state.previewRenderer.cameraControls.radius); await page.evaluate(() => { const { cameraControls: c } = window.jv.state.previewRenderer, back = c.rendererState.camera.position.clone().sub(c.target).normalize(); c.target.addScaledVector(back, c.radius - 0.5); c.radius = 0.5; }); await page.mouse.move(...empty); await page.mouse.down({ button: 'middle' }); const pace = await radius(); await page.mouse.up({ button: 'middle' });
+  check('over open space, what else is in view sets the pace', pace > 100, `${empty} ${Math.round(pace)}`);
+
+  const row = page.locator('.json-viewer-tree-row'), key = (k) => page.keyboard.press(k), focused = () => page.evaluate(() => document.activeElement.textContent); await press(page, 'tree-fold-all'); await row.nth(1).focus(); await key('ArrowRight'); for (let i = 0; i < 70; i += 1) await key('ArrowDown'); const down = await focused(); await key('ArrowLeft'); const up = await focused();
+  check('the arrow keys go on past the rows in view', down.startsWith('PART 70') && up.startsWith('/BIG-0/B1'), `${down} ${up}`);
+  check('no page errors, speed', errors.length === 0, errors.slice(0, 3).join(' | '));
+}
+const cases = { staged: stagedCase, rvm: rvmCase, repair: repairCase, tools: toolsCase, review: reviewCase, kept: keptCase, navis: navisCase, lists: listsCase, find: findCase, speed: speedCase }, only = process.env.ONLY; // ONLY=repair runs one case
 const results = await Promise.allSettled(Object.entries(cases).filter(([name]) => !only || name === only).map(([, run]) => run())); for (const r of results) if (r.status === 'rejected') check('case finished', false, String(r.reason).slice(0, 600));
 await browser.close(); server.close(); console.log(failed ? `${failed} FAILED` : 'all passed'); process.exitCode = failed ? 1 : 0;

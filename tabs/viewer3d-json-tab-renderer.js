@@ -30,7 +30,7 @@ import { createJsonViewerInteractionController } from '../stage/ui/JsonViewerInt
 import { createJsonViewerHistory, pushJsonViewerUndo, undoJsonViewerState, redoJsonViewerState } from '../stage/ui/JsonViewerUndoHistory.js';
 import { createJsonViewerEnrichmentState, renderJsonViewerEnrichmentPanel } from '../stage/ui/JsonViewerEnrichmentPanel.js';
 import { classifyRvmWorkerResult } from '../stage/ui/RvmUiHandoff.js';
-import { buildStageModelDownload, deriveRvmStageUiSummary } from '../stage/ui/RvmStageModelUiSummary.js';
+import { buildStageModelDownload, countStageModel, deriveRvmStageUiSummary } from '../stage/ui/RvmStageModelUiSummary.js';
 import { buildRvmConverterJsonPayload } from '../stage/export/RvmConverterJsonExport.js';
 import { buildJsonViewerSelectionPayload } from '../stage/export/JsonViewerSelectionExport.js';
 import { openConverterJsonDialog } from '../stage/ui/JsonViewerConverterJsonDialog.js';
@@ -164,7 +164,7 @@ function renderCoverage(target, rows, model) {
 function addPair(grid, key, value) { const dt = document.createElement('dt'); const dd = document.createElement('dd'); dt.textContent = key; dd.textContent = String(value); grid.append(dt, dd); }
 
 function updateStatus(handles, state) {
-  const model = state.model, summary = deriveRvmStageUiSummary(model, state.workerDiagnostics);
+  const model = state.model, summary = { counts: countStageModel(model) };
   handles.statusText.textContent = state.statusText; handles.schemaText.textContent = `schema: ${model?.schema || RVM_STAGE_SCHEMA}`; handles.sourceText.textContent = `source: ${state.sourceFileName || model?.source?.fileName || '—'}`;
   handles.nodeText.textContent = `nodes: ${summary.counts.hierarchyNodes}`; handles.componentText.textContent = `components: ${model?.components?.length || 0}`; handles.primitiveText.textContent = `primitives: ${summary.counts.totalPrimitives}`;
   handles.decodedText.textContent = `decoded: ${summary.counts.decodedPrimitives}`; handles.unsupportedText.textContent = `unsupported: ${summary.counts.unsupportedPrimitives}`; handles.failedText.textContent = `failed: ${summary.counts.failedPrimitives}`;

@@ -1,12 +1,15 @@
 import { enrichmentStatus, hasBlockedDiagnostic } from '../render/StageEnrichmentLookup.js';
+import { stageModelTree } from '../render/StageModelTree.js';
 import { createHiddenTest, stageRefKey } from '../render/StagePreviewVisibilityTools.js';
+import { createRowWindow } from './JsonViewerRowWindow.js';
 import { treeItemRef } from './JsonViewerSelection.js';
-import { applyFolds, foldsOnOpening, rowKey, treeRowDepth } from './JsonViewerTreeFolding.js';
+import { foldsOnOpening, treeRowsOf, unfoldedRows } from './JsonViewerTreeRows.js';
 
 /**
  * Renders the Stage JSON component tree.
  * Parameters: target element, StageModel, selected ref, and optional visibility/tag/filter state.
- * Outputs: DOM rows with selection, visibility, and tagging action data attributes.
+ * Outputs: DOM rows with selection, visibility, and tagging action data attributes, for the rows in view only. target.treeView
+ * holds { model, list, listed, isList, passes, refresh } for folding, the arrow keys and All.
  * Fallback: empty state is rendered when no staged model is loaded.
  */
 
@@ -17,49 +20,92 @@ const STATUS_DOTS = {
   full: ['is-full', 'Full enrichment match'],
 };
 
-function row(type, id, label, depth, selectedRef, meta, title, viewState, enrichedAttributes, { parentName = '', hasBelow = false } = {}) {
-  const ref = { type, id };
-  const key = `${type}:${id}`;
-  const tagged = viewState.tagKeySet.has(key);
-  const hidden = viewState.isHidden(ref);
-  if (!passesFilter(type, key, hidden, tagged, selectedRef, viewState)) return null;
+export function renderHierarchyTree(target, model, selectedRef, state) {
+  const view = target.treeView ||= { search: '' }, filter = state?.componentFilter || 'all', selectedKeys = state?.selectedKeys || new Set();
+  if (!model) { Object.assign(view, { model: null, listed: [] }); show(target, view, emptyState('No staged model loaded')); return; }
+  if (view.model !== model) view.list?.reset();
+  const tagKeySet = tagKeys(state), isHidden = createHiddenTest(state?.visibility, model), selectedKey = stageRefKey(selectedRef);
+  const isSelected = (key) => key === selectedKey || selectedKeys.has(key);
+  state.treeFolded ??= foldsOnOpening(treeRowsOf(model));
+  Object.assign(view, {
+    model, folded: state.treeFolded, filter, isSelected, isTagged: (key) => tagKeySet.has(key), isHidden, partOwnerKeys: partOwnerKeys(model, state), aboveSelected: aboveSelected(model, selectedKeys, selectedKey),
+    passes: { components: (row) => row.type === 'component', hidden: (row) => isHidden(row), tagged: (row) => tagKeySet.has(row.key), selected: (row) => isSelected(row.key) }[filter] || (() => true),
+    refresh: () => refresh(target, view),
+  });
+  view.refresh();
+}
+
+// Shows only the rows whose name, kind or state contains the search text.
+export function filterHierarchyRows(target, searchText) {
+  const view = target.treeView, query = searchText.trim().toLowerCase();
+  if (!view || view.search === query) return;
+  view.search = query;
+  if (view.model) view.refresh();
+}
+
+// Unfolds the branches above an item's row and scrolls to it. Returns false when the search or a filter leaves that row out.
+export function revealHierarchyRow(target, ref, folded) {
+  const view = target.treeView, key = stageRefKey(ref);
+  if (!view?.model) return false;
+  if (!view.isList) {
+    const { rows, at } = treeRowsOf(view.model), wasFolded = folded.size;
+    for (let i = at.get(key), depth = rows[i]?.depth; i > 0 && depth > 0; i -= 1) if (rows[i].depth < depth) { depth = rows[i].depth; folded.delete(rows[i].key); }
+    if (folded.size !== wasFolded) view.refresh();
+  }
+  return view.list.scrollTo(key);
+}
+
+function refresh(target, view) {
+  const { rows } = treeRowsOf(view.model), { search, filter, passes } = view;
+  view.isList = Boolean(search) || filter !== 'all';
+  target.classList.toggle('is-filtered', filter !== 'all');
+  target.classList.toggle('is-searched', Boolean(search));
+  view.listed = view.isList ? rows.filter((row) => passes(row) && matches(row, view)) : rows;
+  show(target, view, view.listed.length ? null : emptyState('No component rows match the active filter'));
+}
+
+function show(target, view, empty) {
+  view.list ||= createRowWindow(target, (row) => rowElement(row, view));
+  view.list.setRows(view.model ? (view.isList ? view.listed : unfoldedRows(view.listed, view.folded)) : []);
+  if (empty) target.append(empty);
+}
+
+function matches(row, { search, isTagged, isHidden }) {
+  row.text ||= `${row.label}\n${row.meta}`.toLowerCase();
+  return !search || row.text.includes(search) || ('tag'.includes(search) && isTagged(row.key)) || ('hid'.includes(search) && isHidden(row));
+}
+
+function rowElement(row, view) {
+  const { key, type, id, label, meta, title, item: { enrichedAttributes } } = row, hidden = view.isHidden(row), tagged = view.isTagged(key), selected = view.isSelected(key), isFolded = view.folded.has(key);
   const item = document.createElement('div');
-  item.className = `json-viewer-tree-item${hidden ? ' is-hidden-row' : ''}${tagged ? ' is-tagged-row' : ''}`;
-  item.style.setProperty('--json-tree-depth', String(depth));
-  item.dataset.rowKey = key; item.dataset.rowKind = type; item.dataset.rowHidden = String(hidden); item.dataset.rowTagged = String(tagged);
+  item.className = `json-viewer-tree-item${hidden ? ' is-hidden-row' : ''}${tagged ? ' is-tagged-row' : ''}${isFolded && view.aboveSelected.has(key) ? ' has-selected-below' : ''}`;
+  item.style.setProperty('--json-tree-depth', String(row.depth));
+  Object.assign(item.dataset, { rowKey: key, rowKind: type, rowHidden: String(hidden), rowTagged: String(tagged) });
   const checkbox = document.createElement('input');
-  checkbox.type = 'checkbox';
-  checkbox.className = 'json-viewer-tree-checkbox';
-  checkbox.checked = isSelectedKey(key, selectedRef, viewState);
-  checkbox.dataset.checkType = type;
-  checkbox.dataset.checkId = id;
+  Object.assign(checkbox, { type: 'checkbox', className: 'json-viewer-tree-checkbox', checked: selected });
+  Object.assign(checkbox.dataset, { checkType: type, checkId: id });
   checkbox.setAttribute('aria-label', `Select ${label}`);
 
   const node = document.createElement('button');
-  node.type = 'button';
-  node.className = 'json-viewer-tree-row';
-  node.dataset.refType = type; node.dataset.refId = id;
-  node.setAttribute('role', 'treeitem'); node.setAttribute('aria-label', label); node.title = title && title !== label ? `${label}\n${title}` : label;
-  if (isSelected(type, id, selectedRef, viewState)) node.classList.add('is-selected');
-  else if (viewState.partOwnerKeys.has(key)) node.classList.add('has-selected-part');
-  const name = document.createElement('span'); name.className = 'json-viewer-tree-name'; name.append(...nameParts(label, parentName));
-  const badge = document.createElement('span'); badge.className = 'json-viewer-tree-badge'; badge.textContent = meta ?? type;
+  Object.assign(node, { type: 'button', className: `json-viewer-tree-row${selected ? ' is-selected' : view.partOwnerKeys.has(key) ? ' has-selected-part' : ''}`, title: title && title !== label ? `${label}\n${title}` : label });
+  Object.assign(node.dataset, { refType: type, refId: id });
+  node.setAttribute('role', 'treeitem'); node.setAttribute('aria-label', label); node.setAttribute('aria-level', String(row.depth + 1));
+  if (row.hasBelow) node.setAttribute('aria-expanded', String(!isFolded));
+  const name = document.createElement('span'); name.className = 'json-viewer-tree-name'; name.append(...nameParts(label, row.parentName));
+  const badge = document.createElement('span'); badge.className = 'json-viewer-tree-badge'; badge.textContent = meta;
   const states = document.createElement('span'); states.className = 'json-viewer-tree-states';
-  if (tagged) states.append(chip('TAG')); if (hidden) states.append(chip('HID'));
-  
+  if (tagged) states.append(chip('TAG'));
+  if (hidden) states.append(chip('HID'));
   if (enrichedAttributes) {
-    const dot = document.createElement('span');
-    dot.className = 'json-viewer-tree-enrich-dot';
-    const [dotClass, dotTitle] = STATUS_DOTS[enrichmentStatus(enrichedAttributes)];
-    dot.classList.add(dotClass);
+    const dot = document.createElement('span'), [dotClass, dotTitle] = STATUS_DOTS[enrichmentStatus(enrichedAttributes)];
+    dot.className = `json-viewer-tree-enrich-dot ${dotClass}`;
     dot.title = hasBlockedDiagnostic(enrichedAttributes) ? `${enrichedAttributes.diagnostics.length} engineering issue(s); select to inspect` : dotTitle;
     states.append(dot);
   }
-
   node.append(name, states, badge);
   const actions = document.createElement('span'); actions.className = 'json-viewer-tree-actions';
   actions.append(actionButton(hidden ? 'Show' : 'Hide', type, id, 'visibility', label), actionButton('Tag', type, id, 'tag', label));
-  item.append(foldButton(hasBelow), checkbox, node, actions);
+  item.append(foldButton(row.hasBelow), checkbox, node, actions);
   return item;
 }
 
@@ -80,147 +126,31 @@ function foldButton(hasBelow) {
   return button;
 }
 
-function countText(shapes, children, weak = '') {
-  return [shapes && `P:${shapes}`, children && `C:${children}`, weak].filter(Boolean).join(' ');
-}
-
 function actionButton(text, type, id, action, label) {
   const button = document.createElement('button');
-  button.type = 'button';
-  button.className = `json-viewer-tree-action json-viewer-tree-${action}`;
-  button.title = text; button.setAttribute('aria-label', `${text} ${label}`);
+  Object.assign(button, { type: 'button', className: `json-viewer-tree-action json-viewer-tree-${action}`, title: text });
+  button.setAttribute('aria-label', `${text} ${label}`);
   if (action === 'visibility') {
-    button.dataset.visibilityToggleType = type;
-    button.dataset.visibilityToggleId = id;
+    Object.assign(button.dataset, { visibilityToggleType: type, visibilityToggleId: id });
     button.setAttribute('aria-pressed', text === 'Show' ? 'true' : 'false');
-  } else {
-    button.dataset.tagRowType = type;
-    button.dataset.tagRowId = id;
-  }
+  } else Object.assign(button.dataset, { tagRowType: type, tagRowId: id });
   return button;
 }
 
-function chip(text) {
-  const span = document.createElement('span');
-  span.className = 'json-viewer-tree-state';
-  span.textContent = text;
-  return span;
-}
-
-function childrenByParent(nodes, rootId) {
-  const map = new Map();
-  for (const node of nodes) {
-    const parent = node.parentId || rootId || 'node-root';
-    if (!map.has(parent)) map.set(parent, []);
-    map.get(parent).push(node);
-  }
-  return map;
-}
-
-function primitiveCounts(primitives) {
-  const map = new Map();
-  for (const primitive of primitives || []) map.set(primitive.nodeId, (map.get(primitive.nodeId) || 0) + 1);
-  return map;
-}
-
-function isWeak(node) {
-  return (node.diagnostics || []).some((item) => String(item.code || '').includes('WEAK')) || /^CNTB_\d+$/i.test(node.name || '');
-}
-
-function renderNodeRows(fragment, node, context, selectedRef, depth, viewState) {
-  const childCount = context.byParent.get(node.id)?.length || 0;
-  const primCount = context.primitiveByNode.get(node.id) || 0;
-  const weak = isWeak(node) ? 'weak' : '';
-  appendRow(fragment, row('node', node.id, node.name || node.id, depth, selectedRef, countText(primCount, childCount, weak), node.path || '', viewState, node.enrichedAttributes, { parentName: context.nameById.get(node.parentId), hasBelow: childCount > 0 || context.componentByNode.has(node.id) }));
-  for (const component of context.componentByNode.get(node.id) || []) {
-    const label = component.name || component.semanticType || component.id;
-    appendRow(fragment, row('component', component.id, label, depth + 1, selectedRef, component.semanticType || 'component', component.id, viewState, component.enrichedAttributes));
-  }
-  for (const child of context.byParent.get(node.id) || []) renderNodeRows(fragment, child, context, selectedRef, depth + 1, viewState);
-}
-
-export function renderHierarchyTree(target, model, selectedRef, state) {
-  const viewState = { ...state, partOwnerKeys: partOwnerKeys(model, state), isHidden: createHiddenTest(state?.visibility, model), tagKeySet: tagKeys(state) };
-  const focused = document.activeElement?.matches?.('.json-viewer-tree-row') && target.contains(document.activeElement) ? rowKey(document.activeElement) : '';
-  target.replaceChildren();
-  target.classList.toggle('is-filtered', (state?.componentFilter || 'all') !== 'all');
-  if (!model) {
-    const empty = document.createElement('div'); empty.className = 'json-viewer-empty-state'; empty.textContent = 'No staged model loaded'; target.appendChild(empty); return;
-  }
-  const nodes = Array.isArray(model.hierarchy?.nodes) ? model.hierarchy.nodes : [];
-  const components = Array.isArray(model.components) ? model.components : [];
-  const rootId = model.hierarchy?.rootId || 'node-root';
-  const byParent = childrenByParent(nodes, rootId);
-  const componentByNode = new Map();
-  for (const component of components) {
-    if (!componentByNode.has(component.nodeId)) componentByNode.set(component.nodeId, []);
-    componentByNode.get(component.nodeId).push(component);
-  }
-  const context = { byParent, componentByNode, nameById: new Map(nodes.map((node) => [node.id, node.name || ''])), primitiveByNode: primitiveCounts(model.primitives) };
-  const fragment = document.createDocumentFragment();
-  appendRow(fragment, row('root', rootId, rootId, 0, selectedRef, countText(context.primitiveByNode.get(rootId), byParent.get(rootId)?.length), rootId, viewState, null, { hasBelow: byParent.has(rootId) }));
-  for (const node of byParent.get(rootId) || []) renderNodeRows(fragment, node, context, selectedRef, 1, viewState);
-  if (fragment.childNodes.length === 0 && components.length) for (const component of components) appendRow(fragment, row('component', component.id, component.name || component.id, 1, selectedRef, component.semanticType || 'component', component.id, viewState, component.enrichedAttributes));
-  target.appendChild(fragment.childNodes.length ? fragment : emptyForFilter());
-  state.treeFolded ??= foldsOnOpening(rootId, context);
-  applyFolds(target, state.treeFolded);
-  if (focused) [...target.children].find((item) => item.dataset.rowKey === focused)?.querySelector('.json-viewer-tree-row').focus({ preventScroll: true });
-}
-
-// Shows only the rows whose name, kind or state contains the search text.
-export function filterHierarchyRows(target, searchText) {
-  const query = searchText.trim().toLowerCase();
-  target.classList.toggle('is-searched', Boolean(query));
-  for (const item of target.querySelectorAll('.json-viewer-tree-item')) item.style.display = !query || item.querySelector('.json-viewer-tree-row').textContent.toLowerCase().includes(query) ? '' : 'none';
-}
-
-// Unfolds the branches above an item's row and scrolls to it. Returns false when the search or a filter leaves that row out.
-export function revealHierarchyRow(target, ref, folded) {
-  const row = [...target.querySelectorAll('.json-viewer-tree-row')].find((item) => item.dataset.refType === ref.type && item.dataset.refId === ref.id);
-  if (row) {
-    let item = row.closest('.json-viewer-tree-item'), depth = treeRowDepth(item);
-    for (; item && depth > 0; item = item.previousElementSibling) if (treeRowDepth(item) < depth) { depth = treeRowDepth(item); folded.delete(item.dataset.rowKey); }
-    applyFolds(target, folded);
-  }
-  if (!row?.offsetParent) return false;
-  // Scroll only the list: scrollIntoView would also move the page behind the viewer.
-  const box = target.getBoundingClientRect(), rowBox = row.getBoundingClientRect();
-  target.scrollTop += rowBox.top + rowBox.height / 2 - box.top - box.height / 2;
-  return true;
-}
+function chip(text) { const span = document.createElement('span'); span.className = 'json-viewer-tree-state'; span.textContent = text; return span; }
+function emptyState(text) { const empty = document.createElement('div'); empty.className = 'json-viewer-empty-state'; empty.textContent = text; return empty; }
 
 function partOwnerKeys(model, state) {
   return new Set((state?.selectedRefs || []).filter((ref) => ref.type === 'primitive').map((ref) => stageRefKey(treeItemRef(model, ref))));
 }
 
-function appendRow(fragment, item) {
-  if (item) fragment.appendChild(item);
+// Every row that has something selected below it.
+function aboveSelected(model, selectedKeys, selectedKey) {
+  const { parent } = stageModelTree(model), above = new Set();
+  for (const key of new Set([...selectedKeys, selectedKey])) for (let next = parent.get(key); next && !above.has(next); next = parent.get(next)) above.add(next);
+  return above;
 }
 
-function emptyForFilter() {
-  const empty = document.createElement('div');
-  empty.className = 'json-viewer-empty-state';
-  empty.textContent = 'No component rows match the active filter';
-  return empty;
-}
-
-function tagKeys(viewState) {
-  return new Set((viewState?.reviewItems || []).map((tag) => tag.ref?.type && tag.ref?.id ? `${tag.ref.type}:${tag.ref.id}` : '').filter(Boolean));
-}
-
-function passesFilter(type, key, hidden, tagged, selectedRef, viewState) {
-  const filter = viewState?.componentFilter || 'all';
-  if (filter === 'components') return type === 'component';
-  if (filter === 'hidden') return hidden;
-  if (filter === 'tagged') return tagged;
-  if (filter === 'selected') return isSelectedKey(key, selectedRef, viewState);
-  return true;
-}
-
-function isSelected(type, id, selectedRef, viewState) {
-  return isSelectedKey(`${type}:${id}`, selectedRef, viewState);
-}
-
-function isSelectedKey(key, selectedRef, viewState) {
-  return key === `${selectedRef?.type}:${selectedRef?.id}` || viewState?.selectedKeys?.has?.(key);
+function tagKeys(state) {
+  return new Set((state?.reviewItems || []).map((tag) => stageRefKey(tag.ref)).filter(Boolean));
 }

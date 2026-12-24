@@ -60,6 +60,7 @@ export function applyStagePreviewVisibility(rendererState, model, visibility) {
     object.visible = !hiddenSet.has(object) && (!apart || Boolean(visibility.seeThrough));
     setSeeThrough(object, apart && Boolean(visibility.seeThrough));
   }
+  if (rendererState.batches) rendererState.batches.stale = true;
   return visibilityStats(rendererState);
 }
 
