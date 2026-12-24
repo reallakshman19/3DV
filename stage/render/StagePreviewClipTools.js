@@ -63,6 +63,19 @@ export function applyStagePreviewClip(rendererState, clip) {
   return { active: false, summary: 'Clip: off' };
 }
 
+// What a clip leaves in sight, as one box [minX..maxZ]. A plane leaves the part of the model on its side. Null when it is off.
+export function stageClipBox(rendererState, clip) {
+  const box = clip?.mode === 'off' ? null : activeBox(rendererState, clip);
+  if (!box) return null;
+  if (clip.mode === 'box') addMargin(box, clip.marginMm, rendererState.lastModel?.source?.units);
+  else {
+    const axis = validAxis(clip.axis), cut = box.min[axis] + (box.max[axis] - box.min[axis]) * (clampPercent(clip.percent) / 100);
+    box.copy(boxFromBbox(rendererState.currentBbox));
+    (clip.inverted ? box.max : box.min)[axis] = cut;
+  }
+  return bboxFromBox(box);
+}
+
 export function disposeStagePreviewClip(rendererState) {
   clearClipHelpers(rendererState);
   if (rendererState?.renderer) rendererState.renderer.clippingPlanes = [];

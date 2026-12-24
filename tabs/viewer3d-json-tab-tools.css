@@ -525,8 +525,6 @@ button.json-viewer-tree-fold::before {
 /* The tabs stay in reach above a long list, and an item scrolled to is not left behind them. */
 .json-viewer-right-tabs { position: sticky; top: 0; z-index: 10; background: #0f172a; }
 .json-viewer-review-item { scroll-margin: 60px 0 8px; }
-.json-viewer-review-tags { margin-top: 10px; color: #c8d7e6; font-size: 11px; font-weight: 700; }
-.json-viewer-review-tags summary { cursor: pointer; }
 
 .json-viewer-review-open {
   display: grid;

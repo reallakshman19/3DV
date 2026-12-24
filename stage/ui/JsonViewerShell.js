@@ -131,8 +131,8 @@ export function createJsonViewerShell(root) {
   const tagViewButton = iconButton('view', 'View', 'tag-view', 'Open the Review panel');
   const tagHideAllButton = iconButton('hide', 'Hide Tags', 'tag-hide-all', 'Hide all tag labels');
   const tagShowAllButton = iconButton('show', 'Show Tags', 'tag-show-all', 'Show all tag labels');
-  const tagImportButton = iconButton('open', 'Import', 'tag-import', 'Import tag XML');
-  const tagExportButton = iconButton('export', 'Export', 'tag-export', 'Export tag XML');
+  const tagImportButton = iconButton('open', 'Import', 'tag-import', 'Import tags and saved viewpoints from a Navisworks XML file');
+  const tagExportButton = iconButton('export', 'Export', 'tag-export', 'Export tags and saved views as Navisworks viewpoints (XML)');
   const enrichButton = iconButton('enrich', 'E Work', 'enrich-open', 'Open selected geometry enrichment workflow');
   const populateAttributesButton = iconButton('enrich', 'Attr+ Draft', 'enrich-populate', 'DRAFT: experimental viewer-side attribute population. Production enrichment runs in XML->CII(2019) Standalone > stagedJson enrichment. This draft tool remains available for development.');
   const exportModelButton = iconButton('export', 'Model', 'export-stage', 'Export StageModel JSON');

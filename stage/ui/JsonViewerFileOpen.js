@@ -5,12 +5,12 @@ import { REVIEW_FILE_NAME } from '../review/ReviewFile.js';
  * Functionality: opens the files a user chose or dropped together.
  * Parameters: a FileList, the viewer state and the tab's api.
  * Outputs: an RVM goes with its attribute text (.att or .txt). An attribute text alone is added to the RVM that is open, and a
- * review file (.review.json) to the model that is open or chosen with it.
+ * review file (.review.json) or Navisworks viewpoints (.xml) to the model that is open or chosen with it.
  * Fallback: any other file is opened as UXML or staged JSON, which says what it is not.
  */
 
 export function openModelFiles(files, state, api) {
-  const list = Array.from(files || []), rvm = list.find((file) => /\.rvm$/i.test(file.name)), text = list.find((file) => ATTRIBUTE_FILE_NAME.test(file.name)), review = list.find((file) => REVIEW_FILE_NAME.test(file.name));
+  const list = Array.from(files || []), rvm = list.find((file) => /\.rvm$/i.test(file.name)), text = list.find((file) => ATTRIBUTE_FILE_NAME.test(file.name)), review = list.find((file) => REVIEW_FILE_NAME.test(file.name) || /\.xml$/i.test(file.name));
   if (review && list.length > 1) return Promise.resolve(openModelFiles(list.filter((file) => file !== review), state, api)).then(() => api.importReview(review));
   if (review) return api.importReview(review);
   if (rvm) return api.loadRvmFile(rvm, text);

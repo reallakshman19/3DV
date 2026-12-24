@@ -56,7 +56,7 @@ function readView(view) {
   const { yaw, pitch, radius, target } = view?.camera || {}, numbers = [yaw, pitch, radius, ...list(target)];
   if (numbers.length !== 6 || !numbers.every(Number.isFinite) || radius <= 0) return null;
   const keys = (value) => list(value).filter((key) => typeof key === 'string' && KEY.test(key)), clip = view.clip || {}, box = list(clip.box);
-  return { camera: { yaw, pitch, radius, target }, projection: view.projection === 'orthographic' ? 'orthographic' : 'perspective',
+  return { camera: { yaw, pitch, radius, target }, ...(number(view.aspect, 0) > 0 ? { aspect: view.aspect } : {}), projection: view.projection === 'orthographic' ? 'orthographic' : 'perspective',
     clip: { mode: ['box', 'plane'].includes(clip.mode) ? clip.mode : 'off', axis: ['x', 'y', 'z'].includes(clip.axis) ? clip.axis : 'x', percent: number(clip.percent, 50), inverted: Boolean(clip.inverted),
       box: box.length === 6 && box.every(Number.isFinite) ? box : null, marginMm: number(clip.marginMm, 0), source: words(clip.source) || 'off' },
     hiddenKeys: keys(view.hiddenKeys), isolateKeys: keys(view.isolateKeys), selectedKeys: keys(view.selectedKeys), colorBy: words(view.colorBy) || 'default',
