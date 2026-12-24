@@ -37,8 +37,14 @@ export function pickStagePreviewPoint(rendererState, clientX, clientY) {
   return stagePreviewHit(rendererState, clientX, clientY)?.point || null;
 }
 
-function stagePreviewHit(rendererState, clientX, clientY) {
+// The nearest part that is shown at a place on the screen: { object, point }.
+export function stagePreviewHit(rendererState, clientX, clientY) {
   if (!rendererState?.rootGroup) return null;
+  // A click goes through see-through parts to what stands behind.
+  return nearestPartHit(rendererState.rootGroup, stagePreviewRay(rendererState, clientX, clientY), (hit) => isHitShown(rendererState, hit), (hit) => !hit.object.userData.seeThrough);
+}
+
+export function stagePreviewRay(rendererState, clientX, clientY) {
   const bounds = rendererState.renderer.domElement.getBoundingClientRect();
   const pointer = new THREE.Vector2(
     ((clientX - bounds.left) / Math.max(bounds.width, 1)) * 2 - 1,
@@ -47,8 +53,7 @@ function stagePreviewHit(rendererState, clientX, clientY) {
   const raycaster = new THREE.Raycaster();
   raycaster.params.Line.threshold = Math.max((rendererState.cameraControls?.radius || 1) * 0.01, 0.02);
   raycaster.setFromCamera(pointer, rendererState.camera);
-  // A click goes through see-through parts to what stands behind.
-  return nearestPartHit(rendererState.rootGroup, raycaster, (hit) => isHitShown(rendererState, hit), (hit) => !hit.object.userData.seeThrough);
+  return raycaster;
 }
 
 // The raycaster also returns hidden meshes and points cut away by clipping, which the user cannot see.

@@ -154,7 +154,7 @@ export function createJsonViewerShell(root) {
   const exportGlbButton = iconButton('export', 'GLB', 'export-glb', 'Save the parts that are shown as a GLB file, for PowerPoint, Blender or a phone');
   const shortcutsButton = iconButton('view', 'Keys', 'show-shortcuts', 'Keyboard shortcuts (?)');
   const marqueeZoomButton = iconButton('fit', 'Marquee', 'tool-marquee', 'Marquee zoom');
-  const measureToolButton = iconButton('axis', 'Measure', 'tool-measure', 'Measure distance');
+  const measureToolButton = iconButton('axis', 'Measure', 'tool-measure', 'Measure between two points. They snap to ends, centre lines and corners; hold Shift for the surface');
   const measureReadout = el('span', 'json-viewer-measure-readout', ''); measureReadout.hidden = true;
   
   const viewPrevButton = iconButton('undo',  'Prev View', 'view-prev', 'Go to previous camera view');

@@ -69,7 +69,7 @@ does not state (`UNKNOWN`). They are counted in Diagnostics and in UXML QA.
 ## Tools taken over from the two deleted tabs
 
 - **Properties** show the size, centre and limits of the selection, and with two items the way and the clear gap between
-  them. **Measure** gives E, N and U too. All in mm; E, N and U are the X, Y and Z of the model.
+  them. **Measure** gives E, N and U too, see [measure.md](measure.md). All in mm; E, N and U are the X, Y and Z of the model.
 - **Right-click** an item for its menu: fit, show only this, hide, clip box, copy name or coordinates.
 - **Keys**: press `?` for the list.
 - **Views** from the four corners, and a **margin** on the clip box.

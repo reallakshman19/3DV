@@ -230,6 +230,7 @@ function applyPreviewSelection(refs, handles, state, reveal = null) {
 }
 // A 3D click selects the item the part belongs to; Alt-click selects the part itself.
 function selectPicked({ additive, partOnly, ...picked }, handles, state) {
+  if (state.measureActive) return;
   const ref = partOnly ? picked : treeItemRef(state.model, picked);
   applyPreviewSelection(additive ? toggleSelection(state.model, selectionRefs(state), ref) : [ref], handles, state, ref);
 }
@@ -363,7 +364,7 @@ function toggleBoxSelect(handles, state) {
 function toggleMeasure(handles, state) {
   state.measureActive = !state.measureActive; state.marqueeActive = false; state.boxSelectActive = false;
   applyToolState(handles, state);
-  if (!state.measureActive) { handles.measureReadout.hidden = true; handles.measureReadout.textContent = ''; }
+  handles.measureReadout.hidden = !state.measureActive; handles.measureReadout.textContent = state.measureActive ? 'Click two points. They snap to ends, centre lines and corners. Hold Shift for the surface' : '';
   state.statusText = state.measureActive ? 'Measure: select first point' : `Tool: ${state.activeTool}`;
   updateStatus(handles, state);
 }

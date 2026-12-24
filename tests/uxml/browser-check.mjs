@@ -352,6 +352,33 @@ async function speedCase() {
   check('the arrow keys go on past the rows in view', down.startsWith('PART 70') && up.startsWith('/BIG-0/B1'), `${down} ${up}`);
   check('no page errors, speed', errors.length === 0, errors.slice(0, 3).join(' | '));
 }
+// Measuring on an invented rack: two pipes side by side with an elbow on one, and a third pipe across above them. All DN 100, 114.3 mm.
+async function measureCase() {
+  const { page, errors } = await open(''); page.setDefaultTimeout(15000);
+  const p = (x, y, z = 0) => ({ x, y, z }), part = (type, name, a, b, extra = {}) => ({ type, name, attributes: { TYPE: type, APOS: a, LPOS: b, ABORE: '100mm', LBORE: '100mm', ...extra } }), branch = (name, from, to, children) => ({ type: 'BRANCH', name, attributes: { HPOS: from, TPOS: to }, children });
+  const rack = [branch('/R1/B1', p(0, 0), p(2152, 1000), [part('PIPE', 'PIPE A', p(0, 0), p(2000, 0)), part('ELBO', 'ELBOW A', p(2000, 0), p(2152, 152), { POS: p(2152, 0) }), part('PIPE', 'PIPE B', p(2152, 152), p(2152, 1000))]), branch('/R2/B1', p(0, 500), p(2000, 500), [part('PIPE', 'PIPE C', p(0, 500), p(2000, 500))]), branch('/R3/B1', p(1000, -300, 400), p(1000, 800, 400), [part('PIPE', 'PIPE D', p(1000, -300, 400), p(1000, 800, 400))])];
+  await page.locator('input[type=file][accept^=".uxml"]').setInputFiles({ name: 'rack.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(rack)) }); await page.waitForFunction(() => window.jv.state.model?.source?.fileName === 'rack.json'); await shown(page); await press(page, 'view-iso'); await page.waitForTimeout(300);
+  const at = (x, y, z, dx = 0, dy = 0) => page.evaluate(([a, b, c, right, down]) => { const { camera, cameraControls, renderer } = window.jv.state.previewRenderer, v = cameraControls.target.clone().set(a, b, c).project(camera), box = renderer.domElement.getBoundingClientRect(); return [box.left + ((v.x + 1) / 2) * box.width + right, box.top + ((1 - v.y) / 2) * box.height + down]; }, [x, y, z, dx, dy]);
+  const hint = page.locator('.json-viewer-snap-hint'), readout = () => page.locator('.json-viewer-measure-readout').innerText(), measure = async (a, b, key) => { if (key) await page.keyboard.down(key); await page.mouse.click(...a); await page.mouse.click(...b); if (key) await page.keyboard.up(key); return readout(); };
+  const over = async (point) => { await page.mouse.move(...point); await page.waitForTimeout(80); return (await hint.isVisible()) ? hint.innerText() : ''; }, frames = () => page.evaluate(() => window.jv.state.previewRenderer.renderer.info.render.frame);
+  await press(page, 'tool-measure'); await page.waitForTimeout(300); const before = await frames(), names = [await over(await at(300, 0, 0, 0, -3)), await over(await at(5, 0, 0)), await over(await at(2120, 30, 0)), await over(await at(300, 250, 0))], drawn = (await frames()) - before; await over(await at(2120, 30, 0)); await page.screenshot({ path: `${out}/measure-hint.png` });
+  check('the mark says what would be taken, without drawing a frame', names.join() === 'Centre line,End,Corner of the bend,' && drawn === 0, `${names.join()} ${drawn}`);
+
+  const pipe = await measure(await at(8, 0, 0, 0, -4), await at(1960, 0, 0, 0, 3)); check('the two ends of a pipe give its length', /^Distance: 2000\.00 mm \(2\.000 m\) \| E 2000, N 0, U 0 \| in plan 2000 mm\nFrom the end of PIPE A to the end of PIPE A$/.test(pipe), pipe.replace(/\n/g, ' / '));
+  const bend = await measure(await at(4, 0, 0), await at(2120, 30, 0)); check('an elbow gives the point where its lines meet', bend.startsWith('Distance: 2152.00 mm') && bend.includes('to the corner of ELBOW A'), bend.replace(/\n/g, ' / '));
+  const side = await measure(await at(400, 0, 0), await at(700, 500, 0)); await page.screenshot({ path: `${out}/measure.png` }); check('two pipes side by side give their spacing and the free space', side.endsWith('Side by side, centre lines 500 mm apart, 385.7 mm clear (OD 114.3 and 114.3 mm)') && side.includes('From the centre line of PIPE A to the centre line of PIPE C'), side.replace(/\n/g, ' / '));
+  const across = await measure(await at(400, 0, 0), await at(1000, -200, 400)); check('two pipes across give the shortest way between them', across.includes('Shortest way between the centre lines 400 mm, 285.7 mm clear'), across.replace(/\n/g, ' / '));
+  const wall = await measure(await at(400, 0, 0), await at(700, 500, 0), 'Shift'); check('Shift takes the surface', /From the surface of PIPE A to the surface of PIPE C$/.test(wall) && !wall.startsWith(side.split(' | ')[0]), wall.replace(/\n/g, ' / '));
+  const selected = await page.evaluate(() => window.jv.state.selectedRef.type); check('measuring does not change the selection', selected === 'root', selected);
+
+  // Clipped away, the end of a pipe cannot be taken.
+  await page.keyboard.press('Escape'); const gone = [await hint.isVisible(), await page.evaluate(() => window.jv.state.previewRenderer.measureTool.group.children.length)];
+  await page.locator('input[type=file][accept^=".rvm"]').setInputFiles({ name: 'known.rvm', mimeType: 'application/octet-stream', buffer: readFileSync(new URL('./known.rvm', import.meta.url)) }); await page.waitForFunction(() => window.jv.state.model?.source?.fileName === 'known.rvm'); await shown(page); await press(page, 'view-iso'); await page.waitForTimeout(300); await press(page, 'tool-measure');
+  const line = await measure(await at(0.01, 0, 1), await at(0.99, 0, 1)); check('an RVM in metres snaps too, and Esc clears a measurement', line.startsWith('Distance: 1.000 m (1000 mm) | E 1000, N 0, U 0') && !gone[0] && gone[1] === 0, `${line.replace(/\n/g, ' / ')} ${gone}`);
+  const corner = await page.evaluate(() => { const box = window.jv.state.previewRenderer.rootGroup.children.find((object) => object.geometry.type === 'BoxGeometry'), { width, height, depth } = box.geometry.parameters, to = window.jv.state.previewRenderer.camera.position; return [[-1, 1], [-1, 1], [-1, 1]].reduce((list, signs) => list.flatMap((one) => signs.map((sign) => [...one, sign])), [[]]).map(([a, b, c]) => box.position.clone().set((a * width) / 2, (b * height) / 2, (c * depth) / 2).applyMatrix4(box.matrixWorld)).sort((a, b) => a.distanceTo(to) - b.distanceTo(to))[0].toArray(); });
+  const found = await over(await at(...corner, 4, 3)); check('a flat part offers its corners', found === 'Corner', found);
+  check('no page errors, measure', errors.length === 0, errors.slice(0, 3).join(' | '));
+}
 const lines = (text) => text.replace(/^\uFEFF/, '').trimEnd().split('\r\n');
 // Several files at once: the same line as an RVM in metres and as its own UXML in millimetres has to lie in the same place.
 async function filesCase() {
@@ -392,6 +419,6 @@ async function filesCase() {
   await page.keyboard.press('/'); await page.locator('[data-jvs-add]').click(); await page.locator('[data-condition="name"]').fill('File'); await page.locator('[data-condition="test"]').selectOption('is'); await page.locator('[data-condition="value"]').fill('e3d-forms.rvm'); const found = await page.locator('.json-viewer-search-count').textContent(); check('Find goes by file', /^[1-9]\d* items$/.test(found), found);
   check('no page errors, files', errors.length === 0, errors.slice(0, 3).join(' | '));
 }
-const cases = { staged: stagedCase, rvm: rvmCase, repair: repairCase, tools: toolsCase, review: reviewCase, kept: keptCase, navis: navisCase, lists: listsCase, find: findCase, speed: speedCase, files: filesCase }, only = process.env.ONLY; // ONLY=repair runs one case
+const cases = { staged: stagedCase, rvm: rvmCase, repair: repairCase, tools: toolsCase, review: reviewCase, kept: keptCase, navis: navisCase, lists: listsCase, find: findCase, speed: speedCase, files: filesCase, measure: measureCase }, only = process.env.ONLY; // ONLY=repair runs one case
 const results = await Promise.allSettled(Object.entries(cases).filter(([name]) => !only || name === only).map(([, run]) => run())); for (const r of results) if (r.status === 'rejected') check('case finished', false, String(r.reason).slice(0, 600));
 await browser.close(); server.close(); console.log(failed ? `${failed} FAILED` : 'all passed'); process.exitCode = failed ? 1 : 0;

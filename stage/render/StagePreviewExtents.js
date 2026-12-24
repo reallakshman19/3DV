@@ -56,6 +56,12 @@ export function measureText(from, to, units) {
   return `Distance: ${formatStageDistance(way.length(), units)} | ${axes(way, mm)} | in plan ${number(Math.hypot(way.x, way.y), mm)}${unit ? ' mm' : ''}`;
 }
 
+// Two pipes, from betweenLines of StageLineDistance.js.
+export function linesText({ distance, clear, isParallel }, pipes, units) {
+  const { mm, unit } = millimetres(units), text = (value) => `${number(value, mm)}${unit ? ' mm' : ''}`;
+  return `${isParallel ? 'Side by side, centre lines' : 'Shortest way between the centre lines'} ${text(distance)}${isParallel ? ' apart' : ''}${clear === null ? '' : `, ${text(clear)} clear (OD ${number(pipes[0].radius * 2, mm)} and ${text(pipes[1].radius * 2)})`}`;
+}
+
 function millimetres(units) { const metres = metresPerUnit(units); return { mm: metres ? metres * 1000 : 1, unit: metres ? ', in mm' : '' }; }
 function number(value, mm) { const rounded = Math.round(value * mm * 10) / 10; return String(rounded === 0 ? 0 : rounded); }
 function axes(vector, mm) { return `E ${number(vector.x, mm)}, N ${number(vector.y, mm)}, U ${number(vector.z, mm)}`; }
