@@ -123,7 +123,7 @@ async function toolsCase() {
   check('the clip box can be made larger and smaller, never inside out', wide - tight === 400 && least > 0 && least < tight, `${tight} ${wide} ${least}`);
 
   const colour = async (mode) => { await page.locator('.json-viewer-colorby-select').selectOption(mode); return (await text('.json-viewer-color-legend')).replace(/\s+/g, ' '); }, legends = [await colour('componentType'), await colour('size'), await colour('pipingClass'), await colour('designPressure')];
-  check('an RVM is coloured by type, size and class', /Pipe \d+ Elbow 1 .*Valve 1/.test(legends[0]) && /DN 100 \d+/.test(legends[1]) && /CLASS-A 1/.test(legends[2]) && /Nothing is enriched/.test(legends[3]), legends.slice(0, 3).join(' | '));
+  check('an RVM is coloured by type, size and class', /Pipe \d+ Elbow 1 .*Valve 1/.test(legends[0]) && /DN 100 \d+/.test(legends[1]) && /CLASS-A 1/.test(legends[2]) && /No values yet.*unit/.test(legends[3]), legends.slice(0, 3).join(' | '));
 
   await colour('componentType'); const [saved] = await Promise.all([page.waitForEvent('download'), press(page, 'export-glb')]), bytes = readFileSync(await saved.path());
   const glb = await page.evaluate(async (data) => {
@@ -156,7 +156,8 @@ async function repairCase() {
   await tolerance.fill('5'); await button('Refresh candidates').click(); limits.push(await box('gap').isDisabled()); await tolerance.fill('7.01'); await button('Refresh candidates').click(); limits.push(/0–7 mm/.test(await dialog.locator('[data-repair-result]').innerText()));
   await tolerance.fill('7'); await button('Refresh candidates').click(); await box('gap').check(); const preview = await result(); await apply(); const closed7 = await doc();
   check('a 7 mm gap is reported, left open, and closed only by choice', open7.groups === 2 && report.nearUnjoinedEndpointPairs[0].gapMm === 7 && limits.join() === '7,7,false,false,true,true' && /2 → 1/.test(preview) && closed7.groups === 1 && closed7.points === 3, `${limits.join()} groups ${open7.groups} → ${closed7.groups}`);
-  await repair(); await button('Use original UXML').click(); check('the original UXML can be restored', JSON.stringify(await doc()) === JSON.stringify(open7));
+  await repair(); await button('Refresh candidates').focus(); await page.keyboard.press('m'); check('keys do nothing behind an open dialog', !(await page.evaluate(() => window.jv.state.measureActive)));
+  await button('Use original UXML').click(); check('the original UXML can be restored', JSON.stringify(await doc()) === JSON.stringify(open7));
 
   const support = (name, at, extra) => ({ type: 'SUPPORT', name, attributes: { TYPE: 'SUPPORT', POS: at, OWNER: '/SUP/B1', ...extra } });
   await load([branch('/SUP/B1', {}, [part('PIPE', 'Host', p(0, 0), p(1000, 0)), support('PS1', p(250, 0.3), { SUPPORT_KIND: 'ANCHOR', REF: '=PS1' }), support('PS1/SREF', p(250.0002, 0.3), { NAME: '/PS1/SREF', REF: '=SREF' }), support('PS2', p(750, 0.4), { SUPPORT_KIND: 'REST', REF: '=PS2' })])], 'supports.json');

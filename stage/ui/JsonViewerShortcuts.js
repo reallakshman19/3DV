@@ -2,7 +2,8 @@
  * Functionality: the keys of the 3D Json Viewer and the list that shows them.
  * Parameters: a keyboard event, or the shell element that holds the list.
  * Outputs: the toolbar action a key stands for.
- * Fallback: an empty string for other keys, for keys held with Ctrl, Alt or Cmd, and while the user types in a field.
+ * Fallback: an empty string for other keys, for keys held with Ctrl, Alt or Cmd, while the user types in a field, and
+ * while a dialog is open.
  */
 
 const SHORTCUTS = [
@@ -17,7 +18,7 @@ const TYPING = 'input:not([type="checkbox"]):not([type="radio"]):not([type="rang
 
 export function isTyping(target) { return Boolean(target?.matches?.(TYPING)); }
 export function shortcutAction(event) {
-  if (event.ctrlKey || event.metaKey || event.altKey || event.repeat || isTyping(event.target)) return '';
+  if (event.ctrlKey || event.metaKey || event.altKey || event.repeat || isTyping(event.target) || document.querySelector('dialog[open], .json-viewer-modal-dialog')) return '';
   return ACTIONS.get(event.key.toLowerCase()) || '';
 }
 

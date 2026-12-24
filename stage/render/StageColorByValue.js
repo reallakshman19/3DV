@@ -12,10 +12,10 @@ import { dnForOutsideDiameter } from './StageJsonEnrichmentEngine.js';
 const RAMP = [0x1757ac, 0x2370cd, 0x338ced, 0x6aabf1, 0x9dc8f7, 0xcce3fd];
 
 export const VALUE_MODES = Object.freeze({
-  size: { title: 'Pipe size', none: 'No size stated', label: (v) => `DN ${v}`, read: (part) => part.sizes.get(part.primitiveId) ?? part.sizes.get(part.node?.id) ?? positive(part.enriched?.nominalBoreMm) ?? positive(part.node?.attributes?.ABORE) },
+  size: { title: 'Pipe size', none: 'No size stated', label: (span) => `DN ${span}`, read: (part) => part.sizes.get(part.primitiveId) ?? part.sizes.get(part.node?.id) ?? positive(part.enriched?.nominalBoreMm) ?? positive(part.node?.attributes?.ABORE) },
   pipingClass: { title: 'Piping class', none: 'No class stated', text: true, read: ({ enriched, node }) => enriched?.pipingClass || classOf(node) },
-  designTemperature: { title: 'Design temperature', none: 'Not enriched', label: (v) => `${v} °C`, read: ({ enriched }) => numeric(enriched?.designTemperatureC) },
-  designPressure: { title: 'Design pressure', none: 'Not enriched', label: (v) => `${v} MPa`, read: ({ enriched }) => numeric(enriched?.designPressureMpa) },
+  designTemperature: { title: 'Design temperature', none: 'Not stated', label: (span) => `${span} °C`, read: ({ enriched }) => numeric(enriched?.designTemperatureC) },
+  designPressure: { title: 'Design pressure', none: 'Not stated', label: (span) => `${span} MPa`, read: ({ enriched }) => numeric(enriched?.designPressureMpa) },
 });
 
 function positive(value) { const n = numeric(value); return n > 0 ? n : null; }
@@ -46,7 +46,7 @@ export function orderValueGroups(mode, groups, merge) {
     row.refs.push(...group.refs); row.last = group.value; merge(group, row);
   });
   rows.forEach((row, index) => {
-    row.label = row.last === row.value ? label(row.value) : `${label(row.value)} to ${row.last}`;
+    row.label = label(row.last === row.value ? row.value : `${row.value} to ${row.last}`);
     row.color = RAMP[rows.length === 1 ? 3 : Math.round((index * (RAMP.length - 1)) / (rows.length - 1))];
   });
   return [...rows, ...groups.filter((group) => group.value === null)];

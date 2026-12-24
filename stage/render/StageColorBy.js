@@ -105,7 +105,7 @@ function orderGroups(mode, groups) {
 
 function noteFor(mode, groups) {
   if (mode === 'status' && groups.every((group) => group.label === STATUS_GROUPS.none[0])) return 'Nothing is enriched yet. Import a line list in E Work, then run it.';
-  if (mode.startsWith('design') && groups.every((group) => group.value === null)) return 'Nothing is enriched yet. Import a line list in E Work, then run it.';
+  if (mode.startsWith('design') && groups.every((group) => group.value === null)) return `No values yet. Import a line list that states them${mode === 'designPressure' ? ' with their unit' : ''} in E Work, then run it.`;
   if ((mode === 'lineNo' || mode === 'pipingClass') && groups.length > LINE_COLORS.length) return `${groups.length} ${mode === 'lineNo' ? 'lines' : 'classes'} share ${LINE_COLORS.length} colours. Click one to select it.`;
   return 'Click a row to select its items.';
 }
