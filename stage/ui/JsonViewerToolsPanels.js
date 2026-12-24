@@ -1,6 +1,6 @@
 /**
  * Renders secondary tool panels for the Stage JSON viewer.
- * Parameters: target DOM nodes plus visibility, clipping, and tag state.
+ * Parameters: target DOM nodes plus visibility and clipping state.
  * Outputs: panel markup with data attributes consumed by the tab renderer.
  * Fallback: empty lists render concise empty states without throwing.
  */
@@ -21,26 +21,6 @@ export function renderHiddenList(target, rows) {
     item.title = `Show ${row.label}`;
     target.appendChild(item);
   }
-}
-
-export function renderTagsPanel(target, tags, draft, capture, sourceName) {
-  target.innerHTML = `
-    <h2 class="json-viewer-panel-title">Tags</h2>
-    <div class="json-viewer-tool-card">
-      <div class="json-viewer-card-title">Session Tags</div>
-      <div class="json-viewer-muted">${esc(tags.length)} tag${tags.length === 1 ? '' : 's'} in ${esc(sourceName || 'current session')}</div>
-      <div class="json-viewer-panel-actions">
-        <button type="button" class="json-viewer-mini-btn" data-action="tag-create">${capture?.active ? 'Cancel Create' : 'Create Tag'}</button>
-        <button type="button" class="json-viewer-mini-btn" data-action="tag-hide-all" ${tags.length ? '' : 'disabled'}>Hide All</button>
-        <button type="button" class="json-viewer-mini-btn" data-action="tag-show-all" ${tags.length ? '' : 'disabled'}>Show All</button>
-        <button type="button" class="json-viewer-mini-btn" data-action="tag-import">Import XML</button>
-        <button type="button" class="json-viewer-mini-btn" data-action="tag-export" ${tags.length ? '' : 'disabled'}>Export XML</button>
-      </div>
-    </div>
-    ${draft ? renderDraftForm(draft) : renderCaptureHint(capture)}
-    <div class="json-viewer-tag-list">
-      ${tags.length ? tags.map(renderTagRow).join('') : '<div class="json-viewer-empty-state">No tags yet.</div>'}
-    </div>`;
 }
 
 export function renderClipPanel(target, clip, clipResult) {
@@ -78,44 +58,6 @@ export function updateClipPanel(target, clip, clipResult) {
   for (const input of target.querySelectorAll('[data-clip-percent], [data-clip-percent-number]')) {
     if (input !== document.activeElement) input.value = String(clip.percent);
   }
-}
-
-function renderCaptureHint(capture) {
-  const text = capture?.active && capture?.anchor ? 'Anchor set. Click a label point in the viewport.' : capture?.active ? 'Click a model point for the tag anchor.' : 'Create Tag uses two viewport clicks: anchor, then label.';
-  return `<div class="json-viewer-tag-hint${capture?.active ? ' is-active' : ''}">${esc(text)}</div>`;
-}
-
-function renderDraftForm(draft) {
-  return `
-    <form class="json-viewer-tag-draft" data-tag-draft-form>
-      <label>Text<textarea data-tag-draft-text rows="3">${esc(draft.text ?? 'Manual tag')}</textarea></label>
-      <label>Severity<select data-tag-draft-severity>${[['info', 'Info'], ['warning', 'Warning'], ['high', 'High']].map(([value, label]) => `<option value="${value}"${value === draft.severity ? ' selected' : ''}>${label}</option>`).join('')}</select></label>
-      <div class="json-viewer-panel-actions">
-        <button type="submit" class="json-viewer-mini-btn">Save Tag</button>
-        <button type="button" class="json-viewer-mini-btn" data-action="tag-cancel-draft">Cancel</button>
-      </div>
-      <small>Anchor ${pointText(draft.anchor)} to label ${pointText(draft.labelPoint)}</small>
-    </form>`;
-}
-
-function renderTagRow(tag) {
-  const hidden = Boolean(tag.hidden);
-  return `
-    <article class="json-viewer-tag-row severity-${esc(tag.severity || 'info')}${hidden ? ' is-hidden-tag' : ''}">
-      <button type="button" data-tag-focus="${esc(tag.id)}"><b>${esc(tag.text || tag.id)}</b><span>${esc(hidden ? 'hidden' : tag.severity || 'info')} - ${esc(tag.ref?.type || 'point')}</span></button>
-      <button type="button" data-tag-toggle="${esc(tag.id)}">${hidden ? 'Show' : 'Hide'}</button>
-      <button type="button" data-tag-delete="${esc(tag.id)}">Delete</button>
-    </article>`;
-}
-
-function pointText(point) {
-  if (!point) return '-';
-  return `${fmt(point.x)}, ${fmt(point.y)}, ${fmt(point.z)}`;
-}
-
-function fmt(value) {
-  const number = Number(value);
-  return Number.isFinite(number) ? number.toFixed(1) : '-';
 }
 
 function esc(value) {

@@ -11,6 +11,7 @@ on:
       - 'stage/ui/JsonViewer*.js'
       - 'tabs/viewer3d-json-tab-renderer.js'
       - 'tests/viewer3d-json-uxml-*'
+      - 'tests/viewer3d-json-review.test.mjs'
       - 'package.json'
       - '.github/workflows/uxml-export-check.yml'
   workflow_dispatch:
@@ -38,6 +39,7 @@ jobs:
         run: |
           npm test
           node --test tests/viewer3d-json-tab-shell.test.js
+          node --test tests/viewer3d-json-review.test.mjs
           node --test vendor/uxml-axes/uxml-axes.test.mjs
           node tests/uxml/uxml-cases.mjs "$PWD" data/tmp-verify-managed-stage.json tests/uxml/known.rvm
           node tests/uxml/import-check.mjs "$PWD" data/tmp-verify-managed-stage.json tests/uxml/known.rvm "$PIPECOMPONENTDATA_CHECKOUT"

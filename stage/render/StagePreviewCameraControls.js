@@ -261,7 +261,8 @@ function updateCamera(controls) {
   state.onCameraUpdate?.(state.camera);
 }
 
-function changeView(controls, change) {
+// Also for views from outside this file, such as a saved view: draws it and adds it to the history.
+export function changeView(controls, change) {
   settleView(controls);
   change();
   updateCamera(controls);
