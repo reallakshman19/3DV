@@ -35,6 +35,9 @@ import { openConverterJsonDialog } from '../stage/ui/JsonViewerConverterJsonDial
 import { runJsonViewerUxmlAction } from '../stage/ui/JsonViewerUxmlActions.js';
 import { showJsonViewerUxmlRepair } from '../stage/ui/JsonViewerUxmlRepairDialog.js';
 import { showStageUxmlOverlay } from '../stage/render/StageUxmlOverlay.js';
+import { selectionExtentGroups } from '../stage/render/StagePreviewExtents.js';
+import { runJsonViewerGlbExport } from '../stage/ui/JsonViewerGlbAction.js';
+import { loadedText, readAttributeText } from '../stage/ui/JsonViewerFileOpen.js';
 
 const SAMPLE_SOURCE_NAME = 'sample-rvm-stage-model-v1.js';
 const WORKER_URL = new URL('../stage/worker/stage-worker.js', import.meta.url);
@@ -200,7 +203,7 @@ function rejectModel(errors, state) { clearLoadedModel(state); state.validationE
 function renderSidePanels(handles, state) {
   renderHierarchyTree(handles.hierarchyList, state.model, state.selectedRef, state);
   filterHierarchyRows(handles.hierarchyList, handles.treeFilterInput.value);
-  renderProperties(handles.propertiesPanel, state.model, state.selectedRef);
+  renderProperties(handles.propertiesPanel, state.model, state.selectedRef, state.previewRenderer ? selectionExtentGroups(state.previewRenderer, state.model, selectionRefs(state)) : []);
   renderEngDataPanel(handles.engDataPanel, state.model, state.selectedRef);
   renderTagsPanel(handles.tagsPanel, state.tags, state.tagDraft, state.tagCapture, state.sourceFileName);
   renderClipPanel(handles.clipPanel, state.clip, state.clipResult);
@@ -252,13 +255,6 @@ async function applyWorkerResult(result, sourceName, handles, state, mode = 'sta
   const planCheck = validateStageRenderPlan(state.renderPlan || result.renderPlan); if (accepted && planCheck.valid && result.renderPlan?.source?.quality === state.renderQuality) state.renderPlan = result.renderPlan;
   if (!planCheck.valid) state.workerDiagnostics.push({ severity: 'warning', code: 'STAGE_WORKER_RENDER_PLAN_FALLBACK', message: planCheck.errors.join('; ') }); if (handoff) state.workerDiagnostics.push(...createRvmUiDiagnostics(result)); renderAll(handles, state);
 }
-function loadedText(result, handoff) {
-  const report = result.readerReport, skipped = Object.values(report?.skippedRecords || {}).reduce((sum, n) => sum + n, 0), stopped = report?.errors?.length;
-  const parts = [stopped ? `RVM read only in part: ${report.errors[0].message || report.errors[0].code}` : handoff?.statusText || 'Worker accepted Stage JSON'];
-  if (skipped) parts.push(`${skipped} records of unknown type stepped over.`);
-  parts.push(result.uxml ? `UXML: ${result.uxml.segments.length} segments, ${result.uxml.supports.length} supports.` : 'No UXML: see Diagnostics.');
-  return parts.join(' ');
-}
 function applyWorkerFailure(result, handles, state, mode = 'stage-json') { appendWorkerMessages(result, state); clearLoadedModel(state, state.sourceFileName); state.validationErrors = result?.validationErrors || []; state.workerDiagnostics.push({ severity: 'error', code: result?.error?.code || 'STAGE_WORKER_FAILED', message: result?.error?.message || 'Stage worker failed' }); appendRvmDiagnostics(result, state, mode); state.activePanel = 'diagnostics'; state.statusText = mode === 'rvm-binary' ? classifyRvmWorkerResult(result).statusText : 'Worker rejected Stage JSON'; renderAll(handles, state); }
 function appendRvmDiagnostics(result, state, mode) { if (mode !== 'rvm-binary') return; const context = result?.error?.context || {}; const items = [...(context.preflight?.errors || []), ...(context.preflight?.warnings || []), ...(context.warnings || [])]; for (const item of items) state.workerDiagnostics.push({ severity: 'warning', code: item.code || 'STAGE_RVM_PREFLIGHT_DETAIL', message: item.message || String(item) }); state.workerDiagnostics.push(...createRvmUiDiagnostics(result)); }
 
@@ -272,7 +268,8 @@ function runPreviewCommand(action, handles, state) {
 function restoreHistory(direction, handles, state) { const enriched = state.enrichedRecords; const ok = direction === 'undo' ? undoJsonViewerState(state) : redoJsonViewerState(state); if (!ok) { state.statusText = `${direction}: no command`; return updateStatus(handles, state); } if (state.previewRenderer) { state.previewRenderer.selectedRef = state.selectedRef; state.previewRenderer.selectedRefs = state.selectedRefs || []; updateStagePreviewSelection(state.previewRenderer, state.model); syncPreviewTools(state.previewRenderer, state); } state.statusText = `${direction}: restored`; if (state.enrichedRecords === enriched) renderSidePanels(handles, state); else showEnrichmentChange(handles, state); }
 function loadSample(handles, state) { try { resetToolState(state); state.workerDiagnostics = []; state.workerDiagnosticKeys = new Set(); state.activeJobId = ''; clearUxml(state); acceptModel(createSampleRvmStageModelV1(), SAMPLE_SOURCE_NAME, state); updateRenderPlan(state); } catch (error) { clearLoadedModel(state, SAMPLE_SOURCE_NAME); state.validationErrors = [`Sample load failed: ${error?.message || error}`]; state.activePanel = 'diagnostics'; state.statusText = 'Sample load failed'; } renderAll(handles, state); }
 async function loadStageFile(file, handles, state) { resetForWorkerFile(state, file.name, `reading-file: ${file.name}`); renderAll(handles, state); const text = await file.text(); const fileHash = await hashStageJsonText(file, text); const job = createStageJsonWorkerJob({ text, fileName: file.name, fileSize: file.size, fileHash }); await runWorkerJob(job, handles, state, (result) => applyWorkerResult(result, file.name, handles, state)); handles.fileInput.value = ''; }
-async function loadRvmFile(file, handles, state) { resetForWorkerFile(state, file.name, `RVM binary selected: ${file.name}`); renderAll(handles, state); const arrayBuffer = await file.arrayBuffer(); const fileHash = await hashArrayBuffer(file, arrayBuffer, 'rvm-binary'); const job = createRvmBinaryWorkerJob({ arrayBuffer, fileName: file.name, fileSize: file.size, fileHash }); await runWorkerJob(job, handles, state, (result) => applyWorkerResult(result, file.name, handles, state, 'rvm-binary')); handles.rvmFileInput.value = ''; }
+// attFile is the attribute text (ATT) of the RVM, if the user has it.
+async function loadRvmFile(file, handles, state, attFile = null) { resetForWorkerFile(state, file.name, `RVM binary selected: ${file.name}`); state.rvmFile = file; renderAll(handles, state); const attText = attFile ? await readAttributeText(attFile) : ''; const arrayBuffer = await file.arrayBuffer(); const fileHash = await hashArrayBuffer(file, arrayBuffer, 'rvm-binary'); const job = createRvmBinaryWorkerJob({ arrayBuffer, attText, fileName: file.name, fileSize: file.size, fileHash }); await runWorkerJob(job, handles, state, (result) => applyWorkerResult(result, file.name, handles, state, 'rvm-binary')); handles.rvmFileInput.value = ''; }
 function loadQueryArtifact(handles, state) {
   const params = new URLSearchParams(window.location.search || '');
   const stageJson = params.get('stageJson') || params.get('uxml');
@@ -302,7 +299,7 @@ function loadQueryArtifact(handles, state) {
       renderAll(handles, state);
     });
 }
-function resetForWorkerFile(state, fileName, statusText) { disposeWorkerClient(state); resetToolState(state); clearLoadedModel(state, fileName); state.workerDiagnostics = []; state.workerDiagnosticKeys = new Set(); state.activePanel = 'diagnostics'; state.statusText = statusText; }
+function resetForWorkerFile(state, fileName, statusText) { disposeWorkerClient(state); state.rvmFile = null; resetToolState(state); clearLoadedModel(state, fileName); state.workerDiagnostics = []; state.workerDiagnosticKeys = new Set(); state.activePanel = 'diagnostics'; state.statusText = statusText; }
 function resetToolState(state) { state.history = createJsonViewerHistory(); state.enrichedRecords = null; state.enrichment.lastRun = null; state.visibility = createStageVisibilityState(); state.clip = createStageClipState(); state.clipResult = null; state.visibilityStats = { total: 0, visible: 0, hidden: 0 }; state.tags = []; state.tagDraft = null; state.tagCapture = { active: false, anchor: null }; state.componentFilter = 'all'; state.selectedKeys = new Set(); state.boxSelectActive = false; state.marqueeActive = false; state.measureActive = false; }
 async function runWorkerJob(job, handles, state, applyResult) { state.activeJobId = job.jobId; try { const result = await runStageWorkerClientJob(ensureWorkerClient(handles, state), job); if (state.activeJobId === job.jobId) await applyResult(result); } catch (error) { if (state.activeJobId === job.jobId) applyWorkerFailure({ error: { code: 'STAGE_WORKER_CLIENT_ERROR', message: error?.message || String(error) } }, handles, state, job.kind); } }
 async function hashStageJsonText(file, text) { return hashBytes(file, new TextEncoder().encode(text), 'stage-json'); }
@@ -368,12 +365,12 @@ function applyToolState(handles, state) {
   handles.marqueeZoomButton.classList.toggle('is-active', state.marqueeActive);
   handles.measureToolButton.classList.toggle('is-active', state.measureActive);
 }
-const VIEW_ACTIONS = { 'view-iso': 'iso', 'view-top': 'top', 'view-front': 'front', 'view-side': 'side' };
-function applyViewPreset(action, handles, state) { 
-  if (!state.previewRenderer) return; 
-  setStagePreviewView(state.previewRenderer, VIEW_ACTIONS[action]); 
-  state.statusText = `View: ${VIEW_ACTIONS[action]}`; 
-  updateStatus(handles, state); 
+function applyViewPreset(action, handles, state) {
+  if (!state.previewRenderer) return;
+  const view = action.replace('view-', '');
+  setStagePreviewView(state.previewRenderer, view);
+  state.statusText = `View: ${view}`;
+  updateStatus(handles, state);
 }
 
 export function renderViewer3DJson(root) {
@@ -386,7 +383,7 @@ export function renderViewer3DJson(root) {
     updateStatus: () => updateStatus(handles, state),
     setPanel: (panel) => { state.activePanel = panel; },
     loadStageFile: (file) => loadStageFile(file, handles, state),
-    loadRvmFile: (file) => loadRvmFile(file, handles, state),
+    loadRvmFile: (file, attFile) => loadRvmFile(file, handles, state, attFile),
     loadSample: () => loadSample(handles, state),
     downloadStageModel: () => downloadStageModel(handles, state),
     downloadSelectionJson: (mode) => downloadSelectionJson(handles, state, mode),
@@ -396,6 +393,7 @@ export function renderViewer3DJson(root) {
     repairUxml: () => showJsonViewerUxmlRepair(state, () => { syncUxmlOverlay(handles, state); updateStatus(handles, state); }),
     toggleUxmlOverlay: (what) => toggleUxmlOverlay(what, handles, state),
     downloadSnapshot: () => downloadSnapshot(handles, state),
+    downloadGlb: () => runJsonViewerGlbExport(state, downloadBlob, () => updateStatus(handles, state)),
     recordUndo: () => pushJsonViewerUndo(state),
     restoreHistory: (direction) => restoreHistory(direction, handles, state),
     runPreviewCommand: (action) => runPreviewCommand(action, handles, state),
@@ -487,7 +485,7 @@ function applyEnrichment(handles, state, api) {
 // Enrichment does not change the geometry, so the parts are recoloured rather than rebuilt.
 function showEnrichmentChange(handles, state) { renderEvidencePanels(handles, state); syncColors(handles, state); renderSidePanels(handles, state); }
 function syncColors(handles, state) {
-  state.coloring = buildStageColoring(state.model, state.renderPlan, state.colorBy, state.enrichment);
+  state.coloring = buildStageColoring(state.model, state.renderPlan, state.colorBy, state.enrichment, state.uxml);
   handles.colorBySelect.value = state.colorBy;
   renderColorLegend(handles.colorLegend, state.coloring);
   if (!state.previewRenderer) return;

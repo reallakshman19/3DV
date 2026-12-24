@@ -1,0 +1,63 @@
+CADC_Attributes_File v1.0 , start: NEW , end: END , name_end: := , sep: &end&
+NEW Header Information
+     Source:=  invented for tests, belongs to e3d-forms.rvm. Its points are measured from a zone at U 1000mm that it does not name
+END
+NEW /LINE-2
+     NAME:=  /LINE-2
+     TYPE:=  PIPE
+     PSPE:=  /CLASS-A
+     DESC:=  unset
+     NEW /LINE-2/B1
+          TYPE:=  BRAN &end& HBOR:=  100mm &end& TBOR:=  100mm
+          HPOS:=  E 0mm N 0mm U 0mm
+          NEW /S-1
+               TYPE:=  ATTA
+               POS:=  E 500mm N 0mm U 0mm
+               APOS:=  E 500mm N 0mm U 0mm
+               LPOS:=  E 500mm N 0mm U 0mm
+               DTXR:=  PIPE GUIDE FOR BARE PIPE
+               :CMPSUPTYPE:=  PG-B2-4
+               :CMPSUPGAP:=  3mm GAP
+          END
+          NEW ELBOW 1 of BRANCH /LINE-2/B1
+               TYPE:=  ELBO
+               APOS:=  E 1000mm N 0mm U 0mm
+               LPOS:=  E 1152mm N 152mm U 0mm
+               ABORE:=  100mm
+          END
+          NEW FLANGE 1 of BRANCH /LINE-2/B1
+               TYPE:=  FLAN
+               APOS:=  E 1152mm N 152mm U 0mm
+               LPOS:=  E 1152mm N 228mm U 0mm
+               ABORE:=  100mm
+          END
+          NEW /VALVE-12
+               TYPE:=  VALV
+               APOS:=  E 1152mm N 231mm U 0mm
+               POSI:=  E 1152mm N 346mm U 0mm
+               LPOS:=  E 1152mm N 461mm U 0mm
+               ABORE:=  100mm
+               SPRE:=  /CLASS-A/VALVE:100
+          END
+          NEW WELD 1 of BRANCH /LINE-2/B1
+               TYPE:=  WELD
+               APOS:=  E 1152mm N 700mm U 0mm
+               LPOS:=  E 1152mm N 700mm U 0mm
+          END
+     END
+     NEW /LINE-2/B2
+          TYPE:=  BRAN
+          NEW FLANGE 2 of BRANCH /LINE-2/B2
+               TYPE:=  FLAN
+               APOS:=  E 1152mm N 1500mm U 0mm
+               LPOS:=  E 1152mm N 1576mm U 0mm
+               ABORE:=  100mm
+          END
+          NEW GASKET 2 of BRANCH /LINE-2/B2
+               TYPE:=  GASK
+               APOS:=  E 1152mm N 1576mm U 0mm
+               LPOS:=  E 1152mm N 1579mm U 0mm
+               ABORE:=  100mm
+          END
+     END
+END

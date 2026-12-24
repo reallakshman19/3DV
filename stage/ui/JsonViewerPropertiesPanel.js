@@ -1,6 +1,6 @@
 /**
  * Functionality: renders selected StageModel properties as grouped tables.
- * Parameters: target element, StageModel, and the active selection ref.
+ * Parameters: target element, StageModel, the active selection ref, and the measured groups of the whole selection.
  * Outputs: readable identity, geometry, confidence, render, and attribute rows.
  * Fallback: missing selections render an empty state instead of raw JSON.
  */
@@ -56,7 +56,7 @@ function groupsFor(item, selectedRef) {
   return [{ title: 'Properties', rows: Object.entries(item || {}) }];
 }
 
-export function renderProperties(target, model, selectedRef) {
+export function renderProperties(target, model, selectedRef, measured = []) {
   target.replaceChildren();
   const item = findItem(model, selectedRef);
   if (!item) {
@@ -70,7 +70,8 @@ export function renderProperties(target, model, selectedRef) {
   title.className = 'json-viewer-panel-title';
   title.textContent = 'Properties';
   target.appendChild(title);
-  for (const group of groupsFor(item, selectedRef)) if (group.rows.length) target.appendChild(renderGroup(group));
+  const [identity, ...others] = groupsFor(item, selectedRef);
+  for (const group of [identity, ...measured, ...others]) if (group.rows.length) target.appendChild(renderGroup(group));
 }
 
 function renderGroup(group) {

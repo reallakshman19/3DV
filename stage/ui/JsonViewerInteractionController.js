@@ -7,6 +7,11 @@ import { addToSelection, removeFromSelection, toggleSelection } from './JsonView
 import { parseJsonViewerTags, serializeJsonViewerTags } from './JsonViewerTagXml.js';
 import { updateJsonViewerEnrichmentTokens } from './JsonViewerEnrichmentPanel.js';
 import { updateClipPanel } from './JsonViewerToolsPanels.js';
+import { attachJsonViewerContextMenu } from './JsonViewerContextMenu.js';
+import { openModelFiles } from './JsonViewerFileOpen.js';
+import { startPanelResize, togglePanel } from './JsonViewerPanelResize.js';
+import { closeShortcutList, isTyping, shortcutAction, toggleShortcutList } from './JsonViewerShortcuts.js';
+import { VIEW_PRESETS } from '../render/StageCameraMath.js';
 import { parseSelectedGeometryMasterFile } from '../../enrichment/selected-geometry-master-parser.js';
 
 /**
@@ -17,9 +22,8 @@ import { parseSelectedGeometryMasterFile } from '../../enrichment/selected-geome
  */
 
 const TOOL_ACTIONS = { 'tool-select': 'select', 'tool-orbit': 'orbit', 'tool-pan': 'pan' };
-const VIEW_ACTIONS = { 'view-iso': 'iso', 'view-top': 'top', 'view-front': 'front', 'view-side': 'side' };
 const VISIBILITY_ACTIONS = { 'hide-selection': 'hide', 'unhide-selection': 'unhide', 'isolate-selection': 'isolate', 'show-all': 'show-all' };
-const CLIP_ACTIONS = new Set(['clip-box-selection', 'clip-box-model', 'clip-plane', 'clip-clear']);
+const CLIP_ACTIONS = new Set(['clip-box-selection', 'clip-box-model', 'clip-plane', 'clip-clear', 'clip-margin-less', 'clip-margin-more']);
 
 export function createJsonViewerInteractionController(handles, state, api) {
   let clipEditInput = null; // The clip control being edited: one drag or typed number is one undo step.
@@ -31,7 +35,9 @@ export function createJsonViewerInteractionController(handles, state, api) {
        api.setExplodeAxis(axis);
        return;
     }
-    const action = event.target?.closest?.('[data-action]')?.dataset?.action; if (!action) return;
+    const action = event.target?.closest?.('[data-action]')?.dataset?.action; if (action) runAction(action, event);
+  };
+  const runAction = (action, event = null) => {
     if (action === 'open-stage-json') return handles.fileInput.click();
     if (action === 'open-rvm') return handles.rvmFileInput.click();
     if (action === 'download-stage-model' || action === 'export-stage') return api.downloadStageModel();
@@ -43,6 +49,8 @@ export function createJsonViewerInteractionController(handles, state, api) {
     if (action === 'repair-uxml') return api.repairUxml();
     if (action === 'show-uxml-route' || action === 'show-uxml-restraints') return api.toggleUxmlOverlay(action === 'show-uxml-route' ? 'route' : 'restraints');
     if (action === 'export-snapshot') return api.downloadSnapshot();
+    if (action === 'export-glb') return api.downloadGlb();
+    if (action === 'show-shortcuts') return toggleShortcutList(handles.shell);
     if (action === 'undo' || action === 'redo') return api.restoreHistory(action);
     if (action === 'load-sample') return api.loadSample();
     if (action === 'show-diagnostics') return setPanel('diagnostics', api);
@@ -95,7 +103,7 @@ export function createJsonViewerInteractionController(handles, state, api) {
     if (action === 'tool-marquee') return api.toggleMarquee();
     if (action === 'tool-measure') return api.toggleMeasure();
     if (action === 'toggle-ortho') return api.toggleOrtho();
-    if (VIEW_ACTIONS[action]) return api.applyViewPreset(action);
+    if (VIEW_PRESETS[action.replace('view-', '')]) return api.applyViewPreset(action);
     if (action === 'view-prev') return api.stepViewHistory('prev');
     if (action === 'view-next') return api.stepViewHistory('next');
     if (action === 'explode-reset') return api.resetExplode();
@@ -106,7 +114,7 @@ export function createJsonViewerInteractionController(handles, state, api) {
     }
   };
   const onFileChange = (event) => { const file = event.target.files?.[0]; if (file) api.loadStageFile(file); };
-  const onRvmFileChange = (event) => { const file = event.target.files?.[0]; if (file) api.loadRvmFile(file); };
+  const onRvmFileChange = (event) => { openModelFiles(event.target.files, state, api); event.target.value = ''; };
   const onTagFileChange = (event) => { const file = event.target.files?.[0]; if (file) importTagsFile(file, handles, state, api); handles.tagFileInput.value = ''; };
   const onQualityChange = () => api.changeQuality(handles.qualitySelect.value);
   const onColorByChange = () => api.changeColorBy(handles.colorBySelect.value);
@@ -187,19 +195,28 @@ export function createJsonViewerInteractionController(handles, state, api) {
   const onRightInput = (event) => {
     const target = event.target;
     if (target?.matches?.('[data-tag-draft-text], [data-tag-draft-severity]')) return keepTagDraftInput(target, state);
-    const isPercent = target?.matches?.('[data-clip-percent], [data-clip-percent-number]');
-    if (!isPercent && !target?.matches?.('[data-clip-invert]')) return;
+    const isPercent = target?.matches?.('[data-clip-percent], [data-clip-percent-number]'), isMargin = target?.matches?.('[data-clip-margin]');
+    if (!isPercent && !isMargin && !target?.matches?.('[data-clip-invert]')) return;
     if (event.type === 'change') { clipEditInput = null; return; }
-    if (isPercent && target.value === '') return;
+    if ((isPercent || isMargin) && target.value === '') return;
     if (clipEditInput !== target) { api.recordUndo(); clipEditInput = target; }
+    if (isMargin) return showClip(createNextClipState(state.clip, 'margin', { value: target.value }), handles, state, api);
     editClipPlane(isPercent ? 'percent' : 'invert', isPercent ? target.value : target.checked, handles, state, api);
   };
   const onRightSubmit = (event) => { const form = event.target?.closest?.('[data-tag-draft-form]'); if (form) { event.preventDefault(); saveTagDraft(form, state, api); } };
-  const onDrop = (event) => { event.preventDefault(); const file = event.dataTransfer?.files?.[0]; if (!file) return; file.name.toLowerCase().endsWith('.rvm') ? api.loadRvmFile(file) : api.loadStageFile(file); };
+  const onDrop = (event) => { event.preventDefault(); openModelFiles(event.dataTransfer?.files, state, api); };
   const onDragOver = (event) => event.preventDefault();
-  const onKeyDown = (event) => { if (event.key === 'Escape') api.cancelActiveModes(); if (event.target?.matches?.('input[type="text"], input[type="search"], input[type="number"], input:not([type]), textarea')) return; if (event.ctrlKey && event.key.toLowerCase() === 'z') api.restoreHistory('undo'); if (event.ctrlKey && event.key.toLowerCase() === 'y') api.restoreHistory('redo'); };
+  const onKeyDown = (event) => {
+    if (event.key === 'Escape' && !closeShortcutList(handles.shell)) api.cancelActiveModes();
+    if (isTyping(event.target)) return;
+    if (event.ctrlKey && event.key.toLowerCase() === 'z') api.restoreHistory('undo');
+    if (event.ctrlKey && event.key.toLowerCase() === 'y') api.restoreHistory('redo');
+    const action = shortcutAction(event);
+    if (action) { event.preventDefault(); runAction(action); }
+  };
   const onShellPointerDown = (event) => startPanelResize(event, handles);
-  return { wireEvents: () => wire(handles, { onToolbarClick, onNavInput, onFileChange, onRvmFileChange, onTagFileChange, onQualityChange, onColorByChange, onTreeClick, onTreeChange, onTreeKeyDown, onTreeFilter, onShellClick, onShellInput, onShellChange, onShellPointerDown, onHiddenClick, onRightClick, onRightInput, onRightSubmit, onDrop, onDragOver, onKeyDown }), handleTagCanvasClick: (hit) => handleTagCanvasClick(hit, state, api) };
+  const attachMenu = () => attachJsonViewerContextMenu(handles, state, api, runAction);
+  return { wireEvents: () => { const unwire = wire(handles, { onToolbarClick, onNavInput, onFileChange, onRvmFileChange, onTagFileChange, onQualityChange, onColorByChange, onTreeClick, onTreeChange, onTreeKeyDown, onTreeFilter, onShellClick, onShellInput, onShellChange, onShellPointerDown, onHiddenClick, onRightClick, onRightInput, onRightSubmit, onDrop, onDragOver, onKeyDown }), closeMenu = attachMenu(); return () => { closeMenu(); unwire(); }; }, handleTagCanvasClick: (hit) => handleTagCanvasClick(hit, state, api) };
 }
 
 function wire(handles, events) {
@@ -219,8 +236,9 @@ function applyVisibilityAction(action, state, api) { const command = VISIBILITY_
 function selectionRefs(state) { return state.selectedRefs?.length ? state.selectedRefs : state.selectedRef ? [state.selectedRef] : []; }
 function toggleObjectVisibility(state, ref, api) { const hidden = createHiddenTest(state.visibility, state.model)(ref); changeVisibility(hidden ? 'unhide' : 'hide', ref, `${hidden ? 'Unhidden' : 'Hidden'} ${ref.type} ${ref.id}`, state, api); }
 function changeVisibility(command, refs, statusText, state, api) { api.recordUndo(); state.visibility = createNextVisibilityState(state.visibility, command, refs, state.model); state.statusText = statusText; api.syncPreviewTools(); api.renderSidePanels(); }
-function applyClipAction(action, state, api) { if (action === 'clip-box-selection' && !selectionRefs(state).length) return status('Clip: select a row or object first', state, api); api.recordUndo(); const command = action === 'clip-clear' ? 'clear' : action.replace('clip-', ''); state.clip = createNextClipState(state.clip, command, { rendererState: state.previewRenderer, model: state.model, selectedRefs: selectionRefs(state) }); state.activePanel = 'clip'; state.statusText = state.clip.mode === 'off' ? 'Clip: off' : clipSummary(state.clip); api.syncPreviewTools(); api.renderSidePanels(); }
-function editClipPlane(field, value, handles, state, api) { state.clip = createNextClipState(createNextClipState(state.clip, field, { value }), 'plane'); state.statusText = clipSummary(state.clip); api.syncPreviewTools(); updateClipPanel(handles.clipPanel, state.clip, state.clipResult); api.updateStatus(); }
+function applyClipAction(action, state, api) { if (action === 'clip-box-selection' && !selectionRefs(state).length) return status('Clip: select a row or object first', state, api); if (action.startsWith('clip-margin') && state.clip.mode !== 'box') return status('Clip: set a clip box first', state, api); api.recordUndo(); const command = action === 'clip-clear' ? 'clear' : action.replace('clip-', ''); state.clip = createNextClipState(state.clip, command, { rendererState: state.previewRenderer, model: state.model, selectedRefs: selectionRefs(state) }); state.activePanel = 'clip'; state.statusText = state.clip.mode === 'off' ? 'Clip: off' : clipSummary(state.clip); api.syncPreviewTools(); api.renderSidePanels(); }
+function editClipPlane(field, value, handles, state, api) { showClip(createNextClipState(createNextClipState(state.clip, field, { value }), 'plane'), handles, state, api); }
+function showClip(clip, handles, state, api) { state.clip = clip; state.statusText = clipSummary(state.clip); api.syncPreviewTools(); updateClipPanel(handles.clipPanel, state.clip, state.clipResult); api.updateStatus(); }
 function keepTagDraftInput(input, state) { if (!state.tagDraft) return; if (input.matches('[data-tag-draft-text]')) state.tagDraft.text = input.value; else state.tagDraft.severity = input.value; }
 // ref is set when a tree row starts the tag; otherwise the tag links to the object under the anchor click.
 function startTagCapture(state, api, ref = null) { state.tagCapture = state.tagCapture.active && !ref ? { active: false, anchor: null } : { active: true, anchor: null, ref }; state.tagDraft = state.tagCapture.active ? state.tagDraft : null; state.activePanel = 'tags'; state.statusText = state.tagCapture.active ? 'Tag: click anchor point' : 'Tag creation cancelled'; api.renderSidePanels(); }
@@ -234,11 +252,6 @@ function toggleTagVisibility(id, state, api) { api.recordUndo(); state.tags = st
 function setAllTagsHidden(hidden, state, api) { api.recordUndo(); state.tags = state.tags.map((tag) => ({ ...tag, hidden })); state.statusText = hidden ? 'Tags hidden' : 'Tags shown'; api.syncPreviewTools(); api.renderSidePanels(); }
 function deleteTag(id, state, api) { api.recordUndo(); state.tags = state.tags.filter((tag) => tag.id !== id); state.statusText = `Deleted tag ${id}`; api.syncPreviewTools(); api.renderSidePanels(); }
 function status(text, state, api) { state.statusText = text; api.updateStatus(); return true; }
-
-function togglePanel(handles, action) {
-  const side = action === 'toggle-left-panel' ? 'left' : 'right';
-  handles.shell.classList.toggle(`is-${side}-collapsed`);
-}
 
 function handleEnrichmentAction(action, state, api) {
   if (action === 'enrich-open') state.enrichment.open = true;
@@ -278,20 +291,4 @@ function exportEnrichmentConfig(state) {
   const a = document.createElement('a');
   a.href = url; a.download = 'selected-geometry-enrichment-config.json'; a.click();
   URL.revokeObjectURL(url);
-}
-
-function startPanelResize(event, handles) {
-  const grip = event.target?.closest?.('[data-panel-resize]'); if (!grip) return;
-  event.preventDefault();
-  const side = grip.dataset.panelResize;
-  const startX = event.clientX;
-  const initial = side === 'left' ? handles.leftPanel.getBoundingClientRect().width : handles.rightPanel.getBoundingClientRect().width;
-  const move = (moveEvent) => {
-    const delta = side === 'left' ? moveEvent.clientX - startX : startX - moveEvent.clientX;
-    const width = Math.max(240, Math.min(560, initial + delta));
-    handles.body.style.setProperty(side === 'left' ? '--json-left-width' : '--json-right-width', `${width}px`);
-  };
-  const up = () => { document.removeEventListener('pointermove', move); document.removeEventListener('pointerup', up); };
-  document.addEventListener('pointermove', move);
-  document.addEventListener('pointerup', up);
 }

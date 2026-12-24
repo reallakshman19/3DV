@@ -50,7 +50,7 @@ assert.match(shellSource, /Open RVM/);
 assert.match(shellSource, /Download RvmStageModel JSON/);
 assert.match(shellSource, /Conv JSON/);
 assert.match(shellSource, /export-converter-json/);
-assert.match(shellSource, /commandGroup\('Exports', \[exportModelButton, exportSelectionElementButton, exportSelectionNodeButton, exportConverterJsonButton, exportSnapshotButton\]\)/);
+assert.match(shellSource, /commandGroup\('Exports', \[exportModelButton, exportSelectionElementButton, exportSelectionNodeButton, exportConverterJsonButton, exportSnapshotButton, exportGlbButton\]\)/);
 assert.match(shellSource, /commandGroup\('UXML', \[exportUxmlButton, validateUxmlButton, repairUxmlButton, uxmlRouteButton, uxmlRestraintsButton\]\)/);
 assert.match(iconsSource, /converter:/);
 assert.match(interactionSource, /export-selection-element'\) return api\.downloadSelectionJson\('element'\)/);

@@ -24,7 +24,9 @@ export function uxmlFromRvm(stageModel, fileName) {
     const route = buildRvmRouteSource(stageModel);
     return buildUxmlDocument(route.model, fileName, { notExported: route.notExported, joins: route.joins, arcToleranceMm: 4 * route.joins.toleranceMm });
   });
-  return { uxml: made.doc || null, uxmlNotes: made.doc ? leftOut(made.doc) : made.notes };
+  const { statedPointsUsed, statedPartsCompared, statedPartsAgree } = made.doc?.header.joinedEnds || {};
+  const apart = statedPointsUsed === false ? [note('ATTRIBUTE_POINTS_NOT_USED', `The points in the attribute text do not fit this RVM (${statedPartsAgree} of ${statedPartsCompared} parts agree), so supports have no point. Is it the text of another issue of the model?`)] : [];
+  return { uxml: made.doc || null, uxmlNotes: made.doc ? [...apart, ...leftOut(made.doc)] : made.notes };
 }
 
 function attempt(build) {

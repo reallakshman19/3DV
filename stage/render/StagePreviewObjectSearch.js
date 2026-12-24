@@ -1,10 +1,12 @@
 const MAX_RESULTS = 500;
+// The attributes a user looks a part up by. The rest would only add chance hits.
+const SEARCHED = ['TYPE', 'REF', 'SPRE', 'PSPE', 'DTXR', 'CMPSUPTYPE', 'MDSSUPPTYPE', 'STYP'];
 
 export function buildJsonSearchIndex(model) {
   const entries = [];
   for (const node of model?.hierarchy?.nodes || []) {
     entries.push({ kind: 'NODE', id: node.id, label: node.name || node.id,
-      searchText: normalize(`${node.id} ${node.name} ${node.path || ''}`),
+      searchText: normalize([node.id, node.name, node.path, node.kind, ...SEARCHED.map((key) => node.attributes?.[key])].filter(Boolean).join(' ')),
       ref: { type: 'node', id: node.id } });
   }
   for (const component of model?.components || []) {

@@ -56,6 +56,11 @@ export function renderClipPanel(target, clip, clipResult) {
         <button type="button" class="json-viewer-mini-btn" data-action="clip-box-model">Model Box</button>
         <button type="button" class="json-viewer-mini-btn" data-action="clip-clear">Clear</button>
       </div>
+      <label class="json-viewer-margin-row"><span>Box margin, mm</span>
+        <button type="button" class="json-viewer-mini-btn" data-action="clip-margin-less" title="Pull the box in by 100 mm" aria-label="Pull the box in">−</button>
+        <input data-clip-margin type="number" step="100" value="${esc(clip?.marginMm || 0)}"${clip?.mode === 'box' ? '' : ' disabled'}>
+        <button type="button" class="json-viewer-mini-btn" data-action="clip-margin-more" title="Push the box out by 100 mm" aria-label="Push the box out">+</button>
+      </label>
     </div>
     <div class="json-viewer-clip-controls">
       <div class="json-viewer-axis-row">

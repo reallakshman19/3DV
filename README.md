@@ -5,7 +5,8 @@ Standalone static app generated from `F:\CODE-4\3D_Viewer\viewer`.
 ## Tabs
 
 - 3D Json Viewer (`viewer3d-json`): opens UXML, staged JSON and RVM, see [docs/uxml-in-the-json-tab.md](docs/uxml-in-the-json-tab.md)
-- 3D Viewer (`viewer3d`) and 3D RVM Viewer (`viewer3d-rvm`): hidden in `config/tab-visibility.json`, to be retired, see [docs/RETIRED.md](docs/RETIRED.md)
+
+The tabs 3D Viewer and 3D RVM Viewer are deleted. [docs/RETIRED.md](docs/RETIRED.md) lists the code that is still here and not used.
 
 ## Run locally
 

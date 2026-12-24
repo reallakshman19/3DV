@@ -2,9 +2,13 @@ import { readRvmWideRecords } from '../parser/RvmWideRecordReader.js';
 import { buildRvmNativeRecordLedger } from '../parser/RvmNativeRecordLedgerBuilder.js';
 import { buildRvmPrimitiveDecodeReport } from '../parser/RvmPrimitiveDecodeReportBuilder.js';
 import { buildRvmStageModelFromEvidence } from '../parser/RvmStageModelEmitter.js';
+import { joinAttributeText } from '../parser/RvmAttributeText.js';
+import { typeReader } from '../uxml/RvmRoute.js';
 import { validateRvmStageModelFromEvidence } from '../contracts/RvmStageModelEvidenceContract.js';
 
 export const STAGE_RVM_EVIDENCE_PIPELINE_VERSION = '20260702-rvm-evidence-stage-worker-pipeline-v1';
+
+const KIND = Object.freeze({ PIPE: 'PIPELINE' }); // The E3D element PIPE holds branches. A straight pipe has no element of its own.
 
 export function runStageRvmEvidencePipeline(job = {}) {
   try {
@@ -16,10 +20,18 @@ export function runStageRvmEvidencePipeline(job = {}) {
     const stageModel = buildRvmStageModelFromEvidence({ readerReport, ledger: nativeRecordLedger, primitiveDecodeReport, options });
     const validation = validateRvmStageModelFromEvidence(stageModel);
     if (!validation.valid) return invalidResult(readerReport, nativeRecordLedger, primitiveDecodeReport, validation);
-    return okResult(stageModel, readerReport, nativeRecordLedger, primitiveDecodeReport, validation);
+    const attributeJoin = job.attText ? joinOrSay(stageModel, job.attText) : null;
+    const typeOf = typeReader(stageModel.hierarchy.nodes);
+    for (const node of stageModel.hierarchy.nodes) node.kind = KIND[typeOf(node).type] ?? typeOf(node).type;
+    return { ...okResult(stageModel, readerReport, nativeRecordLedger, primitiveDecodeReport, validation), attributeJoin };
   } catch (error) {
     return failedResult(error);
   }
+}
+
+// A text that cannot be joined does not stop the RVM from opening.
+function joinOrSay(stageModel, attText) {
+  try { return joinAttributeText(stageModel, attText); } catch (error) { return { matched: 0, problem: error?.message || String(error) }; }
 }
 
 function okResult(stageModel, readerReport, nativeRecordLedger, primitiveDecodeReport, validation) {

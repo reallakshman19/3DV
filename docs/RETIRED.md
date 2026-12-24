@@ -1,250 +1,226 @@
-# To be retired
+# Code the app does not use
 
-UXML is the only exchange format from now on. XML code and the two hidden tabs are **to be retired**. Nothing listed
-here is deleted yet; deleting needs the owner's OK. Do not add new code that imports these files.
+UXML is the only exchange format. The tabs "3D Viewer" and "3D RVM Viewer", the code only they used and nearly all XML
+code are deleted; git history has them. The files below are left over: no part of the app loads them. Deleting them needs
+the owner's OK.
 Made by `node tests/uxml/retire-list.mjs .`; run it again after a change.
 
 | Group | Size |
 | --- | --- |
-| All code, without tests | 638 files, 149850 lines |
-| Used by the 3D Json Viewer tab (stays) | 126 files, 22076 lines |
-| Used only by the two hidden tabs | 196 files, 60297 lines |
-| Reached by no tab in this scan | 310 files, 66134 lines |
-| XML code, by file or folder name | 21 files, 5851 lines |
+| All code, without tests | 343 files, 61254 lines |
+| Used by the app | 144 files, 24017 lines |
+| Not used by the app | 199 files, 37237 lines |
+| Of those, used by a test | 19 files, 1516 lines |
+| Code whose name says XML | 3 files, 396 lines |
 
-The scan follows fixed import texts only. A file "reached by no tab" may still be loaded by a computed name.
+The scan follows fixed import texts only. Scripts to run by hand, such as those in `scripts/`, are listed too.
+`converters/scripts/` holds Python converters. The worker that ran them in the browser went with the two tabs.
+`styles/debug.css`, `styles/print.css` and `styles/tables.css` are not loaded either.
 
-## XML code the 3D Json Viewer tab still uses
+## Code whose name says XML
 
-None. The eight files it used are now in `enrichment/line-rules/`.
-
-## XML code that other code still uses
-
-It goes when the hidden tabs and the code that imports it go.
-
-- `converters/inputxml-basic-glb/InputXmlBasicGeometry.js`
-- `converters/inputxml-glb/CaesarRestraintClassifier.js`
-- `converters/inputxml-glb/InputXmlBendMetadata.js`
 - `converters/inputxml-rvm/RvmxCaesarRestraintClassifier.js`
 - `converters/inputxml-rvm/RvmxInputXmlBendMetadata.js`
 - `converters/inputxml-rvm/RvmxLineNoMetadata.js`
-- `converters/xml-cii2019-core/dtxr-resolver.js`
-- `converters/xml-cii2019-core/master-context.js`
-- `converters/xml-cii2019-core/pipe-component-data-adapter.js`
-- `converters/xml-cii2019-core/support-mapping.js`
-- `converters/xml-cii2019-core/support-pcf-row-matcher.js`
-- `js/pcf2glb/glb/BakedRestraintGlyphBmCiiInputXmlBasicMap.js`
-- `js/pcf2glb/import/NativeXmlDirectBuilder.js`
-- `overlays/nodes/NodeMarkerXmlCiiTableMapper.js`
-- `parser/sections/xml-elements.js`
-- `parser/xml-graph-builder.js`
-- `parser/xml-support-builder.js`
-- `tabs/viewer3d-xml-compare-panel.js`
-- `xml-compare/InputXmlImportRouter.js`
-- `xml-compare/InputXmlImportRoutes.js`
-- `xml-compare/InputXmlRouteReport.js`
 
-## XML code that nothing else uses
+## Not used by the app
 
-These can be deleted together, after the owner's OK.
-
-None. The 126 files listed here before are deleted; git history has them, and so has the repository `3D_Converters` (12 of them in another version).
-
-## Used only by the hidden tabs "3D Viewer" and "3D RVM Viewer"
-
-- `RvmSourceKindPolicy.js`
-- `contracts/viewer-commands.js`
-- `converters/BrowserConverterExecutor.js`
-- `converters/inputxml-basic-glb/InputXmlBasicGeometry.js`
-- `converters/invocation-builder.js`
-- `converters/py-worker.js`
-- `converters/rvm-cache-store.js`
-- `converters/rvm-github-bridge.js`
-- `converters/rvm-helper-bridge.js`
-- `converters/worker-contract.js`
-- `core/settings.js`
-- `enrichment/SelectedGeometryEnrichmentDetails.js`
-- `enrichment/SelectedGeometryEnrichmentPanel.js`
-- `enrichment/SelectedGeometryEnrichmentPopupRenderer.js`
-- `enrichment/selected-geometry-diagnostics.js`
-- `enrichment/selected-geometry-enrichment.js`
-- `enrichment/selected-geometry-package.js`
-- `enrichment/selected-geometry-scope.js`
-- `geometry-workspace/GeometryExportWorkspaceBridge.js`
-- `geometry-workspace/GeometryImportHierarchyModel.js`
-- `geometry-workspace/GeometryMappingEngine.js`
-- `geometry-workspace/GeometryMappingProfileBridge.js`
-- `geometry-workspace/GeometryMappingProfiles.js`
-- `geometry-workspace/RenderedGeometryFieldDiscovery.js`
-- `geometry-workspace/RenderedGeometrySnapshotBuilder.js`
-- `js/pcf2glb/glb/BakedRestraintGlyphBmCiiOdContactCorrected.js`
-- `js/pcf2glb/glb/GeometryLayerMetadata.js`
-- `js/pcf2glb/glb/GeometryTraceMetadata.js`
-- `js/pcf2glb/glb/RestraintOdGapPlacementPolicy.js`
-- `js/pcf2glb/glb/RestraintVisualProfile.js`
-- `js/pcf2glb/glb/SupportRecordNormalizer.js`
-- `js/pcf2glb/glb/applyEngineeringPalette.js`
-- `js/pcf2glb/glb/buildComponentObject.js`
-- `js/pcf2glb/glb/buildExportScene.js`
-- `js/pcf2glb/glb/buildNodeLabelObject.js`
-- `js/pcf2glb/glb/buildPipeMesh.js`
-- `js/pcf2glb/glb/engineeringPalette.js`
-- `js/pcf2glb/glb/enhanceLocalizedBendProxy.js`
-- `js/pcf2glb/glb/enhanceSupportDirectionProxyReferenceV2.js`
-- `js/pcf2glb/glb/enhanceTeeBodyProxy.js`
-- `js/pcf2glb/glb/hideGlbLabelAnchorMarkers.js`
-- `js/pcf2glb/import/ImportFromRawParser.js`
-- `js/pcf2glb/import/NativeXmlDirectBuilder.js`
-- `js/pcf2glb/pcf/normalizePcfModel.js`
-- `js/pcf2glb/pcf/parsePcfText.js`
-- `js/pcf2glb/pcf/splitPcfBlocks.js`
-- `parser/accdb-mdb.js`
-- `parser/caesar-parser.js`
-- `parser/pdf-parser.js`
-- `parser/sections/bends.js`
-- `parser/sections/elements.js`
-- `parser/sections/forces.js`
-- `parser/sections/restraints.js`
-- `parser/sections/units.js`
-- `parser/sections/xml-elements.js`
-- `parser/stp-support-parser.js`
-- `parser/validator.js`
-- `parser/xml-graph-builder.js`
-- `parser/xml-support-builder.js`
-- `pcf-builder/3DV_PCFSerializer.js`
-- `pcfx/Pcfx_Core.js`
-- `pcfx/Pcfx_GlbAdapter.js`
-- `pcfx/Pcfx_PcfAdapter.js`
-- `rvm-viewer/RvmProgressiveModelRootPatch.js`
-- `rvm-viewer/RvmProgressiveModelRootPatchV4.js`
-- `rvm-viewer/RvmProgressiveModelRootPatchV5.js`
-- `rvm-viewer/RvmSectioning.js`
-- `rvm-viewer/RvmSelectionAdapter.js`
-- `rvm-viewer/RvmSupportIndexAttributeBridge.js`
-- `rvm-viewer/RvmSupportMapper.js`
-- `rvm-viewer/RvmSupportSymbols.js`
-- `rvm-viewer/RvmViewer3D.js`
-- `rvm-viewer/RvmVisibilityController.js`
-- `rvm/AvevaJsonAutoConnectOverride.js`
-- `rvm/AvevaJsonLoader.js`
-- `rvm/AvevaJsonVisibleFallbackPatch.js`
-- `rvm/BrowserRvmAttEnricher.js`
-- `rvm/BrowserRvmAttParser.js`
-- `rvm/BrowserRvmCivilFallbackPolicyBridge.js`
-- `rvm/BrowserRvmCppMat3x4WorkerPatch.js`
-- `rvm/BrowserRvmDishTessellationRuntimePatch.js`
-- `rvm/BrowserRvmGeometricFallbackPolicyBridge.js`
-- `rvm/BrowserRvmHierarchyParser.js`
-- `rvm/BrowserRvmHierarchyTransformParser.js`
-- `rvm/BrowserRvmInstructionFilterV2.js`
-- `rvm/BrowserRvmLoadBridge.js`
-- `rvm/BrowserRvmNativeContainerHierarchy.js`
-- `rvm/BrowserRvmNativeFacetGhostPanelPatch.js`
-- `rvm/BrowserRvmNativeFacetGroupPrimary.js`
-- `rvm/BrowserRvmNativeTessellationRuntimePatch.js`
-- `rvm/BrowserRvmParser.js`
-- `rvm/BrowserRvmPickDiagnosticsBridge.js`
-- `rvm/BrowserRvmRemainingPrimitiveRuntimePatch.js`
-- `rvm/BrowserRvmRenderContractAdapter.js`
-- `rvm/BrowserRvmRenderPolicyBridge.js`
-- `rvm/BrowserRvmRenderSceneBuilder.js`
-- `rvm/BrowserRvmSmartCivilFacetPolicy.js`
-- `rvm/BrowserRvmSnoutParityRuntimePatch.js`
-- `rvm/BrowserRvmTorusParityRuntimePatch.js`
-- `rvm/BrowserRvmTransformParser.js`
-- `rvm/RevLocalLoader.js`
-- `rvm/RvmBundleManifest.js`
-- `rvm/RvmDiagnostics.js`
-- `rvm/RvmFileLoadedBridge.js`
-- `rvm/RvmIdentityMap.js`
-- `rvm/RvmLoadPipeline.js`
-- `rvm/RvmPrimitiveCapabilityRegistry.js`
-- `rvm/RvmStaticBundleLoader.js`
-- `rvm/UxmlToAvevaJsonAdapter.js`
-- `rvm/browser-rvm-worker.js`
-- `tabs/RvmBottomDiagnosticsDrawerBridge.js`
-- `tabs/RvmCanvasSelectionSinglePickGuardBridge.js`
-- `tabs/RvmDeepSourcePathRecoveryBridge.js`
-- `tabs/RvmDeferredBridgeLoader.js`
-- `tabs/RvmDiagnosticPanelCollapseBridge.js`
-- `tabs/RvmFormatNeutralExactSelectionBridge.js`
-- `tabs/RvmFormatNeutralHierarchy.js`
-- `tabs/RvmGroupedToolbarPointerBridge.js`
-- `tabs/RvmHierarchyCheckboxMultiSelectBridge.js`
-- `tabs/RvmHierarchyModelBuilder.js`
-- `tabs/RvmHierarchyMultiSelectActionBridge.js`
-- `tabs/RvmHierarchyProviderContract.js`
-- `tabs/RvmHierarchyProviderDebugBridge.js`
-- `tabs/RvmHierarchyProviderDiagnosticsExportBridge.js`
-- `tabs/RvmHierarchyProviderHealthBridge.js`
-- `tabs/RvmHierarchyProviderParityAuditBridge.js`
-- `tabs/RvmHierarchyProviderSelectionParityBridge.js`
-- `tabs/RvmHierarchyProviderValidationRecipeBridge.js`
-- `tabs/RvmHierarchySelectionBridge.js`
-- `tabs/RvmHierarchySmartGridBridge.js`
-- `tabs/RvmLabelPerformanceBridge.js`
-- `tabs/RvmLeafCanvasPickBridge.js`
-- `tabs/RvmLeafSelectionIdentityBridge.js`
-- `tabs/RvmLeftPanelResizeCollapseBridge.js`
-- `tabs/RvmMaterialModeBridge.js`
-- `tabs/RvmMeasureBridge.js`
-- `tabs/RvmNativeHierarchyProviderAdapter.js`
-- `tabs/RvmNativeHierarchyProviderRuntimeBridge.js`
-- `tabs/RvmNavigationModeArbiterBridge.js`
-- `tabs/RvmNavisHierarchyBridge.js`
-- `tabs/RvmPolicyInfoBridge.js`
-- `tabs/RvmPropertyPanelCollapseAuditBridge.js`
-- `tabs/RvmRetiredSupportToolsPurgeBridge.js`
-- `tabs/RvmRightPanelTabsBridge.js`
-- `tabs/RvmSectionBoxBridge.js`
-- `tabs/RvmSelectionDetailsInspectorBridge.js`
-- `tabs/RvmSelectionTreeSyncBridge.js`
-- `tabs/RvmStagedJsonLoadAdapterBridge.js`
-- `tabs/RvmTabStartupHelpers.js`
-- `tabs/RvmTagToolsBridge.js`
-- `tabs/RvmToolbarCompactBridge.js`
-- `tabs/RvmToolbarOverflowController.js`
-- `tabs/RvmUiEventSafetyBridge.js`
-- `tabs/RvmUiInteractionPanelPatch.js`
-- `tabs/RvmViewerInteractionPatch.js`
-- `tabs/RvmVisibilityToolbarBridge.js`
-- `tabs/RvmVisualQualityControlsBridge.js`
-- `tabs/RvmZoneDensitySelectorBridgeV5.js`
-- `tabs/RvmZoneLodContextBridge.js`
-- `tabs/RvmZoneLodLabelBridge.js`
-- `tabs/config-tab.js`
-- `tabs/rvm-viewer-module-contract.js`
-- `tabs/viewer3d-rvm-file-dialog-singleton.js`
-- `tabs/viewer3d-rvm-tab-renderer.js`
-- `tabs/viewer3d-rvm-tab.js`
-- `tabs/viewer3d-rvm-uxml-import-addon.js`
-- `tabs/viewer3d-tab.js`
-- `tabs/viewer3d-xml-compare-panel.js`
-- `utils/accdb-to-pcf.js`
-- `utils/formatter.js`
-- `utils/line-no-metadata.js`
-- `uxml/UxmlConstants.js`
-- `uxml/UxmlFaceModelBuilder.js`
-- `uxml/UxmlInputXmlSchemaMapper.js`
-- `uxml/UxmlNormalizer.js`
-- `uxml/UxmlPackageProfileMapper.js`
-- `uxml/UxmlPcfStandardXmlBridge.js`
-- `uxml/UxmlProfileDetector.js`
-- `uxml/UxmlRayTopoGraphBuilder.js`
-- `uxml/UxmlSourceIntakeBridge.js`
-- `uxml/UxmlStandardXmlSchemaMapper.js`
-- `uxml/UxmlTopoGraphComparator.js`
-- `uxml/UxmlTopologyDecisionGate.js`
-- `uxml/UxmlTypes.js`
-- `uxml/UxmlUniversalTopoGraphBuilder.js`
-- `uxml/UxmlValidationGate.js`
-- `vendor/from-uxml-xml.js`
-- `viewer-3d-config.js`
-- `viewer-3d.js`
-- `viewer-actions.js`
-- `viewer3d/component-panel-model.js`
-- `xml-compare/InputXmlImportRouter.js`
-- `xml-compare/InputXmlImportRoutes.js`
-- `xml-compare/InputXmlRouteReport.js`
-- `xml-compare/InputXmlUxmlRoundTripRoute.js`
-- `xml-compare/InputXmlUxmlToViewerComponents.js`
+- `canonical/CanonicalAnnotation.js`
+- `canonical/CanonicalAssembly.js`
+- `canonical/CanonicalComponent.js`
+- `canonical/CanonicalDiagnostics.js`
+- `canonical/CanonicalNode.js`
+- `canonical/CanonicalProject.js`
+- `canonical/CanonicalSegment.js`
+- `canonical/CanonicalSupport.js`
+- `canonical/FidelityClass.js`
+- `converters/inputxml-managed-stage/InputXmlDirectManagedStageUxmlSidecar.js`
+- `converters/inputxml-rvm/RvmxCaesarRestraintClassifier.js`
+- `converters/inputxml-rvm/RvmxInputXmlBendMetadata.js`
+- `converters/inputxml-rvm/RvmxLineNoMetadata.js`
+- `converters/inputxml-rvm/RvmxUxmlConstants.js`
+- `converters/inputxml-rvm/RvmxUxmlInputXmlSchemaMapper.js`
+- `converters/inputxml-rvm/RvmxUxmlToGlbModelAdapter.js`
+- `converters/inputxml-rvm/RvmxUxmlTypes.js`
+- `converters/rmss-attribute-parser.js`
+- `converters/rvm-invocation-builder-rvm.js`
+- `converters/rvm-scope-pattern.js`
+- `converters/universal/adapters/att-adapter.js`
+- `converters/universal/adapters/base-adapter.js`
+- `converters/universal/adapters/json-adapter.js`
+- `converters/universal/adapters/pcf-adapter.js`
+- `converters/universal/adapters/psi-adapter.js`
+- `converters/universal/adapters/rev-adapter.js`
+- `converters/universal/canonical-merger.js`
+- `converters/universal/index.js`
+- `converters/universal/topo-builder.js`
+- `converters/view/model-conv-preview-renderer.js`
+- `core/linelist-store.js`
+- `core/pat-modal.js`
+- `data/report-data.js`
+- `diagnostics/diagnostics-export.js`
+- `geometry-workspace/GeometryCalculationCanvasBridge.js`
+- `geometry-workspace/GeometryCalculationInputBridge.js`
+- `geometry-workspace/GeometryCalculationInputResolver.js`
+- `geometry-workspace/GeometryCalculationModuleRegistry.js`
+- `geometry-workspace/GeometryEnrichedStagedJsonBridge.js`
+- `geometry-workspace/GeometryEnrichedStagedJsonExporter.js`
+- `geometry-workspace/GeometrySupportLoadAccessFixtureBatchValidator.js`
+- `geometry-workspace/GeometrySupportLoadAccessFixtureCoverage.js`
+- `geometry-workspace/GeometrySupportLoadAccessFixtureDiagnostics.js`
+- `geometry-workspace/GeometrySupportLoadAccessFixtureIntakeCompletion.js`
+- `geometry-workspace/GeometrySupportLoadAccessFixturePack.js`
+- `geometry-workspace/GeometrySupportLoadAdvancedProfiles.js`
+- `geometry-workspace/GeometrySupportLoadAutoSpanResolver.js`
+- `geometry-workspace/GeometrySupportLoadBulkPackageBridge.js`
+- `geometry-workspace/GeometrySupportLoadBulkPackageExporter.js`
+- `geometry-workspace/GeometrySupportLoadCanvasOverlayBridge.js`
+- `geometry-workspace/GeometrySupportLoadCanvasOverlayModel.js`
+- `geometry-workspace/GeometrySupportLoadConflictBridge.js`
+- `geometry-workspace/GeometrySupportLoadConflictResolver.js`
+- `geometry-workspace/GeometrySupportLoadFormulaBridge.js`
+- `geometry-workspace/GeometrySupportLoadFormulaEngine.js`
+- `geometry-workspace/GeometrySupportLoadInputBridge.js`
+- `geometry-workspace/GeometrySupportLoadInputModel.js`
+- `geometry-workspace/GeometrySupportLoadInputOverrides.js`
+- `geometry-workspace/GeometrySupportLoadInputReview.js`
+- `geometry-workspace/GeometrySupportLoadMasterData.js`
+- `geometry-workspace/GeometrySupportLoadMasterDataBridge.js`
+- `geometry-workspace/GeometrySupportLoadQaDashboard.js`
+- `geometry-workspace/GeometrySupportLoadQaDashboardBridge.js`
+- `geometry-workspace/GeometrySupportLoadReportBridge.js`
+- `geometry-workspace/GeometrySupportLoadReportExporter.js`
+- `interchange/config/conversion-config-io.js`
+- `js/diagnostics/notification-center.js`
+- `js/pcf2glb/advanced/applyGlbSupportSymbols.js`
+- `js/pcf2glb/advanced/createAxisHelper.js`
+- `js/pcf2glb/advanced/createCameraController.js`
+- `js/pcf2glb/advanced/createDebugPanel.js`
+- `js/pcf2glb/advanced/createHeatmap.js`
+- `js/pcf2glb/advanced/createMarqueeZoom.js`
+- `js/pcf2glb/advanced/createRenderer.js`
+- `js/pcf2glb/advanced/createSectionBox.js`
+- `js/pcf2glb/advanced/createSelection.js`
+- `js/pcf2glb/advanced/createToolbar.js`
+- `js/pcf2glb/advanced/disposeRuntime.js`
+- `js/pcf2glb/advanced/fitBounds.js`
+- `js/pcf2glb/advanced/glbLabelOverlayCore.js`
+- `js/pcf2glb/advanced/glbLabelOverlayProjection.js`
+- `js/pcf2glb/advanced/metricsAdapter.js`
+- `js/pcf2glb/advanced/sceneIndex.js`
+- `js/pcf2glb/debug/logger.js`
+- `js/pcf2glb/glb/caesar/CaesarAnnotationCore.js`
+- `js/pcf2glb/glb/caesar/CaesarAnnotationGeometry.js`
+- `js/pcf2glb/glb/caesar/CaesarAnnotationMaterials.js`
+- `js/pcf2glb/glb/enhanceSupportDirectionProxy.js`
+- `js/pcf2glb/pipeline/timeStep.js`
+- `js/pcf2glb/pro-editor/core/commandStack.js`
+- `js/pcf2glb/pro-editor/core/createEditorCameraController.js`
+- `js/pcf2glb/pro-editor/core/createEditorSelection.js`
+- `js/pcf2glb/pro-editor/core/dataStore.js`
+- `js/pcf2glb/pro-editor/core/fitBounds.js`
+- `js/pcf2glb/pro-editor/core/measureUtils.js`
+- `js/pcf2glb/pro-editor/core/sceneIndex.js`
+- `js/pcf2glb/pro-editor/ui/ProGlbEditorHudOverlay.js`
+- `js/pcf2glb/pro-editor/ui/ProGlbEditorShortcutController.js`
+- `js/pcf2glb/pro2-editor/core/PRO2EDITOR_commandStack.js`
+- `js/pcf2glb/pro2-editor/core/PRO2EDITOR_dataStore.js`
+- `js/pcf2glb/pro2-editor/core/PRO2EDITOR_measureUtils.js`
+- `js/pcf2glb/pro2-editor/ui/PRO2EDITOR_HudOverlay.js`
+- `js/pcf2glb/pro2-editor/ui/PRO2EDITOR_ShortcutController.js`
+- `js/pcf2glb/ui/GlbLayerRegistry.js`
+- `js/pcf2glb/ui/basicGlbPcfUiEnhancer.js`
+- `main-rhbg-fitguard.js`
+- `pcf-legacy/config/rvm-pcf-legacy-config.js`
+- `pcf-legacy/pcf-engine/support-mapper.js`
+- `pcf-legacy/services/bore-converter.js`
+- `pcf-legacy/services/master-table-service.js`
+- `pcf-legacy/services/rvm-pcf-legacy-data-manager.js`
+- `pcf-legacy/ui/master-match-diagnostics-panel.js`
+- `rvm-pcf-extract/RvmBoreConverter.js`
+- `rvm-pcf-extract/RvmExtractHardening.js`
+- `rvm-pcf-extract/RvmFinal2dCsvBuilder.js`
+- `rvm-pcf-extract/RvmLineListMasterLogic.js`
+- `rvm-pcf-extract/RvmMasterResolutionWorkflow.js`
+- `rvm-pcf-extract/RvmPcfAcceptedTopologyHandoff.js`
+- `rvm-pcf-extract/RvmPcfDownload.js`
+- `rvm-pcf-extract/RvmPcfEmitter.js`
+- `rvm-pcf-extract/RvmPcfExportGuard.js`
+- `rvm-pcf-extract/RvmPcfReadinessGate.js`
+- `rvm-pcf-extract/RvmPcfReadinessReport.js`
+- `rvm-pcf-extract/RvmPcfTopologyModes.js`
+- `rvm-pcf-extract/RvmPipelineRefResolver.js`
+- `rvm-pcf-extract/RvmPipingClassMapper.js`
+- `rvm-pcf-extract/RvmRemainingMastersMapper.js`
+- `rvm-pcf-extract/RvmUxmlTopologyDiagnosticsPanel.js`
+- `rvm-pcf-extract/RvmValveWeightMapper.js`
+- `rvm-pcf-master-tabs/RvmPcfLegacyMasterPanel.js`
+- `rvm-pcf-master-tabs/RvmPcfMasterTabs.js`
+- `rvm-pcf-topology/RvmPcfGapOverlapResolver.js`
+- `rvm-pcf-topology/RvmPcfRaySecondPass.js`
+- `rvm-pcf-topology/RvmPcfTopoFromRowsAdapter.js`
+- `rvm-pcf-topology/RvmPcfTopoGraphBuilder.js`
+- `rvm-pcf-topology/RvmPcfTopoTypes.js`
+- `rvm/BrowserRvmInstructionFilter.js`
+- `rvm/RvmCapabilities.js`
+- `rvm/RvmDtxrGeometryCoverageBridge.js`
+- `rvm/RvmDtxrGeometryCoverageEngine.js`
+- `rvm/RvmMetadataIndex.js`
+- `rvm/RvmRenderedObjectInventory.js`
+- `rvm/RvmSavedViews.js`
+- `rvm/RvmSearchIndex.js`
+- `rvm/RvmTreeModel.js`
+- `scripts/bench-stage-worker-rvm-route.mjs`
+- `stage/benchmark/RvmBenchmarkEvidenceGate.js` (a test uses it)
+- `stage/benchmark/RvmEvidenceReportRunner.js` (a test uses it)
+- `stage/parser/RvmBinaryStageParser.js` (a test uses it)
+- `stage/parser/RvmCode4ElbowDecoder.js` (a test uses it)
+- `stage/parser/RvmDiagnosticsScanner.js` (a test uses it)
+- `stage/parser/RvmRecordReader.js` (a test uses it)
+- `stage/samples/invalid-stage-fixtures.js` (a test uses it)
+- `stage/samples/sample-code4-elbow-stage-model-v1.js` (a test uses it)
+- `stage/samples/sample-geometry-chunk-stage-model-v1.js` (a test uses it)
+- `stage/samples/sample-native-geometry-stage-model-v1.js` (a test uses it)
+- `stage/samples/sample-rvm-code4-elbow-binary-v1.js` (a test uses it)
+- `stage/samples/sample-rvm-diagnostics-binary-v1.js` (a test uses it)
+- `stage/samples/sample-rvm-parser-code4-binary-v1.js` (a test uses it)
+- `stage/samples/sample-rvm-parser-mvp-binary-v1.js` (a test uses it)
+- `stage/samples/sample-stage-package-manifest-v1.js` (a test uses it)
+- `stage/samples/sample-stage-worker-client-v1.js` (a test uses it)
+- `stage/samples/sample-stage-worker-job-v1.js` (a test uses it)
+- `stage/samples/sample-worker-acceptance-output-v1.js` (a test uses it)
+- `stage/samples/stage-sample-index.js` (a test uses it)
+- `tabs/RvmCanonicalZoneSelectorBridge.js`
+- `tabs/RvmIntelligentSupportEngineBridge.js`
+- `tabs/RvmRawSupportCylinderGuardBridge.js`
+- `tabs/RvmSupportAssemblyBridge.js`
+- `tabs/RvmSupportAssemblyMarkerModeBridge.js`
+- `tabs/RvmSupportAttMappingBridge.js`
+- `tabs/RvmSupportGeometryBridge.js`
+- `tabs/RvmSupportSummaryBridge.js`
+- `tabs/viewer3d-json-tab.js`
+- `utils/table-toggle.js`
+- `uxml/UxmlCl1PackageSnapshot.js`
+- `uxml/UxmlCl1RoutePackage.js`
+- `uxml/UxmlCl1SnapshotReplayValidator.js`
+- `uxml/UxmlCl1WorkbenchSummary.js`
+- `uxml/UxmlRouteHandoffPolicy.js`
+- `validation/AnnotationValidator.js`
+- `validation/CanonicalValidator.js`
+- `validation/FidelityEvaluator.js`
+- `validation/LossContractEvaluator.js`
+- `validation/SupportValidator.js`
+- `validators/glb-validation-report.js`
+- `vendor/create-pipe-data-db.js`
+- `vendor/graphic-mapping/components.js`
+- `vendor/graphic-mapping/index.js`
+- `vendor/graphic-mapping/model-bridge.js`
+- `vendor/graphic-mapping/rvm-adapter.js`
+- `vendor/graphic-mapping/svg-adapter.js`
+- `vendor/uxml-axes/uxml-axes.test.mjs`
+- `view/AnnotationRenderAdapter.js`
+- `view/CanonicalPreviewBuilder.js`
+- `view/RenderedPreviewBuilder.js`
+- `view/SourcePreviewBuilder.js`
+- `view/SupportRenderAdapter.js`
+- `view/ViewStateController.js`

@@ -11,39 +11,23 @@ export const STANDALONE_APP = Object.freeze({
   defaultTab: 'viewer3d-json',
 });
 
-const TAB_VISIBILITY_URL = new URL('../config/tab-visibility.json', import.meta.url).href;
 const APP_ICON_URL = new URL('../assets/app-icon.svg?v=standalone-1', import.meta.url).href;
 const ACTIVE_TAB_STORAGE_KEY = '3dv.activeTabId';
+// The tabs "3D Viewer" and "3D RVM Viewer" are gone. A browser that remembers one of them opens this one.
 const TAB_ID_ALIASES = new Map([
-  ['viewer3d', 'viewer3d'],
-  ['viewer3d-rvm', 'viewer3d-rvm'],
-  ['viewer3d-json', 'viewer3d-json']
+  ['viewer3d', 'viewer3d-json'],
+  ['viewer3d-rvm', 'viewer3d-json'],
 ]);
 const TAB_ICON_SVGS = Object.freeze({
   cube: '<path d="M4 7.5 12 3l8 4.5v9L12 21l-8-4.5v-9Z"/><path d="M4 7.5 12 12l8-4.5M12 12v9"/>',
-  pipe: '<path d="M4 15h6a4 4 0 0 0 4-4V5"/><path d="M14 5h5"/><circle cx="4" cy="15" r="1.5"/><circle cx="19" cy="5" r="1.5"/>',
-  convert: '<path d="M5 7h12l-3-3M17 17H5l3 3"/><path d="M17 7 14 10M5 17l3-3"/>',
-  exchange: '<path d="M4 8h12l-3-3M20 16H8l3 3"/><path d="M16 8h4v8M8 16H4V8"/>',
-  gear: '<path d="M12 8.2a3.8 3.8 0 1 0 0 7.6 3.8 3.8 0 0 0 0-7.6Z"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M18.4 5.6l-2.1 2.1M7.7 16.3l-2.1 2.1"/>',
-  support: '<path d="M5 19h14M8 19l4-12 4 12M9.4 15h5.2"/><path d="M7 7h10"/>',
-  map: '<path d="M4 6l5-2 6 2 5-2v14l-5 2-6-2-5 2V6Z"/><path d="M9 4v14M15 6v14"/>',
-  xml: '<path d="m8 8-4 4 4 4M16 8l4 4-4 4M13 6l-2 12"/>',
-  compare: '<path d="M7 5h10M7 19h10M8 5v14M16 5v14"/><path d="M4 9h7M13 15h7"/>',
-  tool: '<path d="M14.5 5.5 18 2l4 4-3.5 3.5"/><path d="M15 6 5 16l-1 4 4-1L18 9"/>',
   json: '<path d="M8 5H6a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h2"/><path d="M16 5h2a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-2"/><path d="M10 8l-2 8M14 8l2 8M11 12h2"/>',
 });
 
 export const STANDALONE_TABS = Object.freeze([
-  { id: 'viewer3d', label: '3D Viewer', icon: 'cube', load: () => import('../tabs/viewer3d-tab.js?v=standalone-1').then((module) => pickRenderer(module, 'renderViewer3D', 'viewer3d')) },
-  { id: 'viewer3d-rvm', label: '3D RVM Viewer', icon: 'pipe', load: loadRvmViewerRenderer },
   { id: 'viewer3d-json', label: '3D Json Viewer', icon: 'json', load: () => import('../tabs/viewer3d-json-tab-renderer.js?v=standalone-1').then((module) => pickRenderer(module, 'renderViewer3DJson', 'viewer3d-json')) }
 ]);
 const TAB_GROUPS = Object.freeze([
-  { label: 'Viewers', ids: [
-  "viewer3d",
-  "viewer3d-rvm",
-  "viewer3d-json"
-] }
+  { label: 'Viewers', ids: ['viewer3d-json'] }
 ]);
 let activeTabDestroy = null;
 let appDestroy = null;
@@ -68,24 +52,6 @@ function pickRenderer(module, exportName, tabId) {
   return renderer;
 }
 
-const RVM_RENDERER_PREFLIGHT_MODULES = Object.freeze([
-  '../rvm/AvevaJsonAutoConnectOverride.js?v=standalone-1',
-  '../rvm/RvmFileLoadedBridge.js?v=standalone-1',
-  '../rvm/AvevaJsonVisibleFallbackPatch.js?v=standalone-1',
-  '../rvm-viewer/RvmSupportSymbols.js?v=standalone-1',
-  '../rvm-viewer/RvmSupportIndexAttributeBridge.js?v=standalone-1',
-  '../tabs/viewer3d-rvm-file-dialog-singleton.js?v=standalone-1',
-  '../tabs/viewer3d-rvm-uxml-import-addon.js?v=standalone-1',
-]);
-
-async function loadRvmViewerRenderer() {
-  const results = await Promise.allSettled(RVM_RENDERER_PREFLIGHT_MODULES.map((specifier) => import(specifier)));
-  results.forEach((result, index) => {
-    if (result.status === 'rejected') console.warn('[3DV] optional RVM preflight module failed:', RVM_RENDERER_PREFLIGHT_MODULES[index], result.reason);
-  });
-  return import('../tabs/viewer3d-rvm-tab-renderer.js?v=standalone-1').then((module) => pickRenderer(module, 'renderViewer3DRvm', 'viewer3d-rvm'));
-}
-
 function createAppShell(root) {
   root.innerHTML = '';
   const shell = document.createElement('div');
@@ -98,18 +64,6 @@ function createAppShell(root) {
   shell.append(nav, content);
   root.appendChild(shell);
   return { nav, content };
-}
-
-async function visibleTabs() {
-  try {
-    const response = await fetch(TAB_VISIBILITY_URL, { cache: 'no-store' });
-    if (!response.ok) throw new Error(`HTTP ${response.status}`);
-    const config = await response.json();
-    const hidden = new Set(Array.isArray(config?.hiddenTabs) ? config.hiddenTabs : []);
-    return STANDALONE_TABS.filter((tab) => !hidden.has(tab.id));
-  } catch {
-    return STANDALONE_TABS;
-  }
 }
 
 function tabGroupFor(tabId) {
@@ -242,7 +196,7 @@ export async function init(root) {
   if (!root) throw new Error('App root is required');
   loadStickyState();
   const { nav, content } = createAppShell(root);
-  const tabs = await visibleTabs();
+  const tabs = STANDALONE_TABS;
   const persisted = readPersistedActiveTab(tabs);
   if (persisted) state.activeTabId = persisted;
   if (!state.activeTabId || !tabs.some((tab) => tab.id === state.activeTabId)) state.activeTabId = tabs[0]?.id || STANDALONE_APP.defaultTab;

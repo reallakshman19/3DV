@@ -33,10 +33,29 @@ RVM numbers are rounded; the largest such move is in `header.joinedEnds`. Four r
   lies on a pipe, as support discs do, is not part of the route.
 - Flanges, valves and gaskets get the diameter of the pipe they are joined to, not that of their rim.
 
-Supports in an RVM state neither type nor point, so they are listed as left out. Tried on two real E3D exports: all
-shapes drawn, main lines in one connected route.
+Supports in an RVM state neither type nor point, so without the attribute text they are listed as left out. Tried on
+two real E3D exports: all shapes drawn, main lines in one connected route.
+
+**RVM with its attribute text (ATT).** Choose the `.rvm` and its `.att` or `.txt` together in **Open RVM**, or add the
+text later with the same button. Items are matched by name. The text gives types, classes, references and all other
+attributes, and the supports with their kind and gap. A kind that the text does not say in clear words is kept as
+written, not guessed. Points in the text are in the axes of the owner, and the owners above the pipes are often left out,
+so the shift to the RVM is measured from the parts. When less than 90 % of the parts agree, the points are not used and
+Diagnostics says so (`ATTRIBUTE_POINTS_NOT_USED`). Tried on two real pairs: at least 99.6 % of the items matched, and all supports
+of the smaller one lay within 0.01 mm of their pipe.
 
 **Not in the UXML.** Items without two different end points, supports that touch no pipe, and restraint types the source
 does not state (`UNKNOWN`). They are counted in Diagnostics and in UXML QA.
+
+## Tools taken over from the two deleted tabs
+
+- **Properties** show the size, centre and limits of the selection, and with two items the way and the clear gap between
+  them. **Measure** gives E, N and U too. All in mm; E, N and U are the X, Y and Z of the model.
+- **Right-click** an item for its menu: fit, show only this, hide, clip box, copy name or coordinates.
+- **Keys**: press `?` for the list.
+- **Views** from the four corners, and a **margin** on the clip box.
+- **Color By** pipe size, piping class, design temperature or design pressure. The last two need enrichment (E Work).
+- **GLB**, under More, saves the parts that are shown: metres, Y up, corner of the model at zero, names kept.
+- **Find** also looks in the type, class and reference of an item.
 
 Checks: `tests/uxml/` (see `docs/handover/PLAN.md`).

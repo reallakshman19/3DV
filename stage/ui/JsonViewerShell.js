@@ -1,5 +1,6 @@
 import { attachToolbarOverflow } from './JsonViewerToolbarOverflow.js';
 import { iconSvg } from './JsonViewerToolIcons.js';
+import { buildViewCubeBar } from './JsonViewerViewCube.js';
 import * as THREE from 'three';
 
 /**
@@ -73,8 +74,9 @@ export function createJsonViewerShell(root) {
   const fileInput = el('input', 'json-viewer-file-input', '');
   fileInput.type = 'file'; fileInput.accept = '.uxml,.json,application/json'; fileInput.hidden = true;
   const openRvmButton = button('json-viewer-button', 'Open RVM', 'open-rvm');
+  openRvmButton.title = 'Choose the attribute text (.att or .txt) together with the RVM to get types, supports and attributes. It can also be added later';
   const rvmFileInput = el('input', 'json-viewer-file-input', '');
-  rvmFileInput.type = 'file'; rvmFileInput.accept = '.rvm'; rvmFileInput.hidden = true;
+  rvmFileInput.type = 'file'; rvmFileInput.accept = '.rvm,.att,.txt'; rvmFileInput.multiple = true; rvmFileInput.hidden = true;
   const tagFileInput = el('input', 'json-viewer-file-input', '');
   tagFileInput.type = 'file'; tagFileInput.accept = '.xml,text/xml,application/xml'; tagFileInput.hidden = true;
   const downloadButton = button('json-viewer-button', 'Download RvmStageModel JSON', 'download-stage-model');
@@ -87,7 +89,7 @@ export function createJsonViewerShell(root) {
   const colorByLabel = el('label', 'json-viewer-quality-label', 'Color By ');
   const colorBySelect = el('select', 'json-viewer-colorby-select', '');
   colorBySelect.dataset.action = 'color-by';
-  for (const [value, text] of [['default','Default'],['componentType','Type'],['lineNo','Line No.'],['status','Status']]) {
+  for (const [value, text] of [['default','Default'],['componentType','Type'],['lineNo','Line No.'],['size','Pipe size'],['pipingClass','Piping class'],['designTemperature','Design temperature'],['designPressure','Design pressure'],['status','Status']]) {
     const opt = el('option', '', text); opt.value = value; colorBySelect.appendChild(opt);
   }
   colorByLabel.appendChild(colorBySelect);
@@ -103,7 +105,7 @@ export function createJsonViewerShell(root) {
   const redoButton = iconButton('redo', 'Redo', 'redo', 'Redo viewer command');
   const fitButton = iconButton('fit', 'Fit', 'fit', 'Fit all');
   const fitSelectionButton = iconButton('fit', 'Fit Sel', 'fit-selection', 'Fit selected object');
-  const isoViewButton = iconButton('orbit', 'ISO', 'view-iso', 'Isometric view');
+  const isoViewButton = iconButton('orbit', 'ISO', 'view-iso', 'Isometric view, from the south-east');
   const topViewButton = iconButton('top', 'Top', 'view-top', 'Top view');
   const frontViewButton = iconButton('top', 'Front', 'view-front', 'Front view, looking north (+Y)');
   const sideViewButton = iconButton('top', 'Side', 'view-side', 'Side view, looking west (-X)');
@@ -137,6 +139,8 @@ export function createJsonViewerShell(root) {
   const uxmlRouteButton = iconButton('axis', 'Route', 'show-uxml-route', 'Show the pipe route of the UXML as lines over the model');
   const uxmlRestraintsButton = iconButton('axis', 'Restraints', 'show-uxml-restraints', 'Show the restraints of the UXML as symbols');
   const exportSnapshotButton = iconButton('snapshot', 'Image', 'export-snapshot', 'Export viewport snapshot');
+  const exportGlbButton = iconButton('export', 'GLB', 'export-glb', 'Save the parts that are shown as a GLB file, for PowerPoint, Blender or a phone');
+  const shortcutsButton = iconButton('view', 'Keys', 'show-shortcuts', 'Keyboard shortcuts (?)');
   const marqueeZoomButton = iconButton('fit', 'Marquee', 'tool-marquee', 'Marquee zoom');
   const measureToolButton = iconButton('axis', 'Measure', 'tool-measure', 'Measure distance');
   const measureReadout = el('span', 'json-viewer-measure-readout', ''); measureReadout.hidden = true;
@@ -167,7 +171,8 @@ export function createJsonViewerShell(root) {
     commandGroup('Tags', [tagCreateButton, tagViewButton, tagHideAllButton, tagShowAllButton, tagImportButton, tagExportButton]),
     commandGroup('Enrich', [enrichButton, populateAttributesButton]),
     commandGroup('UXML', [exportUxmlButton, validateUxmlButton, repairUxmlButton, uxmlRouteButton, uxmlRestraintsButton]),
-    commandGroup('Exports', [exportModelButton, exportSelectionElementButton, exportSelectionNodeButton, exportConverterJsonButton, exportSnapshotButton]),
+    commandGroup('Exports', [exportModelButton, exportSelectionElementButton, exportSelectionNodeButton, exportConverterJsonButton, exportSnapshotButton, exportGlbButton]),
+    commandGroup('Help', [shortcutsButton]),
   );
 
   const body = el('div', 'json-viewer-body', '');
@@ -275,44 +280,6 @@ export function createJsonViewerShell(root) {
 
   return { shell, toolbar, navRow, exportUxmlButton, validateUxmlButton, repairUxmlButton, uxmlRouteButton, uxmlRestraintsButton, disposeToolbarOverflow, body, leftPanel, rightPanel, fileInput, rvmFileInput, tagFileInput, downloadButton, qualitySelect, colorBySelect, colorLegend, diagnosticsButton, hierarchyList, treeFilterInput, hiddenList, summaryPanel, coveragePanel, canvasHost, canvasMessage, axisHud, axisCanvas, updateAxisHud: makeAxisHudUpdater(axisCanvas), setActiveView, bottomDrawer, bottomDrawerContent, enrichmentPanel, propertiesTab, engDataTab, tagsTab, clipTab, diagnosticsTab, propertiesPanel, engDataPanel, tagsPanel, clipPanel, diagnosticsPanel, progressBar, statusText, schemaText, sourceText, nodeText, primitiveText, decodedText, unsupportedText, failedText, componentText, diagnosticsText, qualityText, planEntryText, planDiagnosticText, selectToolButton, boxSelectButton, orbitToolButton, panToolButton, undoButton, redoButton, viewPrevButton, viewNextButton, explodeAxisGroup, explodeSlider, explodeResetBtn, fitButton, fitSelectionButton, isoViewButton, topViewButton, frontViewButton, sideViewButton, orthoToggleButton, searchOpenButton, searchReindexButton, hideButton, unhideButton, showAllButton, isolateButton, clipSelectionButton, clipModelButton, clipPlaneButton, clipClearButton, tagCreateButton, tagViewButton, tagHideAllButton, tagShowAllButton, tagImportButton, tagExportButton, enrichButton, exportModelButton, exportSelectionElementButton, exportSelectionNodeButton, exportConverterJsonButton, exportSnapshotButton, marqueeZoomButton, measureToolButton, measureReadout, selectedText, objectsText, visibleText, hiddenText, clipText, tagText, coordText, unitsText, qualityOverrideSelect, applyQualityButton };
 }
-
-const VIEW_CUBE_DEFS = [
-  { action: 'view-iso',   title: 'Isometric view',    icon: cubeIsoSvg(),     label: 'ISO',   active: true },
-  { action: 'view-top',   title: 'Top view',           icon: cubeTopSvg(),     label: 'TOP'   },
-  { action: 'view-front', title: 'Front view',         icon: cubeFrontSvg(),   label: 'FRONT' },
-  { action: 'view-side',  title: 'Right view',         icon: cubeSideSvg(),    label: 'SIDE'  },
-  { divider: true },
-  { action: 'fit',        title: 'Fit all',            icon: cornersSvg(),     label: 'Fit'   },
-  { action: 'fit-selection', title: 'Fit selection',   icon: fitSelSvg(),      label: 'FitSel'},
-];
-
-function buildViewCubeBar() {
-  const bar = document.createElement('nav');
-  bar.className = 'json-viewer-viewcube-bar';
-  bar.setAttribute('aria-label', 'View shortcuts');
-  for (const def of VIEW_CUBE_DEFS) {
-    if (def.divider) { const sep = document.createElement('hr'); sep.className = 'json-viewer-viewcube-sep'; bar.appendChild(sep); continue; }
-    const btn = document.createElement('button');
-    btn.type = 'button';
-    btn.className = 'json-viewer-viewcube-btn' + (def.active ? ' is-active' : '');
-    btn.dataset.action = def.action;
-    btn.title = def.title;
-    btn.setAttribute('aria-label', def.title);
-    btn.innerHTML = `${def.icon}<span class="json-viewer-sr">${def.label}</span>`;
-    bar.appendChild(btn);
-  }
-  return bar;
-}
-
-function svgIcon(body) {
-  return `<svg class="json-viewer-viewcube-icon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${body}</svg>`;
-}
-function cubeIsoSvg()   { return svgIcon('<polygon points="12 3.8 19 7.7 12 11.7 5 7.7" fill="rgba(116,201,255,.22)"/><polygon points="5 7.7 12 11.7 12 20 5 16" fill="rgba(88,166,255,.16)"/><polygon points="19 7.7 12 11.7 12 20 19 16" fill="rgba(255,199,96,.14)"/>'); }
-function cubeTopSvg()   { return svgIcon('<polygon points="6 8 12 4 18 8 12 12" fill="rgba(116,201,255,.22)"/><path d="M6 8v6l6 4 6-4V8" opacity=".6"/><path d="M12 12v6" opacity=".4"/>'); }
-function cubeFrontSvg() { return svgIcon('<rect x="6" y="7" width="12" height="10" rx="1.5" fill="rgba(116,201,255,.22)"/><path d="M8 10h8M8 14h8" opacity=".5"/>'); }
-function cubeSideSvg()  { return svgIcon('<polygon points="8 6 17 9 17 18 8 15" fill="rgba(116,201,255,.22)"/><path d="M8 6l-2 3v9l2-3M6 9l9 3" opacity=".5"/>'); }
-function cornersSvg()   { return svgIcon('<path d="M7 4H4v3M17 4h3v3M7 20H4v-3M17 20h3v-3"/><rect x="8" y="8" width="8" height="8" rx="1.5" opacity=".5"/>'); }
-function fitSelSvg()    { return svgIcon('<rect x="6" y="6" width="12" height="12" rx="2" opacity=".5"/><path d="M12 3v4M12 17v4M3 12h4M17 12h4"/><circle cx="12" cy="12" r="2" fill="currentColor" opacity=".5"/>'); }
 
 const AXIS_DEFS = [
   { dir: new THREE.Vector3( 1, 0, 0), label: 'X', color: '#f87171', negColor: '#7f3535' },

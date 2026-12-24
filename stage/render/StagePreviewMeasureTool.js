@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { isStagePreviewDrag, pickStagePreviewPoint } from './StagePreviewPicking.js';
-import { formatStageDistance } from './StageUnits.js';
+import { measureText } from './StagePreviewExtents.js';
 
 export function attachStagePreviewMeasureTool(rendererState, onReadout) {
   if (!rendererState || rendererState.measureTool) return rendererState?.measureTool;
@@ -42,9 +42,8 @@ function addPoint(rendererState, tool, point) {
   addMarker(tool, point, rendererState);
   if (tool.points.length < 2) { tool.onReadout?.('Measure: select second point'); render(rendererState); return; }
   const [a, b] = tool.points;
-  const distance = a.distanceTo(b);
   drawLine(tool, a, b);
-  tool.onReadout?.(`Distance: ${formatStageDistance(distance, rendererState.lastModel?.source?.units)}`);
+  tool.onReadout?.(measureText(a, b, rendererState.lastModel?.source?.units));
   tool.points = [];
   render(rendererState);
 }
