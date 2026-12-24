@@ -6,7 +6,7 @@ and InputXML->CII(2019).
 Uses tiny, self-authored models (no external/benchmark data). The support kind
 and node name are real attributes on the model, exercising the configurable
 classification + NODENAME emission end-to-end. The process-data cases lock the
-line-list enrichment contract: branch token position 4 -> S8810101 -> process
+line-list enrichment contract: branch token position 4 -> S1234101 -> process
 values must be present before CII generation.
 """
 from __future__ import annotations
@@ -56,9 +56,9 @@ def _psi_xml_with_process_values() -> str:
   <AmbientTemperature>21</AmbientTemperature>
   <Pipe>
     <Branch>
-      <Branchname>/ASIM-1885-10&quot;-S8810101-91261M7-HC/B1</Branchname>
-      <PipelineReference>S8810101</PipelineReference>
-      <LineNo>S8810101</LineNo>
+      <Branchname>/AREA-1000-10&quot;-S1234101-12345X6-HC/B1</Branchname>
+      <PipelineReference>S1234101</PipelineReference>
+      <LineNo>S1234101</LineNo>
       <Temperature>
         <Temperature1>155.5</Temperature1>
         <Temperature2>244.4</Temperature2>
@@ -168,7 +168,7 @@ class TestChainG4G5(unittest.TestCase):
         """XML->CII(2019): enriched branch values must be parsed and emitted.
 
         This covers the normal XML path after line-list match on Branchname token
-        position 4, e.g. /ASIM-1885-10\"-S8810101-... -> S8810101.
+        position 4, e.g. /AREA-1000-10\"-S1234101-... -> S1234101.
         """
         with tempfile.TemporaryDirectory() as d:
             d = Path(d)
@@ -177,7 +177,7 @@ class TestChainG4G5(unittest.TestCase):
             xml_path.write_text(_psi_xml_with_process_values(), encoding="utf-8")
 
             doc = xml2019._parse_xml_document(xml_path)
-            self.assertEqual(doc.branches[0].branch_name, '/ASIM-1885-10"-S8810101-91261M7-HC/B1')
+            self.assertEqual(doc.branches[0].branch_name, '/AREA-1000-10"-S1234101-12345X6-HC/B1')
             self.assertEqual(doc.branches[0].branch_temperature, 155.5)
             self.assertEqual(doc.branches[0].branch_pressure, 987.65)
             self.assertEqual(doc.branches[0].branch_fluid_density, 56.78)
@@ -189,7 +189,7 @@ class TestChainG4G5(unittest.TestCase):
                 capture_output=True, text=True)
             self.assertEqual(r.returncode, 0, r.stderr)
             cii_text = cii_path.read_text(encoding="utf-8")
-            self.assertIn('S8810101', cii_text)
+            self.assertIn('S1234101', cii_text)
             self.assertIn('155.500', cii_text)
             self.assertIn('987.650', cii_text)
             self.assertIn('56.7800', cii_text)

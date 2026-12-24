@@ -89,7 +89,7 @@ def extract_line_key(branch_name: str) -> str:
     for p in parts:                                   # position-independent scan
         if re.fullmatch(r"[A-Za-z][A-Za-z0-9]*\d{4,}", p):
             return p
-    for i in range(len(parts) - 1):                   # split variant: S-8810101
+    for i in range(len(parts) - 1):                   # split variant: S-1234101
         if re.fullmatch(r"[A-Za-z]{1,3}", parts[i]) and re.fullmatch(r"\d+", parts[i + 1]):
             tok = parts[i] + parts[i + 1]
             if re.fullmatch(r"[A-Za-z]\d{4,}", tok):

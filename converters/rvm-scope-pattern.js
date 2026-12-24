@@ -2,7 +2,7 @@
 //
 // A scope pattern may contain a *list* of tokens separated by comma, semicolon
 // or newline so that several branches/pipes can be selected in one pass
-// (e.g. "S8810101, S8810111, S88112, S8810103, S8811951"). Each token may use
+// (e.g. "S1234101, S1234111, S12352, S1234103, S1235951"). Each token may use
 // '*' as a glob wildcard. A token without '*' matches as a case-insensitive
 // substring, preserving the legacy single-pattern behaviour.
 //

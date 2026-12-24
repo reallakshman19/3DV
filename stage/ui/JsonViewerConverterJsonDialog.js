@@ -8,7 +8,7 @@ import { applyConverterJsonSideload } from '../export/RvmConverterJsonSideload.j
  */
 
 const PLACEHOLDER = `PSNo|LineNo|BoreMm|E|N|EL|DTXR|CMPSUPGAP|CMPSUPTYPE|SUPPORT_KIND|SUPPORT_TYPE|MDSSUPPTYPE
-PS-1234.1|ASIM-1835-6"-S8811941-91261M7-HC-01|150|187821|-1103125|101357|GUIDE PDO-TYPE-603|10mm|PG-B2|GUIDE|GUIDE|GT573`;
+PS-1234.1|AREA-1050-6"-S1235941-12345X6-HC-01|150|150000|-1000000|100000|GUIDE PDO-TYPE-603|10mm|PG-B2|GUIDE|GUIDE|GT573`;
 
 function text(value) { return String(value ?? '').trim(); }
 function styles(node, value) { node.style.cssText = value; return node; }

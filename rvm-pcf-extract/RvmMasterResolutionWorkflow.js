@@ -425,9 +425,9 @@ function extractLineKeyFromPipelineRef(pipelineRef, options = {}) {
   const parts = mainSegment.split('-').map(clean).filter(Boolean);
 
   // Position-independent scan: the line key is a letter-prefixed token with at
-  // least 4 digits (e.g. S8810101, A8010125, P1710011) at ANY segment position.
+  // least 4 digits (e.g. S1234101, A8010125, P1710011) at ANY segment position.
   // Scanning (instead of a fixed index) tolerates branch-name variants such as
-  // an extra area prefix ".../ASIM-88-1885-..." that shift segment positions.
+  // an extra area prefix ".../AREA-10-1000-..." that shift segment positions.
   for (const candidate of parts) {
     if (/^[A-Z][A-Z0-9]*\d{4,}$/i.test(candidate)) {
       return candidate;
@@ -435,7 +435,7 @@ function extractLineKeyFromPipelineRef(pipelineRef, options = {}) {
   }
 
   // Assembled: short letter prefix + consecutive digit segments → join them
-  // (handles split variants such as ".../S-8810101-...").
+  // (handles split variants such as ".../S-1234101-...").
   for (let i = 1; i < parts.length - 1; i++) {
     if (/^[A-Z]{1,3}$/i.test(parts[i]) && /^\d+$/.test(parts[i + 1])) {
       let token = parts[i];
@@ -697,7 +697,7 @@ function applyLineListValuesToRow(row, values, source) {
 
   // The line list's own piping class column is authoritative for the line; the
   // pipeline-ref token is only a fallback (it can be a spec/job code, e.g.
-  // 91261M7, that is not a real class). _resolvePipingClass then validates the
+  // 12345X6, that is not a real class). _resolvePipingClass then validates the
   // effective class against the master.
   if (values.pipingClass) {
     row.pipingClass = values.pipingClass;
@@ -1239,7 +1239,7 @@ export class RvmMasterResolutionWorkflow {
 
     // A pipeline-ref token is authoritative ONLY when it is a known piping class
     // (present in the master). Otherwise it is likely a spec/job code such as
-    // "91261M7" in /ASIM-1885-10"-S8810101-91261M7-HC/B1 and must not override
+    // "12345X6" in /AREA-1000-10"-S1234101-12345X6-HC/B1 and must not override
     // the line-list class (e.g. 13421). The effective class then drives the
     // master lookup so wall/corrosion/material are fetched by class+bore.
     let derived = '';

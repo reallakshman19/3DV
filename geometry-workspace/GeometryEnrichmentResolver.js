@@ -275,7 +275,7 @@ export function exampleGeometryEnrichmentPackage() {
   return {
     config: { linelist: { tokenDelimiter: '-', lineKeyTokenPositions: '4', sizeTokenIndex: 3, pipingClassTokenIndex: 5 } },
     lineListRows: [
-      { 'Line Number': 'S8810105', 'Piping Class': 'CS150', Rating: '150', Material: 'A106 Gr.B', Bore: '250', P1: '700', 'Hydro Test Pressure': '1200', T1: '120', T2: '309', T3: '-5', 'Mixed kg/m3': '100', Phase: 'gas' }
+      { 'Line Number': 'S1234105', 'Piping Class': 'CS150', Rating: '150', Material: 'A106 Gr.B', Bore: '250', P1: '700', 'Hydro Test Pressure': '1200', T1: '120', T2: '309', T3: '-5', 'Mixed kg/m3': '100', Phase: 'gas' }
     ],
     pipingClassRows: [
       { 'Piping Class': 'CS150', 'Converted Bore': '250', 'Component Type': 'PIPE', Rating: '150', Schedule: 'STD', 'Wall Thickness': '9.27', Corrosion: '1.5', Material_Name: 'A106 Gr.B' }

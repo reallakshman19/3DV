@@ -871,7 +871,7 @@ def _element_line_number_field(name: str) -> str:
 
     Format matches the empty ELEMENT_BLOCK_LONG_ZERO_LINE column width: a
     5-wide integer length, a space, then the name (e.g.
-    '          37 /ASIM-1885-10"-S8810101-91261M7-HC/B1'). Empty name -> length 0.
+    '          37 /AREA-1000-10"-S1234101-12345X6-HC/B1'). Empty name -> length 0.
     """
     text = _safe_text(name)[:100]
     base = f"{'':7}{len(text):5d} {text}"

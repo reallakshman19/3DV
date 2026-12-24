@@ -66,8 +66,8 @@ class TestApproximateClass(unittest.TestCase):
         self.assertTrue(r["needs_review"])
 
     def test_override_wins(self):
-        ov = {"pipingClass": {"91261M7": "13421"}}
-        r = MC.approximate_class_match("91261M7", self.KNOWN, overrides=ov)
+        ov = {"pipingClass": {"12345X6": "13421"}}
+        r = MC.approximate_class_match("12345X6", self.KNOWN, overrides=ov)
         self.assertEqual(r["pipingClass"], "13421")
         self.assertEqual(r["method"], "override")
 

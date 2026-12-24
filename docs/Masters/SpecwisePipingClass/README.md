@@ -30,7 +30,7 @@ Example:
 
 ```text
 index key: 91261
-branch: /ASIM-1885-6"-S8810111-91261M7-HC
+branch: /AREA-1000-6"-S1234111-12345X6-HC
 match: branch contains 91261
 loaded shard: 91261.json
 ```
