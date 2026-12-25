@@ -43,7 +43,7 @@ export function closeModelFile(key, state, api) {
 
 function takeIn(result, name, state) {
   const model = addToModel(state.model, result.stageModel, name, state.sourceFileName), file = model.files.at(-1);
-  state.added = [...state.added, { key: file.key, uxml: result.uxml || null, uxmlKind: /\.uxml$/i.test(name) ? 'uxml' : /\.rvm$/i.test(name) ? 'rvm' : 'staged-json', uxmlNotes: result.uxmlNotes || [], uxmlRepair: null }];
+  state.added = [...state.added, { key: file.key, uxml: result.uxml || null, uxmlKind: result.uxmlKind || 'rvm', uxmlNotes: result.uxmlNotes || [], uxmlRepair: null }];
   useModel(model, state);
   // It comes in folded, so that the rows of the others stay in view.
   const { rows, at } = treeRowsOf(model), top = at.get(`node:${file.key}`);

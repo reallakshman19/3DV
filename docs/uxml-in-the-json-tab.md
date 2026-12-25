@@ -5,7 +5,7 @@ The tab opens three kinds of file and turns each into one UXML document. **Save 
 
 | You open | What is drawn | Where the UXML comes from |
 | --- | --- | --- |
-| `.uxml` | shapes made from the UXML | the file itself |
+| `.uxml`, `.uxml.gz`, `.uxmlz` | shapes made from the UXML | the file itself |
 | staged `.json` | shapes made from the UXML | the staged parts, after two corrections (below) |
 | `.rvm` | the RVM's own shapes | the middle lines of the shapes in each pipe branch |
 
@@ -65,6 +65,25 @@ files tried did not state for pipes. For 3DV and Iso Draw use **Save UXML**.
 
 **Not in the UXML.** Items without two different end points, supports that touch no pipe, and restraint types the source
 does not state (`UNKNOWN`). They are counted in Diagnostics and in UXML QA.
+
+## Packed UXML: `.uxml.gz` and `.uxmlz`
+
+**Open UXML**, **Add model**, dropping files and the address (`?uxml=`) take both; **Save UXML.GZ** and **Save UXMLZ** write them. The
+formats are those of the SteelSections converter, so files go both ways.
+
+| Form | What it is |
+| --- | --- |
+| `.uxml.gz`, also read as `.uxmlgz` | the UXML text as gzip |
+| `.uxmlz` | a ZIP with `manifest.json` (`steel-sections/uxmlz-v1`) and the model as `model.uxml`, with its SHA-256 |
+
+The text inside is the one Save UXML writes. The first bytes decide the form, not the name. A `.uxmlz` can hold drawings, quantities
+and results as well. The viewer opens the model only, names the rest in Diagnostics, and does not put it in what it saves. A file that is
+damaged, cut short, locked, changed after its manifest was made, or longer than 512 MB unpacked is refused with the reason. SteelSections
+opens models up to 64 MB; saving a longer one says so. The code is `stage/uxml/UxmlPackage.js`.
+
+**Steel.** SteelSections writes steel as `uxml-topology-v2.1`, plain or packed. Members and cable trays are drawn as thin round bars along
+their axis, with section, material, roll and mark in Properties. Connections, supports, grid and drawing sheets are not drawn. Save UXML
+gives the text of such a file back unchanged (`stage/uxml/StructuralUxml.js`).
 
 ## Diameters
 

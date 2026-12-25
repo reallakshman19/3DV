@@ -6,6 +6,7 @@ import { mergeNavisRows } from '../review/NavisMerge.js';
 import { readNavisReview } from '../review/NavisReader.js';
 import { navisSchemaDifferences } from '../review/NavisSchema.js';
 import { writeNavisReview } from '../review/NavisWriter.js';
+import { fileStem } from '../uxml/UxmlPackage.js';
 import { labelsForKeys, reviewPartNames } from '../review/ReviewPartNames.js';
 
 /**
@@ -22,7 +23,7 @@ export function exportNavisXml(state, api) {
   const { previewRenderer: preview, model, reviewItems: items } = state;
   const xml = writeNavisReview([...items].sort((a, b) => a.no - b.no), { fileName: state.sourceFileName, units: model.source?.units, modelBox: preview.currentBbox, clipBoxOf: (view) => stageClipBox(preview, view.clip), partBoxOf: (ref) => stageRefBox(preview, model, ref) });
   const checked = schemaText(parseXml(xml), 'the export', state), extras = items.filter(({ view }) => view && (view.hiddenKeys.length || view.isolateKeys.length || view.colorBy !== 'default' || view.explode.factor)).length;
-  api.downloadBlob(`${(state.sourceFileName || 'model').replace(/\.[^.]+$/, '')}-navisworks.xml`, xml, 'application/xml');
+  api.downloadBlob(`${fileStem(state.sourceFileName || 'model')}-navisworks.xml`, xml, 'application/xml');
   state.statusText = `Exported ${count(items.length, 'viewpoint')} for Navisworks, ${checked}${extras ? `. Hidden parts, colours and explode of ${extras} are only in the review file` : ''}`;
   api.updateStatus();
 }

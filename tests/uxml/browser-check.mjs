@@ -391,7 +391,7 @@ const lines = (text) => text.replace(/^\uFEFF/, '').trimEnd().split('\r\n');
 // Several files at once: the same line as an RVM in metres and as its own UXML in millimetres has to lie in the same place.
 async function filesCase() {
   const { page, errors } = await open(''); page.setDefaultTimeout(30000); const near = (name) => ({ name, mimeType: 'application/octet-stream', buffer: readFileSync(new URL(`./${name}`, import.meta.url)) }), text = (name, body) => ({ name, mimeType: 'application/octet-stream', buffer: Buffer.from(body) });
-  const pick = async (input, files, until) => { await page.locator(input).setInputFiles(files); await page.waitForFunction((words) => window.jv.state.statusText.includes(words), until); await still(page); }, OPEN = 'input[accept=".rvm,.att,.txt"]', ADD = 'input[accept=".json,.uxml,.rvm,.att,.txt"]';
+  const pick = async (input, files, until) => { await page.locator(input).setInputFiles(files); await page.waitForFunction((words) => window.jv.state.statusText.includes(words), until); await still(page); }, OPEN = 'input[accept=".rvm,.att,.txt"]', ADD = 'input[accept^=".json,.uxml"]';
   const look = () => page.evaluate(() => {
     const { state, handles } = window.jv, { model, previewRenderer } = state, files = model.files || [], boxes = files.map(() => []), elbows = new Set(model.hierarchy.nodes.filter((node) => /^ELBOW/.test(node.name)).map((node) => node.id));
     for (const object of previewRenderer.rootGroup.children) { if (!elbows.has(object.userData.nodeId)) continue; object.geometry.computeBoundingBox(); const b = object.geometry.boundingBox.clone().applyMatrix4(object.matrixWorld), at = files.findLastIndex((file) => object.userData.nodeId.startsWith(file.prefix)); if (at >= 0) boxes[at].push([...b.min.toArray(), ...b.max.toArray()]); }
@@ -427,7 +427,25 @@ async function filesCase() {
   await page.keyboard.press('/'); await page.locator('[data-jvs-add]').click(); await page.locator('[data-condition="name"]').fill('File'); await page.locator('[data-condition="test"]').selectOption('is'); await page.locator('[data-condition="value"]').fill('e3d-forms.rvm'); const found = await page.locator('.json-viewer-search-count').textContent(); check('Find goes by file', /^[1-9]\d* items$/.test(found), found);
   check('no page errors, files', errors.length === 0, errors.slice(0, 3).join(' | '));
 }
-const cases = { staged: stagedCase, rvm: rvmCase, repair: repairCase, tools: toolsCase, review: reviewCase, kept: keptCase, navis: navisCase, lists: listsCase, find: findCase, speed: speedCase, files: filesCase, measure: measureCase }, only = process.env.ONLY; // ONLY=repair runs one case
+// The packed forms of UXML, .uxml.gz and .uxmlz: saved, opened, added, given by the address, and refused when damaged.
+async function packagesCase() {
+  const { page, errors } = await open(`?rvm=${rvm}`), first = await shown(page); page.setDefaultTimeout(30000); const OPEN = 'input[accept^=".uxml"]', ADD = 'input[accept^=".json,.uxml"]', steel = readFileSync(new URL('./steel-sections.uxmlz', import.meta.url));
+  const file = (name, buffer) => ({ name, mimeType: 'application/octet-stream', buffer }), saved = async (action) => { const [got] = await Promise.all([page.waitForEvent('download'), press(page, action)]); return file(got.suggestedFilename(), readFileSync(await got.path())); };
+  const plain = await saved('export-uxml'), gzip = await saved('export-uxml-gz'), said = await status(page), zip = await saved('export-uxmlz'), stem = plain.name.replace('.uxml', '');
+  check('the packed forms are saved under their own names and are smaller', gzip.name === `${stem}.uxml.gz` && zip.name === `${stem}.uxmlz` && gzip.buffer.length * 3 < plain.buffer.length && said.includes(gzip.name), `${plain.buffer.length}, ${gzip.buffer.length}, ${zip.buffer.length} bytes, ${said}`);
+  let plainHash; for (const one of [plain, gzip, zip]) {
+    await page.locator(OPEN).setInputFiles(one); await page.waitForFunction((name) => window.jv.state.sourceFileName === name && window.jv.state.uxml, one.name); const seen = await shown(page), again = await saved('export-uxml'), hash = await page.evaluate(() => window.jv.state.fileHash); plainHash ||= hash;
+    check(`${one.name} opens as the same UXML`, seen.kind === 'uxml' && seen.segments === first.segments && again.name === plain.name && again.buffer.equals(plain.buffer) && hash === plainHash, seen.status);
+  }
+  await page.locator(ADD).setInputFiles(file('steel.uxmlz', steel)); await page.waitForFunction(() => window.jv.state.statusText.includes('Added steel.uxmlz')); await still(page);
+  const notes = await page.evaluate(() => window.jv.state.workerDiagnostics.map((one) => one.code)); check('a SteelSections package is added to a model, with notes on the rest of it', notes.includes('UXML_PACKAGE_HOLDS_MORE') && notes.includes('UXML_STEEL'), await status(page));
+  await page.locator(ADD).setInputFiles(file('cut.uxmlz', steel.subarray(0, 4000))); await page.waitForFunction(() => /cut.uxmlz was not added: the end of the package is missing/.test(window.jv.state.statusText)); check('a damaged package is not added, and the models stay', await page.evaluate(() => window.jv.state.model.files.length) === 2, await status(page));
+  await page.locator(OPEN).setInputFiles(file('cut.uxml.gz', gzip.buffer.subarray(0, 300))); await page.waitForFunction(() => window.jv.state.workerDiagnostics.some((one) => one.code === 'UXML_PACKAGE_DAMAGED')); const text = await page.locator('.json-viewer-shell').innerText(); check('a damaged file is refused with the reason', text.includes('damaged or cut short'), await status(page));
+  await page.locator(OPEN).setInputFiles(file('steel.uxmlz', steel)); await page.waitForFunction(() => window.jv.state.sourceFileName === 'steel.uxmlz' && window.jv.state.uxml); await shown(page); await page.screenshot({ path: `${out}/packages.png` });
+  const { page: linked, errors: more } = await open('?uxml=tests/uxml/steel-sections.uxmlz'), seen = await shown(linked); check('a package opens by its address', seen.shapes === 3 && seen.kind === 'uxml', seen.status);
+  check('no page errors, packages', errors.length + more.length === 0, [...errors, ...more].slice(0, 3).join(' | '));
+}
+const cases = { staged: stagedCase, rvm: rvmCase, repair: repairCase, tools: toolsCase, review: reviewCase, kept: keptCase, navis: navisCase, lists: listsCase, find: findCase, speed: speedCase, files: filesCase, measure: measureCase, packages: packagesCase }, only = process.env.ONLY; // ONLY=repair runs one case
 // Three at a time, the longest first: with all at once a small machine is so slow that waiting times run out.
 const waiting = Object.entries(cases).filter(([name]) => !only || name === only).sort(([a], [b]) => ['speed', 'staged'].indexOf(b) - ['speed', 'staged'].indexOf(a));
 await Promise.all([1, 2, 3].map(async () => { while (waiting.length) { const [name, run] = waiting.shift(); await run().catch((error) => check(`case ${name} finished`, false, String(error).slice(0, 600))); } }));

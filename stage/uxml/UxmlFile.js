@@ -1,4 +1,6 @@
-// Reads and writes the uxml-topology-v1 text form. Works in a worker: no DOMParser. Unknown sections are kept.
+// Reads and writes the uxml-topology-v1 text form, and reads the v2.1 form of SteelSections. Works in a worker: no DOMParser. Unknown sections are kept.
+import { STRUCTURAL_VERSION, structuralAsV1 } from './StructuralUxml.js';
+
 export const UXML_SECTIONS = Object.freeze([['sources', 'Sources'], ['mappings', 'Mappings'], ['pipelines', 'Pipelines'], ['components', 'Components'], ['anchors', 'Anchors'], ['ports', 'Ports'], ['segments', 'Segments'], ['supports', 'Supports'], ['topologyHints', 'TopologyHints'], ['rayEvidence', 'RayEvidence'], ['lossContract', 'LossContract'], ['diagnostics', 'Diagnostics']]);
 const SINGLES = Object.freeze([['header', 'Header'], ['units', 'Units'], ['adapter', 'Adapter']]);
 const KEY_OF = new Map([...UXML_SECTIONS, ...SINGLES].map(([key, tag]) => [tag, key]));
@@ -11,6 +13,7 @@ export class UxmlFileError extends Error {
 export function isUxmlText(text) { return /^\uFEFF?\s*</.test(String(text || '').slice(0, 200)); }
 
 export function serializeUxml(doc) {
+  if (doc.savedText) return doc.savedText;
   const item = (tag, value, pad) => `${pad}<${tag} data="${encode(JSON.stringify(value))}"/>`;
   const section = (tag, values) => [`  <${tag}>`, ...(values || []).map((value) => item('Item', value, '    ')), `  </${tag}>`];
   // No XML declaration: readers in use expect the text to start with <UXML. Without one, XML is UTF-8.
@@ -29,7 +32,7 @@ export function parseUxml(source) {
     if (depth === 0) {
       if (tag.name !== 'UXML') throw new UxmlFileError('UXML_NOT_A_UXML_FILE', `the file starts with <${tag.name}>`);
       doc.schemaVersion = tag.attributes.schemaVersion || ''; doc.profile = tag.attributes.profile || '';
-      if (doc.schemaVersion !== 'uxml-topology-v1') throw new UxmlFileError('UXML_VERSION_NOT_SUPPORTED', doc.schemaVersion || 'no schemaVersion');
+      if (![STRUCTURAL_VERSION, 'uxml-topology-v1'].includes(doc.schemaVersion)) throw new UxmlFileError('UXML_VERSION_NOT_SUPPORTED', doc.schemaVersion || 'no schemaVersion');
     } else if (depth === 1 && 'data' in tag.attributes) {
       const key = KEY_OF.get(tag.name);
       if (key) doc[key] = data(tag); else doc.otherSections[tag.name] = data(tag);
@@ -40,7 +43,7 @@ export function parseUxml(source) {
     if (!tag.single) depth += 1; else if (depth === 1) open = '';
   }
   if (depth !== 0 || !doc.schemaVersion) throw new UxmlFileError('UXML_FILE_CUT_SHORT', 'the closing </UXML> is missing');
-  return doc;
+  return doc.schemaVersion === STRUCTURAL_VERSION ? structuralAsV1(doc, text) : doc;
 }
 
 function data(tag) {

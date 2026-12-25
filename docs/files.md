@@ -1,6 +1,6 @@
 # Several models at once
 
-**Add model** in the toolbar shows another UXML, staged JSON or RVM file together with what is open, such as piping and steel.
+**Add model** in the toolbar shows another UXML (also `.uxml.gz` and `.uxmlz`), staged JSON or RVM file together with what is open, such as piping and steel.
 Holding Shift while files are dropped on the viewer does the same. The buttons **Open** and dropping without Shift replace what is
 open. Several files chosen or dropped together are opened together.
 
