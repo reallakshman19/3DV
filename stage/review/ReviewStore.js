@@ -1,3 +1,4 @@
+import { copyFormerReviews } from '../files/FormerName.js';
 import { mergeReviewItems } from './ReviewItems.js';
 
 /**
@@ -7,7 +8,7 @@ import { mergeReviewItems } from './ReviewItems.js';
  * Fallback: rejects when the browser keeps no data, for example in a private window. The caller says so.
  */
 
-const DATABASE = '3dv-reviews', STORE = 'reviews';
+const DATABASE = 'plant-viewer-reviews', STORE = 'reviews';
 let opening = null;
 
 export async function loadStoredReview(hash) {
@@ -40,9 +41,9 @@ async function reviewStore(mode) {
 function openDatabase() {
   return new Promise((resolve, reject) => {
     if (!globalThis.indexedDB) throw new Error('no IndexedDB');
-    const request = globalThis.indexedDB.open(DATABASE, 1);
-    request.onupgradeneeded = () => request.result.createObjectStore(STORE, { keyPath: 'hash' }).createIndex('fileName', 'fileName');
-    request.onsuccess = () => { request.result.onversionchange = () => { request.result.close(); opening = null; }; resolve(request.result); };
+    const request = globalThis.indexedDB.open(DATABASE, 1); let made = false;
+    request.onupgradeneeded = () => { made = true; request.result.createObjectStore(STORE, { keyPath: 'hash' }).createIndex('fileName', 'fileName'); };
+    request.onsuccess = () => { request.result.onversionchange = () => { request.result.close(); opening = null; }; if (made) copyFormerReviews(request.result, STORE).then(() => resolve(request.result), (error) => { request.result.close(); globalThis.indexedDB.deleteDatabase(DATABASE); reject(error); }); else resolve(request.result); }; // Without the copy it is made anew next time.
     request.onerror = () => reject(request.error);
     request.onblocked = () => reject(new Error('blocked by another window'));
   });

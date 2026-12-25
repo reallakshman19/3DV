@@ -79,4 +79,4 @@ const spatialRenderPlan = buildStageRenderPlan(collapsed, spatialSelection.quali
 });
 assert.equal(spatialRenderPlan.summary.hidden, collapsed.primitives.length - selectedArea.primitiveCount);
 
-console.log('3D Json Viewer zone density selector tests passed');
+console.log('3D Plant Viewer zone density selector tests passed');

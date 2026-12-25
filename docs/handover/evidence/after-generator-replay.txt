@@ -1,3 +1,0 @@
-benchmark file { branches: 276, parts: 3626, generatedPipes: 982, throughParts: 53 }
-generator now  { branches: 276, parts: 3626, generatedPipes: 929, throughParts: 0 }
-pipes gone 53 pipes new 0 same pipes as the rule in 3DV true

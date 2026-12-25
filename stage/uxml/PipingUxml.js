@@ -50,7 +50,7 @@ export function toPipingDocument(doc) {
   }
 
   const elbows = [], olets = [];
-  for (const segment of doc.segments) {
+  for (const segment of doc.segments.map((one) => (one.meta ? one : { ...one, meta: {} }))) {
     const { type, startAnchorId: from, endAnchorId: to, meta } = segment;
     if (type === 'PIPE') addPipe(segment, segment.id, from, to);
     else if (type === 'ELBOW') elbows.push(segment);
@@ -135,11 +135,11 @@ export function toPipingDocument(doc) {
     out.supports.push({ ...support, supportAnchorId: anchor.id, supportKind: support.restraint?.kind || 'UNKNOWN', hostCandidates: hosts.map(({ pipe, ends }) => ({ componentId: pipe.id, segmentId: pipe.segmentIds[0], stationMm: size(sub(centre, list(ends[0].point))), confidence: known.get(pipe.id) || 'TOPOLOGY_INFERRED' })) });
   }
 
-  const lines = new Map(), { topologyRepair, joinedEnds, ...header } = doc.header;
+  const lines = new Map(), { topologyRepair, joinedEnds, ...header } = doc.header || {};
   for (const axis of out.segments) push(lines, parts.get(axis.componentId).pipelineRef, axis.id);
   return {
-    schemaVersion: doc.schemaVersion, profile: doc.profile, header: { ...header, purpose: 'Piping route with separate end points for each part, for UXML to CII. Not checked for engineering use.' }, units: doc.units,
-    adapter: { schema: 'piping-adapter/v1', importSessionId: '', idNamespace: doc.adapter?.idNamespace || '3dv-stage', datasetVersions: {} },
+    schemaVersion: doc.schemaVersion, profile: doc.profile, header: { ...header, ...(doc.assumed?.length ? { readWith: doc.assumed } : {}), purpose: 'Piping route with separate end points for each part, for UXML to CII. Not checked for engineering use.' }, units: doc.units,
+    adapter: { schema: 'piping-adapter/v1', importSessionId: '', idNamespace: doc.adapter?.idNamespace || 'plant-stage', datasetVersions: {} },
     sources: doc.sources.map(({ items, rootId, ...rest }) => rest), mappings: [], ...out,
     pipelines: doc.pipelines.map((line) => ({ ...line, segmentIds: lines.get(line.pipelineRef ?? line.id) || [] })),
     topologyHints: [], rayEvidence: [], lossContract: doc.lossContract, diagnostics, otherSections: {},

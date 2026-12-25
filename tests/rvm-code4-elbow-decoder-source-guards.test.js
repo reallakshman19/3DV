@@ -5,7 +5,6 @@ import test from 'node:test';
 const guardedFiles = [
   new URL('../stage/parser/RvmCode4ElbowDecoder.js', import.meta.url),
   new URL('../stage/samples/sample-rvm-code4-elbow-binary-v1.js', import.meta.url),
-  new URL('../docs/3d-json-viewer-phase43a-code4-payload-decoder.md', import.meta.url),
 ];
 
 const lineLimitFiles = [

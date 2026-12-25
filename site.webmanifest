@@ -1,13 +1,13 @@
 {
-  "name": "3DV",
-  "short_name": "3DV",
+  "name": "3D Plant Viewer",
+  "short_name": "Plant Viewer",
   "start_url": "./index.html",
   "display": "standalone",
   "background_color": "#0f172a",
   "theme_color": "#0f172a",
   "icons": [
     {
-      "src": "assets/app-icon.svg?v=standalone-1",
+      "src": "assets/app-icon.svg?v=20261225-plant-viewer-1",
       "sizes": "any",
       "type": "image/svg+xml"
     }

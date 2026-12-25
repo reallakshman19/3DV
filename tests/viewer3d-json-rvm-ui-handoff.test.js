@@ -50,4 +50,4 @@ for (const forbidden of ['Native RVM support complete', 'Loaded RVM', 'Navis par
   assert.equal((rendererSource + shellSource + handoffSource).includes(forbidden), false, forbidden);
 }
 
-console.log('3D Json Viewer RVM UI handoff tests passed');
+console.log('3D Plant Viewer RVM UI handoff tests passed');

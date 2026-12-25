@@ -18,7 +18,7 @@ check('saved and opened again it shows the same shapes', JSON.stringify(reopened
 
 const foreign = structuredClone(doc); foreign.sources.forEach((s) => delete s.items); foreign.segments.forEach((s) => { delete s.meta.sourceStageNodeId; });
 const other = openUxmlText(serializeUxml(foreign), context), kinds = {}; for (const n of other.stageModel.hierarchy.nodes) kinds[n.kind] = (kinds[n.kind] || 0) + 1;
-check('a UXML from another app, without 3DV source items, is drawn', other.stageModel.primitives.length > 3000 && kinds.SUPPORT === doc.supports.length, JSON.stringify(kinds));
+check('a UXML from another app, without source items, is drawn', other.stageModel.primitives.length > 3000 && kinds.SUPPORT === doc.supports.length, JSON.stringify(kinds));
 
 const extra = structuredClone(doc); extra.otherSections.Loads = [{ id: 'L1', note: 'kept' }]; extra.header.unknownField = { a: 1 }; extra.supports[0].restraint = { kind: 'HANGER-X', frame: 'GLOBAL', direction: null, unilateral: false };
 const kept = parseUxml(serializeUxml(openUxmlText(serializeUxml(extra), context).uxml));
@@ -49,7 +49,7 @@ const none = uxmlFromRvm(mesh, 'steel.rvm'); check('an RVM without pipes gives n
 const text = serializeUxml(route.uxml || doc);
 check('not a UXML', /UXML_NOT_A_UXML_FILE/.test(fails(() => parseUxml('<html><body/></html>'))));
 check('cut short', /UXML_FILE_CUT_SHORT/.test(fails(() => parseUxml(text.slice(0, text.length - 200)))));
-check('other version', /UXML_VERSION_NOT_SUPPORTED/.test(fails(() => parseUxml(text.replace('uxml-topology-v1', 'uxml-topology-v9')))));
+check('other version opens with a warning', (() => { const other = text.replace('uxml-topology-v1', 'uxml-topology-v9'), opened = openUxmlText(other, context); return opened.uxml.segments.length === parseUxml(text).segments.length && opened.uxmlNotes.some((n) => /uxml-topology-v9/.test(n.message)) && serializeUxml(opened.uxml) === other; })());
 const noAxes = structuredClone(route.uxml || doc); delete noAxes.header.axes;
 check('no axes block is read as Z up, with a note', openUxmlText(serializeUxml(noAxes), context).uxmlNotes.some((n) => /AXES_NOT_STATED/.test(n.message)));
 check('a > or a comment inside a file is read', parseUxml(text.replace(/&gt;/g, '>').replace('</UXML>', '<!-- a > b --></UXML>')).segments.length === (route.uxml || doc).segments.length);

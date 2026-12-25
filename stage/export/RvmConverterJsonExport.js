@@ -1,5 +1,5 @@
 /**
- * Builds converter-ready JSON from the 3D JSON Viewer state.
+ * Builds converter-ready JSON from the 3D Plant Viewer state.
  * Parameters: an RvmStageModel, source file name, and selected viewer refs.
  * Outputs: rvm-converter-stage/v1 JSON with selected items plus derived RVM
  * attachment support candidates. Fallback: when no branch selection can be

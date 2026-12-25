@@ -91,7 +91,7 @@ export function planJsonViewerUxmlRepairs(graph,audit,model,{toleranceMm=TOPOLOG
     }
     return {id:pairId('gap',p.anchorIds),kind:'gap',keep,drop,pointMm:a.point,dropPointMm:b.point,gapMm:p.gapMm,sourceMembers:[...ks,...ds].map(x=>({id:x.id,type:x.type,name:x.meta.sourceName})),blocked};
   });
-  return {schema:'3dv-uxml-repair-plan/v2',toleranceMm,exactJoins,overlaps,protectedOverlaps,gapJoins,...planSupportLocations(graph,audit,model,{supportToleranceMm}),...planJunctionRepairs(graph,audit,model,axis)};
+  return {schema:'plant-viewer-uxml-repair-plan/v2',toleranceMm,exactJoins,overlaps,protectedOverlaps,gapJoins,...planSupportLocations(graph,audit,model,{supportToleranceMm}),...planJunctionRepairs(graph,audit,model,axis)};
 }
 
 export function applyJsonViewerUxmlRepairs(graph,plan,selectedIds,{model,axis}={}){
@@ -148,6 +148,6 @@ export function applyJsonViewerUxmlRepairs(graph,plan,selectedIds,{model,axis}={
     applyJunctionRepairs(next,approved,receipt);
   }
   // Keep source facts even on a re-import that ignores top-level repair records.
-  next.header.topologyRepair={schema:'3dv-uxml-repair-receipt/v1',userApproved:true,toleranceMm:plan.toleranceMm,supportToleranceMm:plan.supportToleranceMm,referenceMarkers:plan.supportReferences.map(r=>({sourceRows:r.sourceRows,disposition:'SREF_REFERENCE_ONLY_NOT_A_MECHANICAL_SUPPORT',hostCandidate:r.hostId??null,originalPointMm:r.sourceRows[0].sourcePointMm})),actions:receipt,engineeringQualified:false};
+  next.header.topologyRepair={schema:'plant-viewer-uxml-repair-receipt/v1',userApproved:true,toleranceMm:plan.toleranceMm,supportToleranceMm:plan.supportToleranceMm,referenceMarkers:plan.supportReferences.map(r=>({sourceRows:r.sourceRows,disposition:'SREF_REFERENCE_ONLY_NOT_A_MECHANICAL_SUPPORT',hostCandidate:r.hostId??null,originalPointMm:r.sourceRows[0].sourcePointMm})),actions:receipt,engineeringQualified:false};
   return next;
 }

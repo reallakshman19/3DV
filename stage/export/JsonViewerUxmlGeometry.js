@@ -41,7 +41,7 @@ export function sourceAxes(model) {
   if (!scale || !['+Z','+Y'].includes(up)) throw Error('UXML export requires known source coordinate units and up axis. Load a topology-bearing managed/ATT Stage JSON (or explicitly state source.axes.up).');
   if (basis==='att-managed-hierarchy' && u!=='MM') throw Error('ATT-managed hierarchy source coordinates must be mm.');
   const transform=p=>p && (up==='+Z' ? p.map(v=>v*scale):[p[0]*scale,-p[2]*scale,p[1]*scale]);
-  return {transform, axes:{version:'uxml-axes/1',stored:{id:'PSI116_XYZ_MM',up:'+Z',unit:'mm'},source:{format:basis||'3DV Stage JSON',up,map:up==='+Z'?'X,Y,Z':'X,-Z,Y',plantNorth:null}}};
+  return {transform, axes:{version:'uxml-axes/1',stored:{id:'PSI116_XYZ_MM',up:'+Z',unit:'mm'},source:{format:basis||'Staged JSON',up,map:up==='+Z'?'X,Y,Z':'X,-Z,Y',plantNorth:null}}};
 }
 export function sectionFromAttributes(attrs) {
   const first=(keys)=>{for(const key of keys){const val=numeric(attrs[key]);if(val!==null)return val;}return null;};

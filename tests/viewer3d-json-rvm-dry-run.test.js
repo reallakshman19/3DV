@@ -56,4 +56,4 @@ assert.match(preflight, /STAGE_RVM_PREFLIGHT_EMPTY_BINARY/);
 for (const token of banned) for (const file of sourceFiles) assert.equal(read(file).includes(token), false, `${file} contains ${token}`);
 for (const file of files) { const lineCount = read(file).split('\n').length; assert.ok(lineCount < 300, `${file} has ${lineCount} lines`); }
 
-console.log('3D Json Viewer RVM evidence UI source tests passed');
+console.log('3D Plant Viewer RVM evidence UI source tests passed');

@@ -109,4 +109,4 @@ assert.deepEqual(ids(toggleSelection(model, [rootRef, node('b1'), node('s1'), no
 assert.deepEqual(ids(removeFromSelection(model, [node('b1'), node('s1'), node('s2')], node('b1'))), [], 'unticking a branch unticks the rows below it');
 assert.deepEqual(ids(addToSelection([node('s1')], [node('s1'), node('s2')])), ['s1', 's2']);
 
-console.log('3D Json Viewer tool behaviour tests passed');
+console.log('3D Plant Viewer tool behaviour tests passed');

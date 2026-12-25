@@ -82,4 +82,4 @@ for (const file of files) {
   assert.ok(lineCount < limit, `${file} has ${lineCount} lines`);
 }
 
-console.log('3D Json Viewer stage preview renderer source tests passed');
+console.log('3D Plant Viewer stage preview renderer source tests passed');

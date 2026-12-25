@@ -1,4 +1,4 @@
-name: 3DV UXML interoperability
+name: 3D Plant Viewer UXML interoperability
 on:
   pull_request:
     paths:
@@ -20,6 +20,8 @@ on:
       - 'tests/viewer3d-json-measure.test.mjs'
       - 'tests/viewer3d-json-diameters.test.mjs'
       - 'tests/viewer3d-json-names.test.mjs'
+      - 'tests/viewer3d-json-packages.test.mjs'
+      - 'tests/viewer3d-json-versions.test.mjs'
       - 'package.json'
       - '.github/workflows/uxml-export-check.yml'
   workflow_dispatch:
@@ -31,7 +33,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          path: 3dv
+          path: viewer
       - uses: actions/checkout@v4
         with:
           repository: reallakshman19/PipeComponentData
@@ -41,29 +43,29 @@ jobs:
         with:
           node-version: '22'
       - name: Unit and exact downstream-import gates
-        working-directory: 3dv
+        working-directory: viewer
         env:
           PIPECOMPONENTDATA_CHECKOUT: ${{ github.workspace }}/pipecomponentdata
         run: |
           npm test
           node --test tests/viewer3d-json-tab-shell.test.js
-          node --test tests/viewer3d-json-review.test.mjs tests/viewer3d-json-navis.test.mjs tests/viewer3d-json-lists.test.mjs tests/viewer3d-json-find.test.mjs tests/viewer3d-json-speed.test.mjs tests/viewer3d-json-files.test.mjs tests/viewer3d-json-measure.test.mjs tests/viewer3d-json-diameters.test.mjs tests/viewer3d-json-names.test.mjs
+          node --test tests/viewer3d-json-review.test.mjs tests/viewer3d-json-navis.test.mjs tests/viewer3d-json-lists.test.mjs tests/viewer3d-json-find.test.mjs tests/viewer3d-json-speed.test.mjs tests/viewer3d-json-files.test.mjs tests/viewer3d-json-measure.test.mjs tests/viewer3d-json-diameters.test.mjs tests/viewer3d-json-names.test.mjs tests/viewer3d-json-packages.test.mjs tests/viewer3d-json-versions.test.mjs
           node --test vendor/uxml-axes/uxml-axes.test.mjs
           node tests/uxml/uxml-cases.mjs "$PWD" data/tmp-verify-managed-stage.json tests/uxml/known.rvm
           node tests/uxml/import-check.mjs "$PWD" data/tmp-verify-managed-stage.json tests/uxml/known.rvm "$PIPECOMPONENTDATA_CHECKOUT"
       - name: Install pinned browser test dependencies
         run: |
-          npm install --prefix "$RUNNER_TEMP/3dv-browser" --no-save playwright@1.56.1 three@0.160.1
-          "$RUNNER_TEMP/3dv-browser/node_modules/.bin/playwright" install --with-deps chromium
+          npm install --prefix "$RUNNER_TEMP/viewer-browser" --no-save playwright@1.56.1 three@0.160.1
+          "$RUNNER_TEMP/viewer-browser/node_modules/.bin/playwright" install --with-deps chromium
       - name: Actual toolbar and UXML downloads, downstream importer
-        working-directory: 3dv
+        working-directory: viewer
         env:
           PIPECOMPONENTDATA_CHECKOUT: ${{ github.workspace }}/pipecomponentdata
           THREEDV_EVIDENCE: ${{ github.workspace }}/uxml-browser-evidence
         run: |
-          export NODE_PATH="$RUNNER_TEMP/3dv-browser/node_modules" THREE_PACKAGE_ROOT="$RUNNER_TEMP/3dv-browser/node_modules/three"
+          export NODE_PATH="$RUNNER_TEMP/viewer-browser/node_modules" THREE_PACKAGE_ROOT="$RUNNER_TEMP/viewer-browser/node_modules/three"
           node tests/uxml/browser-check.mjs . data/tmp-verify-managed-stage.json tests/uxml/known.rvm "$THREEDV_EVIDENCE"
       - uses: actions/upload-artifact@v4
         with:
-          name: 3dv-uxml-interop-browser
+          name: viewer-uxml-interop-browser
           path: uxml-browser-evidence

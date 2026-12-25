@@ -28,7 +28,7 @@ export function buildStageModelDownload(model, sourceFileName = '') {
 }
 
 export function stageModelDownloadFileName(sourceFileName = '') {
-  const base = String(sourceFileName || 'rvm-stage-model').split(/[\\/]/).pop().replace(/\.[^.]+$/, '').trim() || 'rvm-stage-model';
+  const base = String(sourceFileName || 'rvm-stage-model').split(/[\\/]/).pop().replace(/(\.uxml\.gz|\.[^.]+)$/i, '').trim() || 'rvm-stage-model';
   return `${base}.stage-model.json`;
 }
 

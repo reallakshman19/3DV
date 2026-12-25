@@ -47,6 +47,7 @@ export function createJsonViewerInteractionController(handles, state, api) {
     if (action === 'export-selection-node') return api.downloadSelectionJson('node');
     if (action === 'export-converter-json') return api.downloadConverterJson();
     if (action === 'export-uxml') return api.downloadUxml();
+    if (action === 'export-uxml-gz' || action === 'export-uxmlz') return api.downloadUxml(action === 'export-uxmlz' ? 'package' : 'gzip');
     if (action === 'export-cii-uxml') return api.downloadCiiUxml();
     if (action === 'validate-uxml') return api.validateUxml();
     if (action === 'repair-uxml') return api.repairUxml();

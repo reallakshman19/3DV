@@ -80,11 +80,11 @@ export function applySupportLocations(graph,selected,receipt){
         const eid=r.endpoint===r.originalEndpoints[0]?s.startAnchorId:s.endAnchorId;a=anchors.get(eid);
         if(protectedAnchor(a,supportAnchors)||distance(a.point,r.projectedPointMm)>EPS)throw Error('Existing endpoint is now protected; re-preview separately.');
       }else{
-        const aid=nextNode();a={id:aid,componentId:'3DV_NODE:'+aid,role:'SUPPORT_POINT',point:r.projectedPointMm,meta:{lineKey:s.meta.lineKey,lineKeys:[s.meta.lineKey],sourceStageNodeIds:[s.meta.sourceStageNodeId]},restraint:'FREE'};
+        const aid=nextNode();a={id:aid,componentId:'PLANT_NODE:'+aid,role:'SUPPORT_POINT',point:r.projectedPointMm,meta:{lineKey:s.meta.lineKey,lineKeys:[s.meta.lineKey],sourceStageNodeIds:[s.meta.sourceStageNodeId]},restraint:'FREE'};
         anchors.set(a.id,a);graph.anchors.push(a);interior.push({row:r,anchor:a});
       }
       a.role='SUPPORT_POINT';a.restraint='FREE';a.meta={...a.meta,sourceSupportRows:r.sourceRows.map(row=>({...row,projectedPointMm:a.point,recoveryBasis:'USER_APPROVED_LOCATION_ONLY',gapMm:row.gapMm??null})),supportReviewRequired:true,recoveredSupportLocation:true};
-      graph.supports.push({id:'SUP:'+a.id,componentId:'3DV_SUP:'+a.id,supportAnchorId:a.id,supportKind:'UNREVIEWED',restraint:'FREE',meta:{nodeId:a.id,recoveredSupportLocation:true}});
+      graph.supports.push({id:'SUP:'+a.id,componentId:'PLANT_SUP:'+a.id,supportAnchorId:a.id,supportKind:'UNREVIEWED',restraint:'FREE',meta:{nodeId:a.id,recoveredSupportLocation:true}});
       supportAnchors.add(a.id);
       receipt.push({...r,anchorId:a.id,disposition:'USER_APPROVED_SUPPORT_LOCATION_ONLY',originalSegment,originalComponent,originalPorts,mechanicalRestraint:'FREE'});
     }

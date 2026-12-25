@@ -1,5 +1,5 @@
 /**
- * Enrichment values, Color By groups and undo of an enrichment run in the 3D Json Viewer.
+ * Enrichment values, Color By groups and undo of an enrichment run in the 3D Plant Viewer.
  */
 import assert from 'node:assert/strict';
 
@@ -131,4 +131,4 @@ redoJsonViewerState(state);
 assert.equal(enrichedCount(), 9);
 assert.equal(state.enrichment.lastRun, 'run 1');
 
-console.log('3D Json Viewer enrichment and colour tests passed');
+console.log('3D Plant Viewer enrichment and colour tests passed');

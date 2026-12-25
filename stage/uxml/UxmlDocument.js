@@ -45,7 +45,7 @@ function toFileDocument(graph, source, options) {
   doc.supports = [...graph.supports.map((s) => supportRecord(s.id, s.supportAnchorId, anchors.get(s.supportAnchorId).meta.sourceSupportRows, incident.get(s.supportAnchorId), anchors)), ...looseSupports(doc, graph, nodes)];
   Object.assign(doc.sources[0], { model: source.source, rootId: source.hierarchy.rootId, items: source.hierarchy.nodes.map(sourceItem) });
   doc.otherSections = {};
-  Object.assign(doc.header, { source: `3DV: ${source.source.kind}`, purpose: 'Pipe route, sizes and supports from the source file. Not checked for engineering use.' });
+  Object.assign(doc.header, { source: `3D Plant Viewer: ${source.source.kind}`, purpose: 'Pipe route, sizes and supports from the source file. Not checked for engineering use.' });
   if (doc.header.topologyRepair) Object.assign(doc.header.topologyRepair, { userApproved: Boolean(options.repairSelection), statedBySource: STATED_REPAIRS });
   if (options.joins) doc.header.joinedEnds = options.joins;
   for (const left of options.notExported || []) doc.lossContract.push({ id: `NOT_EXPORTED:${doc.lossContract.length + 1}`, severity: 'WARNING', code: 'NOT_EXPORTED', sourceId: left.nodeId, message: `${left.name || 'Shapes'}: ${left.reason}`, details: { count: left.count || 1 } });
@@ -59,7 +59,7 @@ function supportRecord(id, anchorId, rows = [], hosts = [], anchors) {
     componentId: s.componentId, stationMm: s.startAnchorId === anchorId ? 0 : distance(anchors.get(s.startAnchorId).point, anchors.get(s.endAnchorId).point),
     confidence: straight && index === 0 ? 'EXACT_SOURCE' : 'TOPOLOGY_INFERRED',
   }));
-  return { id, componentId: `3DV_SUP:${id}`, supportAnchorId: anchorId, hostCandidates, restraint: contractRows(rows, straight), meta: { sourceRows: rows } };
+  return { id, componentId: `PLANT_SUP:${id}`, supportAnchorId: anchorId, hostCandidates, restraint: contractRows(rows, straight), meta: { sourceRows: rows } };
 }
 
 // One row per different stated type. A type that is missing or not in the contract is kept as "not understood".
@@ -84,7 +84,7 @@ function looseSupports(doc, graph, nodes) {
     if (!at || placed.has(d.sourceNodeId)) return [];
     placed.add(d.sourceNodeId);
     const id = `SUP:LOOSE:${d.sourceNodeId}`, anchorId = `LOOSE:${d.sourceNodeId}`;
-    doc.anchors.push({ id: anchorId, componentId: `3DV_SUP:${id}`, role: 'SUPPORT_POINT', point: point(at), meta: { sourceStageNodeIds: [d.sourceNodeId] } });
+    doc.anchors.push({ id: anchorId, componentId: `PLANT_SUP:${id}`, role: 'SUPPORT_POINT', point: point(at), meta: { sourceStageNodeIds: [d.sourceNodeId] } });
     return [supportRecord(id, anchorId, [supportRow(nodes.get(d.sourceNodeId), a, (code, message) => doc.diagnostics.push({ ...d, id: `${d.id}:KIND`, code, message }))], [], new Map())];
   });
 }
@@ -102,7 +102,7 @@ export function sourceModelOf(doc) {
   return { schema: 'RvmStageModel.v1', source: source.model, hierarchy: { rootId: source.rootId, nodes }, primitives: [], components: [], diagnostics: { messages: [] } };
 }
 
-// Checks a document that came from a file. Header faults throw with the contract's own code.
+// Checks a document that came from a file. UxmlReading.js has mended its header, so nothing here throws.
 export function checkUxmlDocument(doc) {
   const axes = readAxes(doc), notes = axes.warning ? [axes.warning] : [];
   if (!doc.segments.length && !doc.supports.length) notes.push('UXML_HAS_NO_ROUTE: the file holds no segments and no supports');

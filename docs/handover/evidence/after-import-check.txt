@@ -1,2 +1,0 @@
-PASS staged JSON segments 4064 -> 4064 points lost 0 largest shift mm 0
-PASS RVM segments 9 -> 9 points lost 0 largest shift mm 0

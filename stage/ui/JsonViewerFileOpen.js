@@ -1,5 +1,7 @@
 import { ATTRIBUTE_FILE_NAME } from '../parser/RvmAttributeText.js';
 import { REVIEW_FILE_NAME } from '../review/ReviewFile.js';
+import { READ_ANYWAY } from '../uxml/UxmlPackage.js';
+import { showToast } from '../../core/toast.js';
 import { addModelFiles } from './JsonViewerModelFiles.js';
 
 const RVM_NAME = /\.rvm$/i;
@@ -46,10 +48,23 @@ function attributeJoinText(join) {
   return join.matched ? `Attributes on ${join.matched} of ${join.nodes} items.` : 'The attribute text names none of the items in this RVM.';
 }
 
+// Puts the notes on the package with those on the UXML in it. A file that could be read only with assumptions says so on the screen.
+export function withNotes(result, notes, fileName) {
+  if (!result?.ok) return result;
+  const uxmlNotes = [...notes, ...(result.uxmlNotes || [])], anyway = readAnyway(uxmlNotes);
+  if (anyway) showToast(`${fileName} was opened with warnings. ${anyway}`, 'warn', 15000);
+  return { ...result, uxmlNotes };
+}
+function readAnyway(notes) {
+  const [first, ...more] = notes.filter((note) => note.code === READ_ANYWAY).map((note) => note.message);
+  return first ? `${first}.${more.length ? ` ${more.length} more in Diagnostics.` : ''}` : '';
+}
+
 // The status line after opening a file.
 export function loadedText(result, handoff) {
   const report = result.readerReport, skipped = Object.values(report?.skippedRecords || {}).reduce((sum, n) => sum + n, 0), stopped = report?.errors?.length;
   const parts = [stopped ? `RVM read only in part: ${report.errors[0].message || report.errors[0].code}` : handoff?.statusText || 'Worker accepted Stage JSON'];
+  const anyway = readAnyway(result.uxmlNotes || []); if (anyway) parts.unshift(`Opened with warnings: ${anyway}`);
   if (result.attributeJoin) parts.push(attributeJoinText(result.attributeJoin));
   if (skipped) parts.push(`${skipped} records of unknown type stepped over.`);
   parts.push(result.uxml ? `UXML: ${result.uxml.segments.length} segments, ${result.uxml.supports.length} supports.` : 'No UXML: see Diagnostics.');

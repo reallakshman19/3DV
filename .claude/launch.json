@@ -2,7 +2,7 @@
   "version": "0.0.1",
   "configurations": [
     {
-      "name": "3dv-static",
+      "name": "plant-viewer",
       "runtimeExecutable": "npx",
       "runtimeArgs": ["-y", "serve", "-l", "5177", "."],
       "port": 5177

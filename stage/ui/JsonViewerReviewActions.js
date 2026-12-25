@@ -3,6 +3,7 @@ import { fitStagePreviewToSelection } from '../render/StageThreePreviewRenderer.
 import { metresPerUnit } from '../render/StageUnits.js';
 import { fitReviewToModel, parseReview, serializeReview } from '../review/ReviewFile.js';
 import { REVIEW_FILTERS, REVIEW_STATUSES, addReviewComment, changeReviewItem, createReviewItem, filterReviewItems, mergeReviewItems } from '../review/ReviewItems.js';
+import { fileStem as stemOf } from '../uxml/UxmlPackage.js';
 import { labelsForKeys, shownName } from '../review/ReviewPartNames.js';
 import { buildReviewReport } from '../review/ReviewReport.js';
 import { captureStagePreviewImage } from '../render/StagePreviewSavedView.js';
@@ -27,7 +28,7 @@ export function createReviewActions(handles, state, api) {
   const activate = (id) => { if (state.reviewActiveId !== id) state.reviewComment = ''; state.reviewActiveId = id; };
   const setItems = (items, text) => { api.recordUndo(); state.reviewItems = items; state.statusText = text; api.syncPreviewTools(); api.renderSidePanels(); };
   const change = (item, values, text) => setItems(changeReviewItem(state.reviewItems, item.id, values), text);
-  const fileStem = () => (state.sourceFileName || 'model').replace(/\.[^.]+$/, '');
+  const fileStem = () => stemOf(state.sourceFileName || 'model');
   const focus = (selector) => { const field = handles.reviewPanel.querySelector(selector); field?.focus(); field?.select?.(); };
 
   const COMMANDS = {

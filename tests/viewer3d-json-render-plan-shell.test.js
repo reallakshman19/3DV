@@ -58,4 +58,4 @@ for (const file of modifiedFiles) {
   assert.ok(lineCount < 300, `${file} has ${lineCount} lines`);
 }
 
-console.log('3D Json Viewer render plan shell source tests passed');
+console.log('3D Plant Viewer render plan shell source tests passed');

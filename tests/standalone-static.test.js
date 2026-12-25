@@ -97,13 +97,13 @@ function moduleScriptTags(html) {
 const index = read('index.html');
 if (!fs.existsSync(path.join(root, '.nojekyll'))) fail('Published site root must include .nojekyll for GitHub Pages static deployment');
 if (/Previous cache marker:/i.test(index)) fail('index.html must not keep stale Previous cache marker comments');
-if (!/<title>3DV<\/title>/.test(index)) fail('index.html title must match standalone runtime app name 3DV');
-if (!/<meta\s+name=["']application-name["']\s+content=["']3DV["']\s*>/i.test(index)) fail('index.html application-name meta must be 3DV');
-if (!/<meta\s+name=["']apple-mobile-web-app-title["']\s+content=["']3DV["']\s*>/i.test(index)) fail('index.html apple-mobile-web-app-title meta must be 3DV');
+if (!/<title>3D Plant Viewer<\/title>/.test(index)) fail('index.html title must match standalone runtime app name 3D Plant Viewer');
+if (!/<meta\s+name=["']application-name["']\s+content=["'](?:3D )?Plant Viewer["']\s*>/i.test(index)) fail('index.html application-name meta must be 3D Plant Viewer');
+if (!/<meta\s+name=["']apple-mobile-web-app-title["']\s+content=["'](?:3D )?Plant Viewer["']\s*>/i.test(index)) fail('index.html apple-mobile-web-app-title meta must be 3D Plant Viewer');
 
 const manifest = JSON.parse(read('site.webmanifest'));
-if (manifest.name !== '3DV') fail('site.webmanifest name must be 3DV');
-if (manifest.short_name !== '3DV') fail('site.webmanifest short_name must be 3DV');
+if (manifest.name !== '3D Plant Viewer') fail('site.webmanifest name must name the 3D Plant Viewer');
+if (manifest.short_name !== 'Plant Viewer') fail('site.webmanifest short_name must name the 3D Plant Viewer');
 if (manifest.start_url !== './index.html') fail('site.webmanifest start_url must point to ./index.html');
 for (const icon of manifest.icons || []) assertLocalRefExists('site.webmanifest', icon.src, 'site.webmanifest icon');
 
@@ -113,7 +113,7 @@ if (inlineModuleTags.length) fail('index.html must not use inline module startup
 
 const moduleScripts = moduleTags.map((tag) => getHtmlAttr(tag, 'src')).filter(Boolean);
 if (moduleScripts.length !== 1) fail('Expected one external module script, found ' + moduleScripts.length);
-if (index.includes('installViewer3dJsonTab')) fail('3D Json Viewer tab must be owned by the standalone runtime registry, not an inline installer');
+if (index.includes('installViewer3dJsonTab')) fail('3D Plant Viewer tab must be owned by the standalone runtime registry, not an inline installer');
 assertLocalRefExists('index.html', moduleScripts[0], 'index module script');
 for (const match of index.matchAll(/<link\s+[^>]*href=["']([^"']+)["'][^>]*>/g)) {
   const href = match[1];

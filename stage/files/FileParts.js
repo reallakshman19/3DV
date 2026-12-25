@@ -1,6 +1,7 @@
 import { stageParts } from '../export/StageParts.js';
 import { sizesFromUxml } from '../render/StageColorByValue.js';
 import { refFromKey, stageRefKey } from '../render/StagePreviewVisibilityTools.js';
+import { fileStem } from '../uxml/UxmlPackage.js';
 import { fileOfId, modelOfFile } from './CombinedModel.js';
 
 /**
@@ -50,4 +51,4 @@ export function fileInHand(state, needsUxml = false) {
 }
 
 // The start of the name of a file that is saved from all that is open.
-export function filesStem(state) { return `${(state.sourceFileName || 'model').replace(/\.[^.]+$/, '')}${state.added.length ? `-and-${state.added.length}-more` : ''}`; }
+export function filesStem(state) { return `${fileStem(state.sourceFileName || 'model')}${state.added.length ? `-and-${state.added.length}-more` : ''}`; }

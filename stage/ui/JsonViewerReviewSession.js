@@ -2,6 +2,7 @@ import { createStageClipState } from '../render/StagePreviewClipTools.js';
 import { captureStagePreviewImage, showStagePreviewCameraView, stagePreviewCameraView } from '../render/StagePreviewSavedView.js';
 import { setStagePreviewExplode, setStagePreviewProjection } from '../render/StageThreePreviewRenderer.js';
 import { refFromKey, stageRefKey } from '../render/StagePreviewVisibilityTools.js';
+import { keep, readKept } from '../files/FormerName.js';
 import { fitReviewToModel } from '../review/ReviewFile.js';
 import { mergeReviewItems } from '../review/ReviewItems.js';
 import { labelsForKeys, reviewPartNames } from '../review/ReviewPartNames.js';
@@ -14,9 +15,9 @@ import { latestReviewOf, loadStoredReview, storeReview } from '../review/ReviewS
  * Fallback: a browser that keeps nothing is named in state.reviewKept.problem. The review can still be saved as a file.
  */
 
-const AUTHOR_KEY = '3dv.reviewAuthor'; // The name under the comments, kept for the next visit where the browser allows it.
-export function storedReviewAuthor() { try { return localStorage.getItem(AUTHOR_KEY) || ''; } catch { return ''; } }
-export function storeReviewAuthor(name) { try { localStorage.setItem(AUTHOR_KEY, name); } catch { /* Kept for this visit only. */ } }
+const AUTHOR_KEY = 'reviewAuthor'; // The name under the comments, kept for the next visit where the browser allows it.
+export function storedReviewAuthor() { try { return readKept(AUTHOR_KEY) || ''; } catch { return ''; } }
+export function storeReviewAuthor(name) { try { keep(AUTHOR_KEY, name); } catch { /* Kept for this visit only. */ } }
 export function reviewTags(state) { return state.reviewItems.filter((item) => item.kind === 'tag'); }
 
 // ready: what the browser holds has been read. earlier: a review of another file with the same name.

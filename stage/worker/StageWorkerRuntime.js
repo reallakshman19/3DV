@@ -48,7 +48,7 @@ async function runStageJsonJob(runtime, messages, job) {
   emit(runtime, messages, createStageWorkerProgress('reading-file', { loaded: 1, total: 3, percent: 33, message: 'Reading stage JSON job text' }));
   const opened = openStageText(job);
   if (!opened.ok) return fail(runtime, messages, opened.error.message, opened.error.code, opened.error.context);
-  const { stageModel, uxml = null, uxmlNotes = [] } = opened;
+  const { stageModel, uxml = null, uxmlKind = 'staged-json', uxmlNotes = [] } = opened;
 
   const modelResult = validateRvmStageModel(stageModel);
   if (!modelResult.valid) return invalidModel(runtime, messages, modelResult.errors, job);
@@ -58,7 +58,7 @@ async function runStageJsonJob(runtime, messages, job) {
   const renderPlan = buildDryRunRenderPlan(stageModel, 'full');
   emit(runtime, messages, createStageWorkerMessage('STAGE_WORKER_STAGE_READY', { schema: stageModel.schema, primitiveCount: stageModel.primitives.length }));
   emit(runtime, messages, createStageWorkerMessage('STAGE_WORKER_PACKAGE_READY', { schema: manifest.schema, artifactCount: manifest.artifacts.length }));
-  return acceptedOutput(runtime, messages, stageModel, manifest, renderPlan, job, { uxml, uxmlNotes });
+  return acceptedOutput(runtime, messages, stageModel, manifest, renderPlan, job, { uxml, uxmlKind, uxmlNotes });
 }
 
 // The text is a UXML file, a staged JSON tree, or a saved StageModel. The first two are shown from a UXML document.

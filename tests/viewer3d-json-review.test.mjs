@@ -38,7 +38,7 @@ test('a review file is read back whole, and only what a review may hold', () => 
   const strange = JSON.parse(text); Object.assign(strange.items[0], { image: 'https://example.com/x.png', severity: 'toString', onclick: 'x', view: { camera: { yaw: 'a' } }, comments: [{ status: 'constructor', text: 5 }, null] });
   const [read] = parseReview(JSON.stringify({ ...strange, items: [strange.items[0], null, 'x'] })).items;
   assert.deepEqual([read.image, read.severity, read.view, 'onclick' in read, reviewStatus(read)], ['', 'info', null, false, 'new']);
-  assert.throws(() => parseReview('{'), /not JSON/); assert.throws(() => parseReview('{"schema":"other"}'), /not a review file/); assert.throws(() => parseReview('{"schema":"3dv-review/v2"}'), /version/);
+  assert.throws(() => parseReview('{'), /not JSON/); assert.throws(() => parseReview('{"schema":"other"}'), /not a review file/); assert.throws(() => parseReview('{"schema":"plant-viewer-review/v2"}'), /version/); assert.deepEqual(parseReview('{"schema":"3dv-review/v1","items":[]}').items, []);
 });
 
 test('in another revision a review finds its parts by name, not by their numbers', () => {
