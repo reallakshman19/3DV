@@ -10,12 +10,12 @@ import { showToast } from '../../core/toast.js';
 export async function runJsonViewerUxmlAction(state, mode, download, updateStatus) {
   try {
     if (!state.uxml) throw new Error(`${state.sourceFileName} has no UXML, see Diagnostics`);
-    const doc = keepEnrichment(state.uxml, state.model), header = doc.header || {}, stem = fileStem(state.sourceFileName || '3dv-model').replace(/[^a-zA-Z0-9_.-]+/g, '-') || '3dv-model';
+    const doc = keepEnrichment(state.uxml, state.model), header = doc.header || {}, stem = fileStem(state.sourceFileName || 'plant-model').replace(/[^a-zA-Z0-9_.-]+/g, '-') || 'plant-model';
     const c = header.connectivity, repairs = header.topologyRepair?.actions?.length || 0;
     const counts = `${doc.segments.length} segments, ${doc.supports.length} supports${c ? `, ${c.connectedGroups} connected groups` : ''}, ${repairs} repairs applied`;
     if (mode === 'audit') {
       const name = `${stem}-connectivity.json`;
-      download(name, JSON.stringify({ schema: '3dv-uxml-connectivity-review/v1', source: state.sourceFileName, engineeringQualified: false, summary: c || null, counts, ...sourceReview(state, doc), joinedEnds: header.joinedEnds || null, notes: state.uxmlNotes, leftOut: doc.lossContract, diagnostics: doc.diagnostics }, null, 2), 'application/json');
+      download(name, JSON.stringify({ schema: 'plant-viewer-uxml-connectivity-review/v1', source: state.sourceFileName, engineeringQualified: false, summary: c || null, counts, ...sourceReview(state, doc), joinedEnds: header.joinedEnds || null, notes: state.uxmlNotes, leftOut: doc.lossContract, diagnostics: doc.diagnostics }, null, 2), 'application/json');
       state.statusText = `Validated UXML: ${c?.status || 'no connection data in the file'}. ${counts}. Downloaded ${name}`;
     } else {
       const name = `${stem}${{ cii: '-cii.uxml', gzip: '.uxml.gz', package: '.uxmlz' }[mode] || '.uxml'}`, packed = mode === 'gzip' || mode === 'package', rigid = mode === 'cii' ? doc.segments.filter((s) => s.type === 'RIGID').length : 0;

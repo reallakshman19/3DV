@@ -68,4 +68,4 @@ assert.match(renderPreviewBlock, /state\.previewDiagnostics = \[previewDiagnosti
 assert.match(renderPreviewBlock, /state\.activePanel = 'diagnostics'/);
 assert.doesNotMatch(renderPreviewBlock, /clearLoadedModel|state\.model = null|downloadButton\.disabled = true/);
 
-console.log('3D Json Viewer worker integration source tests passed');
+console.log('3D Plant Viewer worker integration source tests passed');

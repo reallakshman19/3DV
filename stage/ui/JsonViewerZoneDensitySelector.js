@@ -1,7 +1,7 @@
 import { normalizeRenderQuality } from '../contracts/RvmStageModelContract.js';
 
 /**
- * Functionality: creates the large-model load planner used by the 3D Json Viewer before
+ * Functionality: creates the large-model load planner used by the 3D Plant Viewer before
  * the full render plan is built. Parameters: a StageModel plus explicit quality options.
  * Outputs: render-plan-ready quality overrides keyed as node:/component:/primitive: refs.
  * Fallback: collapsed or shallow hierarchy models use spatial area rows derived from

@@ -18,7 +18,7 @@ check('saved and opened again it shows the same shapes', JSON.stringify(reopened
 
 const foreign = structuredClone(doc); foreign.sources.forEach((s) => delete s.items); foreign.segments.forEach((s) => { delete s.meta.sourceStageNodeId; });
 const other = openUxmlText(serializeUxml(foreign), context), kinds = {}; for (const n of other.stageModel.hierarchy.nodes) kinds[n.kind] = (kinds[n.kind] || 0) + 1;
-check('a UXML from another app, without 3DV source items, is drawn', other.stageModel.primitives.length > 3000 && kinds.SUPPORT === doc.supports.length, JSON.stringify(kinds));
+check('a UXML from another app, without source items, is drawn', other.stageModel.primitives.length > 3000 && kinds.SUPPORT === doc.supports.length, JSON.stringify(kinds));
 
 const extra = structuredClone(doc); extra.otherSections.Loads = [{ id: 'L1', note: 'kept' }]; extra.header.unknownField = { a: 1 }; extra.supports[0].restraint = { kind: 'HANGER-X', frame: 'GLOBAL', direction: null, unilateral: false };
 const kept = parseUxml(serializeUxml(openUxmlText(serializeUxml(extra), context).uxml));

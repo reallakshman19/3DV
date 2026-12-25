@@ -1,5 +1,5 @@
 /**
- * Functionality: the keys of the 3D Json Viewer and the list that shows them.
+ * Functionality: the keys of the 3D Plant Viewer and the list that shows them.
  * Parameters: a keyboard event, or the shell element that holds the list.
  * Outputs: the toolbar action a key stands for.
  * Fallback: an empty string for other keys, for keys held with Ctrl, Alt or Cmd, while the user types in a field, and

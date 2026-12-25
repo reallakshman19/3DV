@@ -2,17 +2,18 @@ import { loadStickyState, state, setActiveTab } from './state.js';
 import { RuntimeEvents } from '../contracts/runtime-events.js';
 import { emit, on } from './event-bus.js';
 import { hideLoading } from './loading.js';
+import { keep, readKept } from '../stage/files/FormerName.js';
 import { initDevDebugWindow } from '../debug/dev-debug-window.js';
 
 export const STANDALONE_APP = Object.freeze({
-  id: '3dv',
-  name: '3DV',
-  subtitle: '3D Viewer Suite',
+  id: 'plant-viewer',
+  name: '3D Plant Viewer',
+  subtitle: 'UXML, RVM and staged JSON',
   defaultTab: 'viewer3d-json',
 });
 
-const APP_ICON_URL = new URL('../assets/app-icon.svg?v=standalone-1', import.meta.url).href;
-const ACTIVE_TAB_STORAGE_KEY = '3dv.activeTabId';
+const APP_ICON_URL = new URL('../assets/app-icon.svg?v=20261225-plant-viewer-1', import.meta.url).href;
+const ACTIVE_TAB_KEY = 'activeTabId';
 // The tabs "3D Viewer" and "3D RVM Viewer" are gone. A browser that remembers one of them opens this one.
 const TAB_ID_ALIASES = new Map([
   ['viewer3d', 'viewer3d-json'],
@@ -20,11 +21,11 @@ const TAB_ID_ALIASES = new Map([
 ]);
 const TAB_ICON_SVGS = Object.freeze({
   cube: '<path d="M4 7.5 12 3l8 4.5v9L12 21l-8-4.5v-9Z"/><path d="M4 7.5 12 12l8-4.5M12 12v9"/>',
-  json: '<path d="M8 5H6a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h2"/><path d="M16 5h2a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-2"/><path d="M10 8l-2 8M14 8l2 8M11 12h2"/>',
+  elbow: '<path d="M3 5.5v7M6 6.5h4.5a7 7 0 0 1 7 7V18M6 11.5h4.5a2 2 0 0 1 2 2V18M11.5 21h7M3 6.5h3M3 11.5h3M12.5 18v3M17.5 18v3"/>',
 });
 
 export const STANDALONE_TABS = Object.freeze([
-  { id: 'viewer3d-json', label: '3D Json Viewer', icon: 'json', load: () => import('../tabs/viewer3d-json-tab-renderer.js?v=standalone-1').then((module) => pickRenderer(module, 'renderViewer3DJson', 'viewer3d-json')) }
+  { id: 'viewer3d-json', label: '3D Plant Viewer', icon: 'elbow', load: () => import('../tabs/viewer3d-json-tab-renderer.js?v=standalone-1').then((module) => pickRenderer(module, 'renderViewer3DJson', 'viewer3d-json')) }
 ]);
 const TAB_GROUPS = Object.freeze([
   { label: 'Viewers', ids: ['viewer3d-json'] }
@@ -154,12 +155,12 @@ function normalizeTabId(value) {
 }
 
 function persistActiveTab(tabId) {
-  try { localStorage.setItem(ACTIVE_TAB_STORAGE_KEY, tabId); } catch {}
+  try { keep(ACTIVE_TAB_KEY, tabId); } catch {}
 }
 
 function readPersistedActiveTab(tabs) {
   try {
-    const stored = normalizeTabId(localStorage.getItem(ACTIVE_TAB_STORAGE_KEY));
+    const stored = normalizeTabId(readKept(ACTIVE_TAB_KEY));
     if (stored && tabs.some((tab) => tab.id === stored)) return stored;
   } catch {}
   return null;

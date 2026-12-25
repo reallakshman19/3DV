@@ -65,7 +65,7 @@ export function associateSourceSupports(records,nodes,segments,ensureNode,diag) 
     node.restraint=applied?.restraint||'FREE';
     if(applied) node.meta.isoSupport={preset:applied.preset,tag:applied.restraint,supportLabel:text(rows[0].attributes.SUPPORT_TAG||rows[0].node.name),...(applied.tangentAxis?{tangentAxis:applied.tangentAxis}:{})};
     else {node.meta.supportReviewRequired=true;for(const rec of rows)diag(rec,'SUPPORT_REVIEW_REQUIRED','Support location retained; restraint/gap/combined mechanics require review and are not applied.');}
-    supports.push({id:'SUP:'+id,componentId:'3DV_SUP:'+id,supportAnchorId:id,supportKind:applied?.preset||'UNREVIEWED',restraint:node.restraint,meta:{nodeId:id,...(node.meta.isoSupport?{isoSupport:node.meta.isoSupport}:{})}});
+    supports.push({id:'SUP:'+id,componentId:'PLANT_SUP:'+id,supportAnchorId:id,supportKind:applied?.preset||'UNREVIEWED',restraint:node.restraint,meta:{nodeId:id,...(node.meta.isoSupport?{isoSupport:node.meta.isoSupport}:{})}});
   }
   return supports;
 }

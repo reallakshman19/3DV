@@ -4,7 +4,7 @@ import { on } from '../core/event-bus.js';
 import { renderViewer3DJson } from './viewer3d-json-tab-renderer.js';
 
 const TAB_ID = 'viewer3d-json';
-const TAB_LABEL = '3D Json Viewer';
+const TAB_LABEL = '3D Plant Viewer';
 
 function resolveDocument(root) {
   if (root?.nodeType === 9) return root;

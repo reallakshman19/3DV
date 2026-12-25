@@ -43,7 +43,7 @@ const runtimeSource = read('core/app-standalone-runtime.js');
 const combined = [tabSource, rendererSource, shellSource, handoffSource, diagnosticsSource, propertiesSource, summarySource, converterExportSource].join('\n');
 const lineLimits = new Map([['tabs/viewer3d-json-tab-renderer.js', 520], ['stage/ui/JsonViewerShell.js', 360]]);
 
-assert.match(combined, /3D Json Viewer/);
+assert.match(combined, /3D Plant Viewer/);
 assert.match(combined, /Open UXML \/ Staged JSON/);
 assert.match(combined, /Load Sample/);
 assert.match(shellSource, /Open RVM/);
@@ -93,7 +93,7 @@ assert.match(diagnosticsSource, /Native Code/);
 assert.match(shellSource, /rvmFileInput/);
 assert.doesNotMatch(shellSource, /openRvmButton\.disabled = true/);
 assert.doesNotMatch(shellSource + rendererSource, /Loaded RVM/);
-assert.match(runtimeSource, /3D Json Viewer/);
+assert.match(runtimeSource, /3D Plant Viewer/);
 
 for (const token of blacklist) for (const file of guardedSourceFiles) assert.equal(read(file).includes(token), false, `${file} contains ${token}`);
 for (const file of files) { const lineCount = read(file).split('\n').length; assert.ok(lineCount < (lineLimits.get(file) || 300), `${file} has ${lineCount} lines`); }
@@ -102,4 +102,4 @@ for (const className of ['json-viewer-shell', 'json-viewer-toolbar', 'json-viewe
 for (const token of ['severityCounts', 'fallbackCounts', 'renderKindCounts', 'validation:']) assert.ok(diagnosticsSource.includes(token), `Diagnostics missing ${token}`);
 for (const token of ['confidence.geometry', 'confidence.semantic', 'primitive count', 'bboxWorld', 'renderPolicy']) assert.ok(propertiesSource.includes(token), `Properties missing ${token}`);
 
-console.log('3D Json Viewer tab shell certification tests passed');
+console.log('3D Plant Viewer tab shell certification tests passed');

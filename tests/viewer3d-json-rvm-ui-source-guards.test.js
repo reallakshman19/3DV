@@ -66,4 +66,4 @@ for (const file of files) {
   assert.ok(lineCount < 300, `${file} has ${lineCount} lines`);
 }
 
-console.log('3D Json Viewer RVM UI source guards passed');
+console.log('3D Plant Viewer RVM UI source guards passed');

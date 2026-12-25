@@ -35,7 +35,7 @@ export function gzipUxml(text) { return pipe(toBytes(text), new CompressionStrea
 export async function packUxml(text) {
   const model = toBytes(text), sha256 = await sha256Of(model);
   if (!sha256) refuse('UXML_PACKAGE_NOT_MADE', 'the browser gives no SHA-256 here, which a package must state. It does on https and on localhost');
-  const manifest = { format: FORMAT, model: MODEL, metadata: { scope: '3DV_MODEL', modelSha256: sha256 }, entries: [{ path: MODEL, role: 'model', mediaType: 'application/xml', label: 'Model saved by 3DV', bytes: model.length, sha256 }] };
+  const manifest = { format: FORMAT, model: MODEL, metadata: { scope: 'PLANT_MODEL', modelSha256: sha256 }, entries: [{ path: MODEL, role: 'model', mediaType: 'application/xml', label: 'Model saved by 3D Plant Viewer', bytes: model.length, sha256 }] };
   return zip([[MANIFEST, toBytes(JSON.stringify(manifest, null, 2))], [MODEL, model]]);
 }
 

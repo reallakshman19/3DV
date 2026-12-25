@@ -11,4 +11,4 @@ const count = (t) => ({ branches: t.length, parts: t.reduce((n, b) => n + b.chil
 const ends = (t) => new Set(t.flatMap((b) => b.children.filter(isAuto).map((c) => JSON.stringify([b.name, c.attributes.APOS, c.attributes.LPOS]))));
 const before = ends(tree), after = ends(made), cleaned = ends(completeStagedTree(tree));
 console.log('benchmark file', count(tree)); console.log('generator now ', count(made));
-console.log('pipes gone', [...before].filter((k) => !after.has(k)).length, 'pipes new', [...after].filter((k) => !before.has(k)).length, 'same pipes as the rule in 3DV', after.size === cleaned.size && [...after].every((k) => cleaned.has(k)));
+console.log('pipes gone', [...before].filter((k) => !after.has(k)).length, 'pipes new', [...after].filter((k) => !before.has(k)).length, 'same pipes as the rule in the viewer', after.size === cleaned.size && [...after].every((k) => cleaned.has(k)));

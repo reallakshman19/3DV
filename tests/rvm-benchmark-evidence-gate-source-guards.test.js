@@ -4,7 +4,6 @@ import test from 'node:test';
 
 const guardedFiles = [
   new URL('../stage/benchmark/RvmBenchmarkEvidenceGate.js', import.meta.url),
-  new URL('../docs/3d-json-viewer-phase44a-rvm-benchmark-evidence-gate.md', import.meta.url),
   new URL('./rvm-benchmark-evidence-gate.test.js', import.meta.url),
 ];
 

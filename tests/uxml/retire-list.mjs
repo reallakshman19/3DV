@@ -1,4 +1,4 @@
-// Prints docs/RETIRED.md: the code that the app does not use, and the code whose name says XML.
+// Prints a list: the code that the app does not use, and the code whose name says XML.
 // It follows static imports, dynamic imports and new URL(...) with a fixed text. args: checkout root
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';

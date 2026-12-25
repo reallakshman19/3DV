@@ -4,7 +4,6 @@ import test from 'node:test';
 
 const guardedFiles = [
   new URL('../stage/parser/RvmRecordReader.js', import.meta.url),
-  new URL('../docs/3d-json-viewer-phase42a-rvm-record-reader.md', import.meta.url),
 ];
 
 const lineLimitFiles = [

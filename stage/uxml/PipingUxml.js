@@ -139,7 +139,7 @@ export function toPipingDocument(doc) {
   for (const axis of out.segments) push(lines, parts.get(axis.componentId).pipelineRef, axis.id);
   return {
     schemaVersion: doc.schemaVersion, profile: doc.profile, header: { ...header, ...(doc.assumed?.length ? { readWith: doc.assumed } : {}), purpose: 'Piping route with separate end points for each part, for UXML to CII. Not checked for engineering use.' }, units: doc.units,
-    adapter: { schema: 'piping-adapter/v1', importSessionId: '', idNamespace: doc.adapter?.idNamespace || '3dv-stage', datasetVersions: {} },
+    adapter: { schema: 'piping-adapter/v1', importSessionId: '', idNamespace: doc.adapter?.idNamespace || 'plant-stage', datasetVersions: {} },
     sources: doc.sources.map(({ items, rootId, ...rest }) => rest), mappings: [], ...out,
     pipelines: doc.pipelines.map((line) => ({ ...line, segmentIds: lines.get(line.pipelineRef ?? line.id) || [] })),
     topologyHints: [], rayEvidence: [], lossContract: doc.lossContract, diagnostics, otherSections: {},

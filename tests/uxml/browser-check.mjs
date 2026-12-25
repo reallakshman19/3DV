@@ -43,7 +43,7 @@ const save = async (page, action) => { const [file] = await Promise.all([page.wa
 
 async function stagedCase() {
   const started = Date.now(), { page, errors } = await open(`?stageJson=${staged}`), first = await shown(page);
-  check('the JSON tab opens first and the other two are gone', await page.evaluate(() => { const text = document.body.innerText; return text.includes('3D Json Viewer') && !text.includes('3D RVM Viewer'); }));
+  check('the JSON tab opens first and the other two are gone', await page.evaluate(() => { const text = document.body.innerText; return text.includes('3D Plant Viewer') && !text.includes('3D RVM Viewer'); }));
   check('staged JSON is shown from its UXML', first.segments > 0 && first.kind === 'staged-json', `${first.status} (${Date.now() - started} ms with the dialog)`);
   const opening = await page.evaluate(() => { const { listed, list } = window.jv.handles.hierarchyList.treeView, shown = list.rows(); return { all: listed.length, shown: shown.length, deepest: Math.max(...shown.map((row) => row.depth)) }; });
   check('a large tree opens folded', opening.all > 1000 && opening.deepest === 1, JSON.stringify(opening)); // Its branches all stand right below the root.
@@ -245,6 +245,11 @@ async function keptCase() {
   await none.goto(base); await none.waitForFunction(() => window.jv); await load(none, uxml); await name(none, 'Not kept'); check('a browser that keeps nothing says so', /does not keep the review/.test(await panel(none)) && await texts(none) === '1 Not kept', (await panel(none)).split('\n')[2]);
   const handed = await save(two, 'review-export'); await none.evaluate(({ uxml, review }) => { const files = new DataTransfer(); files.items.add(new File([review], 'plant.review.json')); files.items.add(new File([uxml], 'dropped.uxml')); window.jv.handles.shell.dispatchEvent(new DragEvent('drop', { dataTransfer: files, bubbles: true })); }, { uxml, review: handed.text });
   await none.waitForFunction(() => window.jv.state.reviewItems.length === 3 && window.jv.state.sourceFileName === 'dropped.uxml'); check('a model and its review file can be dropped together', await texts(none) === merged, await status(none));
+  // What was kept before the viewer got its name: the same records in a database of the former name, and the name under the comments.
+  const records = await page.evaluate(() => new Promise((done) => { indexedDB.open('plant-viewer-reviews').onsuccess = (event) => { event.target.result.transaction('reviews').objectStore('reviews').getAll().onsuccess = (found) => done(found.target.result); }; })), former = await open(''), p = former.page; p.setDefaultTimeout(12000);
+  await p.evaluate((rows) => new Promise((done) => { localStorage.setItem('3dv.reviewAuthor', 'A. Former'); const request = indexedDB.open('3dv-reviews', 1); request.onupgradeneeded = () => { const store = request.result.createObjectStore('reviews', { keyPath: 'hash' }); store.createIndex('fileName', 'fileName'); for (const row of rows) store.put(row); }; request.onsuccess = () => { request.result.close(); done(); }; }), records);
+  await load(p, uxml); const moved = await texts(p), author = await p.evaluate(async () => (await import('/stage/ui/JsonViewerReviewSession.js')).storedReviewAuthor()), names = await p.evaluate(async () => (await indexedDB.databases()).map((one) => one.name).sort().join()); check('reviews and the name kept before the viewer was renamed are still there', moved === merged && author === 'A. Former' && names === '3dv-reviews,plant-viewer-reviews' && former.errors.length === 0, `${moved} | ${author} | ${names}`);
+  check('without a former database none is made', await page.evaluate(async () => (await indexedDB.databases()).map((one) => one.name).join()) === 'plant-viewer-reviews');
   check('no page errors, kept reviews', errors.length === 0, errors.slice(0, 3).join(' | '));
 }
 // Tags and views as Navisworks XML: a file shaped like one from Navisworks (invented) comes in, and ours goes out and comes back.

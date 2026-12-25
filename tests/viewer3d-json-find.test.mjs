@@ -39,5 +39,6 @@ test('searches are kept by name, and what cannot be read is left out', () => {
   const store = new Map(); globalThis.localStorage = { getItem: (key) => store.get(key) ?? null, setItem: (key, value) => store.set(key, value) };
   assert.ok(saveSearch('B 10', { conditions: [{ name: 'Type', test: 'is', value: 'Valve' }] }) && saveSearch('B 2', { text: 'x', any: true }) && saveSearch('B 10', { text: 'new', conditions: [{ name: 'Type', test: 'constructor', value: '' }] }));
   assert.deepEqual(savedSearches().map(({ name, text, any, conditions }) => [name, text, any, conditions.length]), [['B 2', 'x', true, 0], ['B 10', 'new', false, 0]]);
-  deleteSearch('B 2'); assert.equal(savedSearches().length, 1); store.set('3dv.savedSearches', '{broken'); assert.deepEqual(savedSearches(), []); store.set('3dv.savedSearches', '[null, {"name": 5}, {"name": "C"}]'); assert.equal(savedSearches()[0].type, 'all');
+  deleteSearch('B 2'); assert.equal(savedSearches().length, 1); store.set('plant-viewer.savedSearches', '{broken'); assert.deepEqual(savedSearches(), []); store.set('plant-viewer.savedSearches', '[null, {"name": 5}, {"name": "C"}]'); assert.equal(savedSearches()[0].type, 'all');
+  store.clear(); store.set('3dv.savedSearches', '[{"name": "Kept under the former name"}]'); assert.equal(savedSearches()[0].name, 'Kept under the former name'); deleteSearch('Kept under the former name'); assert.deepEqual(savedSearches(), []);
 });

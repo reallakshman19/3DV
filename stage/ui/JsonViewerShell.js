@@ -66,7 +66,7 @@ function filterButton(label, filter, active) {
 export function createJsonViewerShell(root) {
   root.classList.add('json-viewer-tab-root');
   const shell = el('section', 'json-viewer-shell json-viewer-shell-revamp', '');
-  shell.setAttribute('aria-label', '3D Json Viewer');
+  shell.setAttribute('aria-label', '3D Plant Viewer');
 
   const toolbar = el('header', 'json-viewer-toolbar', '');
   const openStageButton = button('json-viewer-button is-primary', 'Open UXML / Staged JSON', 'open-stage-json');

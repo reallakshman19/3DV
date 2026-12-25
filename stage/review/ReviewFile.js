@@ -1,3 +1,4 @@
+import { isFormerSchema } from '../files/FormerName.js';
 import { metresPerUnit } from '../render/StageUnits.js';
 import { REVIEW_SEVERITIES, REVIEW_STATUSES, reviewId } from './ReviewItems.js';
 import { fitReviewItemToModel } from './ReviewPartNames.js';
@@ -9,7 +10,7 @@ import { fitReviewItemToModel } from './ReviewPartNames.js';
  * Fallback: a file that is no review throws, for the caller to report. An item without a readable camera has no view.
  */
 
-export const REVIEW_SCHEMA = '3dv-review/v1';
+export const REVIEW_SCHEMA = 'plant-viewer-review/v1';
 export const REVIEW_FILE_NAME = /\.review\.json$/i;
 const KEY = /^(?:root|node|component|primitive):./, IMAGE = /^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/;
 
@@ -20,7 +21,7 @@ export function serializeReview(items, source, now = new Date()) {
 export function parseReview(text) {
   let data;
   try { data = JSON.parse(text); } catch { throw new Error('it is not JSON'); }
-  if (data?.schema !== REVIEW_SCHEMA) throw new Error(/^3dv-review\//.test(data?.schema) ? `its version ${data.schema} is not known here` : 'it is not a review file');
+  if (data?.schema !== REVIEW_SCHEMA && !isFormerSchema(data?.schema, REVIEW_SCHEMA)) throw new Error(/^[\w-]+-review\//.test(data?.schema) ? `its version ${data.schema} is not known here` : 'it is not a review file');
   const source = data.source || {};
   return { source: { fileName: words(source.fileName), hash: words(source.hash), units: words(source.units) }, items: list(data.items).filter((item) => item && typeof item === 'object').map(readItem) };
 }

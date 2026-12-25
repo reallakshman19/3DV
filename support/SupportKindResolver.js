@@ -1,7 +1,6 @@
 /**
  * Pure, stateless support-kind resolver.
  * No browser APIs. No localStorage. No framework imports.
- * See docs/support-kind-resolution.md for the full consumer inventory.
  */
 
 export const SUPPORT_KINDS = ['REST', 'GUIDE', 'LINESTOP', 'LIMIT', 'ANCHOR', 'SPRING'];

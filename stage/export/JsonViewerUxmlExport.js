@@ -75,15 +75,15 @@ function toGraph(model,axis,nodes,pieces,supports,diagnostics,sourceFileName){
     ports.push({id:id+':EP1',componentId:id,anchorId:s.startAnchorId,role:'EP1',connectsTo:s.startAnchorId},{id:id+':EP2',componentId:id,anchorId:s.endAnchorId,role:'EP2',connectsTo:s.endAnchorId});
     if(!ids.has(meta.sourceLineRef))ids.set(meta.sourceLineRef,[]);ids.get(meta.sourceLineRef).push(id);
   }
-  const anchors=nodes.map(n=>({id:n.id,componentId:'3DV_NODE:'+n.id,role:n.meta.sourceSupportRows?'SUPPORT_POINT':'CP',point:n.point,meta:n.meta,...(n.restraint?{restraint:n.restraint}:{})}));
+  const anchors=nodes.map(n=>({id:n.id,componentId:'PLANT_NODE:'+n.id,role:n.meta.sourceSupportRows?'SUPPORT_POINT':'CP',point:n.point,meta:n.meta,...(n.restraint?{restraint:n.restraint}:{})}));
   return {schemaVersion:'uxml-topology-v1',profile:'UXML-TOPOLOGY-FULL',
-    header:{source:'3DV: RvmStageModel.v1',createdBy:'3DV 3D JSON Viewer',purpose:'PipeComponentData 3D Iso Draw interoperability; source geometry and unreviewed engineering data',axes:axis.axes,engineeringQualified:false},
+    header:{source:'3D Plant Viewer: RvmStageModel.v1',createdBy:'3D Plant Viewer',purpose:'PipeComponentData 3D Iso Draw interoperability; source geometry and unreviewed engineering data',axes:axis.axes,engineeringQualified:false},
     units:{coordinates:'MM',bore:'MM',length:'MM',weight:'KG',pressure:'kPa',temperature:'C',rotation:'DEGREES'},
     // Use the target's documented round-trip adapter so circular arcs, unique
     // node identity and explicit missing engineering properties survive import.
-    adapter:{kind:'ISO3D_ROUNDTRIP_ADAPTER',idNamespace:'3dv-stage',isoDocState:{schema:'pipetools-iso3d-sketch/v1',unit:'mm',nextNodeSeq:nodes.length+1,nextSegSeq:segments.length+1,activeNodeId:nodes[0].id,selectedNodeId:null,selectedSegmentId:segments[0].id}},
-    sources:[{id:'3DV_STAGE',format:'RvmStageModel.v1',name:sourceFileName||model.source?.fileName||'',hash:model.source?.fileHash||'',role:'PRIMARY'}],
-    mappings:[{id:'3DV_EXPLICIT_ROUTE',sourceFormat:'RvmStageModel.v1',sourceField:'hierarchy.nodes.attributes.APOS/LPOS/POS/BPOS (explicit source coordinates)',targetField:'Iso3D anchors, segments and supports',confidence:'SOURCE_TOPOLOGY_ONLY'}],
+    adapter:{kind:'ISO3D_ROUNDTRIP_ADAPTER',idNamespace:'plant-stage',isoDocState:{schema:'pipetools-iso3d-sketch/v1',unit:'mm',nextNodeSeq:nodes.length+1,nextSegSeq:segments.length+1,activeNodeId:nodes[0].id,selectedNodeId:null,selectedSegmentId:segments[0].id}},
+    sources:[{id:'PLANT_STAGE',format:'RvmStageModel.v1',name:sourceFileName||model.source?.fileName||'',hash:model.source?.fileHash||'',role:'PRIMARY'}],
+    mappings:[{id:'PLANT_EXPLICIT_ROUTE',sourceFormat:'RvmStageModel.v1',sourceField:'hierarchy.nodes.attributes.APOS/LPOS/POS/BPOS (explicit source coordinates)',targetField:'Iso3D anchors, segments and supports',confidence:'SOURCE_TOPOLOGY_ONLY'}],
     pipelines:[...ids].map(([id,segmentIds])=>({id,pipelineRef:id,segmentIds})),components,anchors,ports,segments,supports,topologyHints:[],rayEvidence:[],lossContract:[],diagnostics};
 }
 
@@ -169,8 +169,8 @@ export function buildJsonViewerUxml(model,sourceFileName='',options={}){
   const sourceWarnings=diagnostics.length;
   graph.header.connectivity={...audit.summary,sourceWarnings,auditWarnings:audit.diagnostics.length,nearToleranceMm:TOPOLOGY_CONNECTION_TOLERANCE_MM,automaticRepair:false};
   graph.diagnostics=[...graph.diagnostics,...audit.diagnostics];
-  graph.lossContract=[{id:'3DV_CONNECTIVITY_REVIEW',scope:graph.header.topologyRepair?'Only explicit reviewed actions applied; source originals and aliases retained. No unsupported support/friction inference; independent engineering review required.':'No proximity welding, duplicate deletion or unsupported support/friction inference; run independent connectivity review before analysis.',status:audit.summary.status}];
-  const stem=(text(sourceFileName||model.source?.fileName)||'3dv-model').replace(/\.[^.]+$/,'').replace(/[^a-zA-Z0-9_.-]+/g,'-')||'3dv-model';
+  graph.lossContract=[{id:'PLANT_CONNECTIVITY_REVIEW',scope:graph.header.topologyRepair?'Only explicit reviewed actions applied; source originals and aliases retained. No unsupported support/friction inference; independent engineering review required.':'No proximity welding, duplicate deletion or unsupported support/friction inference; run independent connectivity review before analysis.',status:audit.summary.status}];
+  const stem=(text(sourceFileName||model.source?.fileName)||'plant-model').replace(/\.[^.]+$/,'').replace(/[^a-zA-Z0-9_.-]+/g,'-')||'plant-model';
   const omitted=audit.summary.omittedSourceItems;
   return {graph,audit,repairPlan,...(options.reviewTopology?{groupReview:buildJsonViewerUxmlGroupReview(graph,audit,effective,axis)}:{}),text:options.withoutText?'':serializeJsonViewerUxml(graph),fileName:stem+'.uxml',summary:{nodes:graph.anchors.length,segments:graph.segments.length,supports:graph.supports.length,appliedSupports:graph.supports.filter(s=>s.restraint!=='FREE').length,sourceWarnings,warnings:graph.diagnostics.length,omitted,connectivity:audit.summary}};
 }

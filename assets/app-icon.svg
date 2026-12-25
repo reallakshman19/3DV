@@ -1,5 +1,5 @@
 <svg width="128" height="128" viewBox="0 0 128 128" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="title desc">
-  <title id="title">PCF GLB RVM Viewer app icon</title>
+  <title id="title">3D Plant Viewer icon</title>
   <desc id="desc">A dark technical cube with a teal pipe elbow and amber section plane.</desc>
   <rect width="128" height="128" rx="24" fill="#07111F"/>
   <path d="M40 35H86L101 50V94H55L40 79V35Z" stroke="#365C9A" stroke-width="5" stroke-linejoin="round"/>
@@ -12,5 +12,4 @@
   <circle cx="76" cy="44" r="6" fill="#FFFFFF"/>
   <path d="M80 79L103 66V92L80 105V79Z" fill="#FFB84D" fill-opacity="0.92"/>
   <path d="M80 79L103 66V92L80 105V79Z" stroke="#FFD48A" stroke-width="3" stroke-linejoin="round"/>
-  <text x="36" y="116" fill="#8FB8FF" font-family="Arial, Helvetica, sans-serif" font-size="13" font-weight="700" letter-spacing="1.2">RVM</text>
 </svg>
