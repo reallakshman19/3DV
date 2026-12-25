@@ -90,6 +90,15 @@ The viewer draws and lists the elbow, and ends the pipes at it (`stage/uxml/Pipi
 UXML, UXML for CII and the drawn UXML route are as they were. A pipe that only stood for the way from an end to the corner is not
 shown on its own.
 
+## Parts named by an id code
+
+Some programs give a part only an id code such as `route:0811cb79-...:seg:d1018202-...`. The viewer calls it by type, number and size
+instead: *Pipe 2, DN 200*. The code stands in Properties as `UXML_NAME`, is the reference in the lists, and is found by Find. Lists, GLB
+and the JSON downloads have the new names; the UXML keeps its own.
+
+The numbers are counted anew each time, so another issue of the file may give them to other parts. Reviews are therefore saved with the
+code and find the same part again. They show the name.
+
 ## Tools taken over from the two deleted tabs
 
 - **Properties** show the size, centre and limits of the selection, and with two items the way and the clear gap between

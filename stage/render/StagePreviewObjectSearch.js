@@ -1,6 +1,6 @@
 const MAX_RESULTS = 500;
 // The attributes a user looks a part up by. The rest would only add chance hits.
-const SEARCHED = ['TYPE', 'REF', 'SPRE', 'PSPE', 'DTXR', 'CMPSUPTYPE', 'MDSSUPPTYPE', 'STYP'];
+const SEARCHED = ['TYPE', 'REF', 'UXML_NAME', 'SPRE', 'PSPE', 'DTXR', 'CMPSUPTYPE', 'MDSSUPPTYPE', 'STYP'];
 
 export function buildJsonSearchIndex(model) {
   const entries = [];

@@ -3,7 +3,7 @@ import { fitStagePreviewToSelection } from '../render/StageThreePreviewRenderer.
 import { metresPerUnit } from '../render/StageUnits.js';
 import { fitReviewToModel, parseReview, serializeReview } from '../review/ReviewFile.js';
 import { REVIEW_FILTERS, REVIEW_STATUSES, addReviewComment, changeReviewItem, createReviewItem, filterReviewItems, mergeReviewItems } from '../review/ReviewItems.js';
-import { labelsForKeys } from '../review/ReviewPartNames.js';
+import { labelsForKeys, shownName } from '../review/ReviewPartNames.js';
 import { buildReviewReport } from '../review/ReviewReport.js';
 import { captureStagePreviewImage } from '../render/StagePreviewSavedView.js';
 import { stageRefKey } from '../render/StagePreviewVisibilityTools.js';
@@ -105,7 +105,7 @@ export function createReviewActions(handles, state, api) {
   }
   function saveTag() {
     const { anchor, labelPoint, ref, severity = 'info' } = state.tagDraft, refName = Object.values(refNames(ref))[0] || '';
-    const item = createReviewItem(state.reviewItems, { kind: 'tag', by: state.reviewAuthor, text: state.tagDraft.text?.trim() || refName || 'Tag', severity, ref, refName, anchor, labelPoint });
+    const item = createReviewItem(state.reviewItems, { kind: 'tag', by: state.reviewAuthor, text: state.tagDraft.text?.trim() || shownName(state.model, refName) || 'Tag', severity, ref, refName, anchor, labelPoint });
     api.recordUndo(); state.tagDraft = null; activate(item.id); state.reviewFilter = 'all';
     state.reviewItems = [...state.reviewItems, item]; api.syncPreviewTools(); // The label is drawn first, so the picture shows it.
     const { view, image, names } = captureReviewView(state);
@@ -137,7 +137,7 @@ export function createReviewActions(handles, state, api) {
   }
   function saveReport() {
     const items = filterReviewItems(state.reviewItems, state.reviewFilter), note = state.reviewFilter === 'all' ? '' : `Only these are shown: ${REVIEW_FILTERS[state.reviewFilter]}.`;
-    api.downloadBlob(`${fileStem()}-review.html`, buildReviewReport(items, { fileName: state.sourceFileName, units: state.model?.source?.units, by: state.reviewAuthor, note }), 'text/html');
+    api.downloadBlob(`${fileStem()}-review.html`, buildReviewReport(items.map((item) => ({ ...item, refName: shownName(state.model, item.refName) })), { fileName: state.sourceFileName, units: state.model?.source?.units, by: state.reviewAuthor, note }), 'text/html');
     say(`Saved a report with ${items.length} items`);
   }
 
