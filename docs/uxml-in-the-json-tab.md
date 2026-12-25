@@ -69,7 +69,8 @@ does not state (`UNKNOWN`). They are counted in Diagnostics and in UXML QA.
 ## Packed UXML: `.uxml.gz` and `.uxmlz`
 
 **Open UXML**, **Add model**, dropping files and the address (`?uxml=`) take both; **Save UXML.GZ** and **Save UXMLZ** write them. The
-formats are those of the SteelSections converter, so files go both ways.
+formats are those of the SteelSections converter. It unpacks and reads what is saved here, but its check for steel models refuses piping, packed
+or not: the parts are no steel members.
 
 | Form | What it is |
 | --- | --- |

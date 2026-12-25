@@ -146,8 +146,8 @@ export function createJsonViewerShell(root) {
   const exportSelectionNodeButton = iconButton('export', 'Sel-N', 'export-selection-node', 'Export selected node SelJson');
   const exportConverterJsonButton = iconButton('converter', 'Conv JSON', 'export-converter-json', 'Export converter-ready RVM+ATT JSON');
   const exportUxmlButton = iconButton('export', 'Save UXML', 'export-uxml', 'Save the model as a UXML file');
-  const exportUxmlGzButton = iconButton('export', 'Save UXML.GZ', 'export-uxml-gz', 'Save the same UXML compressed (.uxml.gz). SteelSections and this viewer open it');
-  const exportUxmlzButton = iconButton('export', 'Save UXMLZ', 'export-uxmlz', 'Save the same UXML as a package with a checksum (.uxmlz). SteelSections and this viewer open it');
+  const exportUxmlGzButton = iconButton('export', 'Save UXML.GZ', 'export-uxml-gz', 'Save the same UXML compressed (.uxml.gz), in the form SteelSections uses');
+  const exportUxmlzButton = iconButton('export', 'Save UXMLZ', 'export-uxmlz', 'Save the same UXML as a package with a checksum (.uxmlz), in the form SteelSections uses');
   const exportCiiUxmlButton = iconButton('export', 'UXML for CII', 'export-cii-uxml', 'Save the route in the UXML form that UXML to CII reads: each part with its own end points. To open it here again, use Save UXML');
   const validateUxmlButton = iconButton('export', 'UXML QA', 'validate-uxml', 'Save a check of the UXML: connections, joins and what was left out');
   const repairUxmlButton = iconButton('export', 'UXML Repair', 'repair-uxml', 'Review and choose repairs. Only for a staged JSON opened in this session');
