@@ -49,7 +49,7 @@ const none = uxmlFromRvm(mesh, 'steel.rvm'); check('an RVM without pipes gives n
 const text = serializeUxml(route.uxml || doc);
 check('not a UXML', /UXML_NOT_A_UXML_FILE/.test(fails(() => parseUxml('<html><body/></html>'))));
 check('cut short', /UXML_FILE_CUT_SHORT/.test(fails(() => parseUxml(text.slice(0, text.length - 200)))));
-check('other version', /UXML_VERSION_NOT_SUPPORTED/.test(fails(() => parseUxml(text.replace('uxml-topology-v1', 'uxml-topology-v9')))));
+check('other version opens with a warning', (() => { const other = text.replace('uxml-topology-v1', 'uxml-topology-v9'), opened = openUxmlText(other, context); return opened.uxml.segments.length === parseUxml(text).segments.length && opened.uxmlNotes.some((n) => /uxml-topology-v9/.test(n.message)) && serializeUxml(opened.uxml) === other; })());
 const noAxes = structuredClone(route.uxml || doc); delete noAxes.header.axes;
 check('no axes block is read as Z up, with a note', openUxmlText(serializeUxml(noAxes), context).uxmlNotes.some((n) => /AXES_NOT_STATED/.test(n.message)));
 check('a > or a comment inside a file is read', parseUxml(text.replace(/&gt;/g, '>').replace('</UXML>', '<!-- a > b --></UXML>')).segments.length === (route.uxml || doc).segments.length);

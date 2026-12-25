@@ -40,7 +40,7 @@ import { showJsonViewerUxmlRepair } from '../stage/ui/JsonViewerUxmlRepairDialog
 import { showStageUxmlOverlay } from '../stage/render/StageUxmlOverlay.js';
 import { selectionExtentGroups } from '../stage/render/StagePreviewExtents.js';
 import { runJsonViewerGlbExport } from '../stage/ui/JsonViewerGlbAction.js';
-import { loadedText, readAttributeText } from '../stage/ui/JsonViewerFileOpen.js';
+import { loadedText, readAttributeText, withNotes } from '../stage/ui/JsonViewerFileOpen.js';
 import { closeModelFile } from '../stage/ui/JsonViewerModelFiles.js';
 import { fileInHand, sizesOfFiles, uxmlDocuments } from '../stage/files/FileParts.js';
 
@@ -277,17 +277,16 @@ function loadSample(handles, state) { try { resetToolState(state); state.workerD
 async function loadStageFile(file, handles, state) { resetForWorkerFile(state, file.name, `reading-file: ${file.name}`); renderAll(handles, state); const { opening } = state; handles.fileInput.value = '';
   let read; try { read = await stageJsonJob(file); } catch (error) { if (state.opening === opening) applyWorkerFailure({ error }, handles, state); return; }
   if (state.opening !== opening) return; // Another file was opened meanwhile.
-  const { job, notes } = read; state.fileHash = job.fileHash; await runWorkerJob(job, handles, state, (result) => applyWorkerResult(withNotes(result, notes), file.name, handles, state)); }
+  const { job, notes } = read; state.fileHash = job.fileHash; await runWorkerJob(job, handles, state, (result) => applyWorkerResult(withNotes(result, notes, file.name), file.name, handles, state)); }
 // attFile is the attribute text (ATT) of the RVM, if the user has it.
 async function loadRvmFile(file, handles, state, attFile = null) { resetForWorkerFile(state, file.name, `RVM binary selected: ${file.name}`); state.rvmFile = file; renderAll(handles, state); const job = await rvmJob(file, attFile); state.fileHash = job.fileHash; await runWorkerJob(job, handles, state, (result) => applyWorkerResult(result, file.name, handles, state, 'rvm-binary')); handles.rvmFileInput.value = ''; }
 // A packed UXML is unpacked here, so the review of a model is found again whichever way the model is packed.
 async function stageJsonJob(file) { const { text, notes } = await readUxmlBytes(await file.arrayBuffer()); return { notes, job: createStageJsonWorkerJob({ text, fileName: file.name, fileSize: file.size, fileHash: await hashStageJsonText(file, text) }) }; }
-function withNotes(result, notes) { return result?.ok && notes.length ? { ...result, uxmlNotes: [...notes, ...(result.uxmlNotes || [])] } : result; }
 async function rvmJob(file, attFile) { const attText = attFile ? await readAttributeText(attFile) : ''; const arrayBuffer = await file.arrayBuffer(); return createRvmBinaryWorkerJob({ arrayBuffer, attText, fileName: file.name, fileSize: file.size, fileHash: await hashArrayBuffer(file, arrayBuffer, 'rvm-binary') }); }
 // Reads a file to show next to the model that is open, which stays as it is.
 async function readModel(file, attFile, handles, state) {
   const { job, notes } = /\.rvm$/i.test(file.name) ? { job: await rvmJob(file, attFile), notes: [] } : await stageJsonJob(file); state.activeJobId = job.jobId;
-  const result = withNotes(await runStageWorkerClientJob(ensureWorkerClient(handles, state), job), notes), problems = result?.ok ? validateRvmStageModel(result.stageModel).errors : [];
+  const result = withNotes(await runStageWorkerClientJob(ensureWorkerClient(handles, state), job), notes, file.name), problems = result?.ok ? validateRvmStageModel(result.stageModel).errors : [];
   appendWorkerMessages(result, state); state.workerDiagnostics.push(...(result?.uxmlNotes || []));
   return problems.length ? { ok: false, error: { message: problems[0] } } : result;
 }

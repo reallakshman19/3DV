@@ -1,9 +1,11 @@
-// Reads and writes the uxml-topology-v1 text form, and reads the v2.1 form of SteelSections. Works in a worker: no DOMParser. Unknown sections are kept.
-import { STRUCTURAL_VERSION, structuralAsV1 } from './StructuralUxml.js';
+// Writes the uxml-topology-v1 text form and reads any version of it, see UxmlReading.js. Works in a worker: no DOMParser. Unknown
+// sections are kept. Only a text that is no UXML, or is cut short, is refused.
+import { asVersion1, some } from './UxmlReading.js';
 
 export const UXML_SECTIONS = Object.freeze([['sources', 'Sources'], ['mappings', 'Mappings'], ['pipelines', 'Pipelines'], ['components', 'Components'], ['anchors', 'Anchors'], ['ports', 'Ports'], ['segments', 'Segments'], ['supports', 'Supports'], ['topologyHints', 'TopologyHints'], ['rayEvidence', 'RayEvidence'], ['lossContract', 'LossContract'], ['diagnostics', 'Diagnostics']]);
 const SINGLES = Object.freeze([['header', 'Header'], ['units', 'Units'], ['adapter', 'Adapter']]);
-const KEY_OF = new Map([...UXML_SECTIONS, ...SINGLES].map(([key, tag]) => [tag, key]));
+const KEY_OF = new Map([...UXML_SECTIONS, ...SINGLES].map(([key, tag]) => [tag.toLowerCase(), key]));
+const keyOf = (tag) => KEY_OF.get(tag.toLowerCase()), bare = (tag) => tag.replace(/^.*:/, '');
 const ENTITIES = { quot: '"', apos: "'", lt: '<', gt: '>', amp: '&' };
 
 export class UxmlFileError extends Error {
@@ -26,28 +28,34 @@ export function serializeUxml(doc) {
 export function parseUxml(source) {
   const text = String(source || ''), doc = { schemaVersion: '', profile: '', otherSections: {} };
   for (const [key] of UXML_SECTIONS) doc[key] = [];
-  let depth = 0, open = '';
+  let depth = 0, open = '', unread = 0, deeper = 0;
+  const take = (tag, keep) => { const value = data(tag); if (value && typeof value === 'object') keep(value); else unread += 1; };
   for (const tag of tags(text)) {
     if (tag.close) { depth -= 1; if (depth === 1) open = ''; continue; }
     if (depth === 0) {
-      if (tag.name !== 'UXML') throw new UxmlFileError('UXML_NOT_A_UXML_FILE', `the file starts with <${tag.name}>`);
+      if (bare(tag.name).toUpperCase() !== 'UXML') throw new UxmlFileError('UXML_NOT_A_UXML_FILE', `the file starts with <${tag.name}>`);
       doc.schemaVersion = tag.attributes.schemaVersion || ''; doc.profile = tag.attributes.profile || '';
-      if (![STRUCTURAL_VERSION, 'uxml-topology-v1'].includes(doc.schemaVersion)) throw new UxmlFileError('UXML_VERSION_NOT_SUPPORTED', doc.schemaVersion || 'no schemaVersion');
-    } else if (depth === 1 && 'data' in tag.attributes) {
-      const key = KEY_OF.get(tag.name);
-      if (key) doc[key] = data(tag); else doc.otherSections[tag.name] = data(tag);
+    } else if (depth === 1 && ('data' in tag.attributes || (tag.single && Object.keys(tag.attributes).length))) {
+      const name = bare(tag.name), key = keyOf(name);
+      take(tag, (value) => { if (!key) doc.otherSections[name] = value; else if (Array.isArray(doc[key])) doc[key].push(...[].concat(value).filter((one) => one && typeof one === 'object')); else doc[key] = value; });
     } else if (depth === 1) {
-      open = tag.name;
-      if (!KEY_OF.has(open)) doc.otherSections[open] ||= [];
-    } else if (depth === 2 && 'data' in tag.attributes) (doc[KEY_OF.get(open)] || doc.otherSections[open]).push(data(tag));
+      open = bare(tag.name);
+      if (!keyOf(open)) doc.otherSections[open] ||= [];
+    } else if (depth === 2) take(tag, (value) => { const key = keyOf(open), rows = key ? doc[key] : doc.otherSections[open]; if (Array.isArray(rows)) rows.push(value); else unread += 1; });
+    else deeper += 1;
     if (!tag.single) depth += 1; else if (depth === 1) open = '';
   }
-  if (depth !== 0 || !doc.schemaVersion) throw new UxmlFileError('UXML_FILE_CUT_SHORT', 'the closing </UXML> is missing');
-  return doc.schemaVersion === STRUCTURAL_VERSION ? structuralAsV1(doc, text) : doc;
+  if (depth !== 0 || !text.trim()) throw new UxmlFileError('UXML_FILE_CUT_SHORT', 'the closing </UXML> is missing');
+  const odd = [];
+  if (unread) odd.push(`Left out: ${some(unread, 'entry', 'entries')} of the file that cannot be read`);
+  if (deeper) odd.push(`Left out: ${some(deeper, 'entry', 'entries')} inside other entries, where this viewer does not look`);
+  return asVersion1(doc, text, odd);
 }
 
+// The record of an entry: the JSON in its data attribute, or its attributes when it has no such one. Null when it cannot be read.
 function data(tag) {
-  try { return JSON.parse(tag.attributes.data); } catch (error) { throw new UxmlFileError('UXML_DATA_NOT_JSON', `<${tag.name}>: ${error.message}`); }
+  if (!('data' in tag.attributes)) return Object.keys(tag.attributes).length ? tag.attributes : null;
+  try { return JSON.parse(tag.attributes.data); } catch { return null; }
 }
 function encode(value) { return String(value).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/'/g, '&apos;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
 function decode(value) {

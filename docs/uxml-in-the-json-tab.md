@@ -66,6 +66,27 @@ files tried did not state for pipes. For 3DV and Iso Draw use **Save UXML**.
 **Not in the UXML.** Items without two different end points, supports that touch no pipe, and restraint types the source
 does not state (`UNKNOWN`). They are counted in Diagnostics and in UXML QA.
 
+## Any version of UXML
+
+The version of the schema does not stop a file. The viewer knows `uxml-topology-v1` and `v2.1`; of any other version, or a file without
+one, it reads what looks the same. What it had to assume, convert or leave out is said on the screen, in the status line and in
+Diagnostics (`UXML_READ_ANYWAY`). The code is `stage/uxml/UxmlReading.js`.
+
+| In the file | What the viewer does |
+| --- | --- |
+| points as `[x, y, z]`, `"x y z"`, `position`, `pointMm`, or as plain attributes | reads them |
+| segments that name nodes, ports or points instead of anchors | finds their ends (not in a v1 file) |
+| parts without a segment | draws them straight between their two end points (not in a v1 file) |
+| coordinates or pipe sizes in m, cm, inch or feet | converts them to mm |
+| Y up | turns the model to Z up; the directions of supports stay as written |
+| X up, left-handed, unknown unit, unknown or wrong axes, no axes in a file from an InputXML | reads the numbers as they are, as mm with Z up |
+| entries that are not readable, segments without two ends | leaves them out and counts them |
+
+**Save UXML** gives the text of such a file back as it was, so nothing is lost. **UXML for CII** is made from what was read, and lists the
+assumptions in `header.readWith`. Check the model before you use sizes or coordinates of a file that was opened with warnings.
+
+Only two things are refused: a text that is no UXML, and one that is cut short, because the part that is missing would not be seen.
+
 ## Packed UXML: `.uxml.gz` and `.uxmlz`
 
 **Open UXML**, **Add model**, dropping files and the address (`?uxml=`) take both; **Save UXML.GZ** and **Save UXMLZ** write them. The
@@ -78,8 +99,9 @@ or not: the parts are no steel members.
 | `.uxmlz` | a ZIP with `manifest.json` (`steel-sections/uxmlz-v1`) and the model as `model.uxml`, with its SHA-256 |
 
 The text inside is the one Save UXML writes. The first bytes decide the form, not the name. A `.uxmlz` can hold drawings, quantities
-and results as well. The viewer opens the model only, names the rest in Diagnostics, and does not put it in what it saves. A file that is
-damaged, cut short, locked, changed after its manifest was made, or longer than 512 MB unpacked is refused with the reason. SteelSections
+and results as well. The viewer opens the model only, names the rest in Diagnostics, and does not put it in what it saves. A
+package of another version, without a manifest, or changed after its manifest was made is opened with a warning. A file that is damaged,
+cut short, locked, or longer than 512 MB unpacked is refused with the reason. SteelSections
 opens models up to 64 MB; saving a longer one says so. The code is `stage/uxml/UxmlPackage.js`.
 
 **Steel.** SteelSections writes steel as `uxml-topology-v2.1`, plain or packed. Members and cable trays are drawn as thin round bars along

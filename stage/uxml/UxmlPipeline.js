@@ -3,6 +3,7 @@ import { buildUxmlDocument, checkUxmlDocument } from './UxmlDocument.js';
 import { parseUxml } from './UxmlFile.js';
 import { buildRvmRouteSource } from './RvmRoute.js';
 import { completeStagedTree } from './StagedRoute.js';
+import { READ_ANYWAY } from './UxmlPackage.js';
 import { steelNotes } from './StructuralUxml.js';
 import { stagedTreeFromUxml } from './UxmlToStagedTree.js';
 
@@ -17,7 +18,7 @@ export function openStagedTree(tree, context) {
 
 export function openUxmlText(text, context) {
   const uxml = parseUxml(text), { notes } = checkUxmlDocument(uxml);
-  return { stageModel: buildStageModelFromAttManagedHierarchy(stagedTreeFromUxml(uxml), context), uxml, uxmlKind: 'uxml', uxmlNotes: [...notes.map((message) => note('UXML_CHECK', message)), ...steelNotes(uxml).map((message) => note('UXML_STEEL', message)), ...leftOut(uxml)] };
+  return { stageModel: buildStageModelFromAttManagedHierarchy(stagedTreeFromUxml(uxml), context), uxml, uxmlKind: 'uxml', uxmlNotes: [...(uxml.assumed || []).map((message) => note(READ_ANYWAY, message)), ...notes.map((message) => note('UXML_CHECK', message)), ...steelNotes(uxml).map((message) => note('UXML_STEEL', message)), ...leftOut(uxml)] };
 }
 
 export function uxmlFromRvm(stageModel, fileName) {

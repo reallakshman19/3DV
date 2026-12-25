@@ -3,13 +3,16 @@
  * as gzip. `.uxmlz` is a ZIP with a manifest.json, the model as model.uxml, and drawings, quantities or results beside it.
  * Parameters: the bytes of a file, of any of these forms or plain text: the first bytes decide, not the name. Or the UXML text to save.
  * Outputs: { text, notes } on reading, where a note names what else the package holds; the bytes of the file on saving.
- * Fallback: a file that is damaged, cut short or too large is refused with the reason. Nothing of it is opened.
+ * Fallback: a package of another version, without a manifest, or changed after its manifest was made is opened with a warning. Only a
+ * file that is damaged, cut short, locked or too large is refused, with the reason.
  */
 
 const MANIFEST = 'manifest.json', MODEL = 'model.uxml', FORMAT = 'steel-sections/uxmlz-v1';
 const MAX_BYTES = 512 * 1024 * 1024; // A text can hardly be longer in a browser. It also stops a small file that unpacks without end.
 export const STEEL_SECTIONS_MAX_BYTES = 64 * 1024 * 1024; // The longest UXML that SteelSections opens.
 const LOCAL = 0x04034b50, CENTRAL = 0x02014b50, END = 0x06054b50, UTF8_NAMES = 0x800, STORED = 0, DEFLATED = 8, YEAR_1980 = 33;
+export const READ_ANYWAY = 'UXML_READ_ANYWAY'; // The code of the notes about what was assumed to open a file at all. They are also said when it opens.
+const warning = (message) => ({ severity: 'warning', code: READ_ANYWAY, message });
 const toBytes = (text) => new TextEncoder().encode(text);
 
 export class UxmlPackageError extends Error {
@@ -24,7 +27,7 @@ export async function readUxmlBytes(input) {
   const bytes = input instanceof Uint8Array ? input : new Uint8Array(input);
   if (bytes[0] === 0x1f && bytes[1] === 0x8b) return { text: textOf(await unpack(bytes, 'gzip', MAX_BYTES, 'the file')), notes: [] };
   if (bytes[0] === 0x50 && bytes[1] === 0x4b) return readPackage(bytes);
-  return { text: new TextDecoder().decode(bytes), notes: [] };
+  return { text: textOf(bytes), notes: [] };
 }
 
 export function gzipUxml(text) { return pipe(toBytes(text), new CompressionStream('gzip')); }
@@ -37,17 +40,21 @@ export async function packUxml(text) {
 }
 
 async function readPackage(bytes) {
-  const entries = directoryOf(bytes), manifestEntry = entries.get(MANIFEST);
-  if (!manifestEntry) refuse('UXML_PACKAGE_NO_MANIFEST', `it is a ZIP without a ${MANIFEST}, so not a .uxmlz package`);
-  let manifest; try { manifest = JSON.parse(textOf(await contentOf(bytes, manifestEntry))); } catch (error) { if (error instanceof UxmlPackageError) throw error; refuse('UXML_PACKAGE_MANIFEST_NOT_JSON', `its ${MANIFEST} cannot be read`); }
-  if (manifest?.format !== FORMAT || !Array.isArray(manifest.entries)) refuse('UXML_PACKAGE_FORMAT_UNKNOWN', `its ${MANIFEST} says "${manifest?.format || 'no format'}", and this viewer reads "${FORMAT}"`);
-  const stated = manifest.entries.find((entry) => entry?.path === manifest.model && entry.role === 'model'), entry = stated && entries.get(stated.path);
-  if (!entry) refuse('UXML_PACKAGE_NO_MODEL', 'the model that its manifest names is not in it');
+  const entries = directoryOf(bytes), manifestEntry = entries.get(MANIFEST), notes = []; let manifest = null;
+  if (manifestEntry) try { manifest = JSON.parse(textOf(await contentOf(bytes, manifestEntry))); } catch { notes.push(warning(`The ${MANIFEST} of the package cannot be read`)); }
+  else notes.push(warning(`The package has no ${MANIFEST}, so nothing says whether its model is complete`));
+  if (manifest && manifest.format !== FORMAT) notes.push(warning(`The package is of the form "${manifest.format || 'not stated'}". This viewer knows "${FORMAT}"`));
+  const listed = Array.isArray(manifest?.entries) ? manifest.entries.filter((one) => one && typeof one === 'object') : [], stated = listed.find((one) => one.path === manifest.model && entries.has(one.path)) || listed.find((one) => one.role === 'model' && entries.has(one.path));
+  const entry = entries.get(stated?.path) || entries.get(MODEL) || largestUxml([...entries.values()]);
+  if (!entry) refuse('UXML_PACKAGE_NO_MODEL', 'there is no UXML in it');
+  if (manifest && !stated) notes.push(warning(`The manifest names no model that is in the package. ${entry.name} was opened`));
   const model = await contentOf(bytes, entry), sha256 = await sha256Of(model);
-  if (sha256 && sha256 !== stated.sha256) refuse('UXML_PACKAGE_MODEL_CHANGED', 'the model in it is not the one its manifest was made for (SHA-256 differs)');
-  const others = manifest.entries.filter((one) => one !== stated).map((one) => one?.label || one?.path);
-  return { text: textOf(model), notes: others.length ? [{ severity: 'info', code: 'UXML_PACKAGE_HOLDS_MORE', message: `Also in this package, not opened here and not in what is saved here: ${others.join('; ')}` }] : [] };
+  if (sha256 && stated?.sha256 && sha256 !== stated.sha256) notes.push(warning('The model was changed after the manifest of the package was made (SHA-256 differs)'));
+  const labels = new Map(listed.map((one) => [one.path, one.label])), others = [...entries.keys()].filter((name) => name !== MANIFEST && name !== entry.name && !name.endsWith('/')).map((name) => labels.get(name) || name);
+  if (others.length) notes.push({ severity: 'info', code: 'UXML_PACKAGE_HOLDS_MORE', message: `Also in this package, not opened here and not in what is saved here: ${others.join('; ')}` });
+  return { text: textOf(model), notes };
 }
+function largestUxml(entries) { return entries.filter(({ name }) => /\.uxml$/i.test(name)).sort((a, b) => b.size - a.size)[0]; }
 
 // The list at the end of a ZIP says where each file starts. A comment can follow it.
 function directoryOf(bytes) {
@@ -113,8 +120,11 @@ function joined(chunks) {
   return all;
 }
 
+// UTF-8, or UTF-16 with its mark at the start, or else the code page of an older PC.
 function textOf(bytes) {
-  try { return new TextDecoder('utf-8', { fatal: true }).decode(bytes); } catch { return refuse('UXML_PACKAGE_NOT_TEXT', 'what it holds is not UTF-8 text'); }
+  if (bytes[0] === 0xff && bytes[1] === 0xfe) return new TextDecoder('utf-16le').decode(bytes);
+  if (bytes[0] === 0xfe && bytes[1] === 0xff) return new TextDecoder('utf-16be').decode(bytes);
+  try { return new TextDecoder('utf-8', { fatal: true }).decode(bytes); } catch { return new TextDecoder('windows-1252').decode(bytes); }
 }
 
 async function sha256Of(bytes) {

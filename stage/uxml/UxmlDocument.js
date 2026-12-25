@@ -102,7 +102,7 @@ export function sourceModelOf(doc) {
   return { schema: 'RvmStageModel.v1', source: source.model, hierarchy: { rootId: source.rootId, nodes }, primitives: [], components: [], diagnostics: { messages: [] } };
 }
 
-// Checks a document that came from a file. Header faults throw with the contract's own code.
+// Checks a document that came from a file. UxmlReading.js has mended its header, so nothing here throws.
 export function checkUxmlDocument(doc) {
   const axes = readAxes(doc), notes = axes.warning ? [axes.warning] : [];
   if (!doc.segments.length && !doc.supports.length) notes.push('UXML_HAS_NO_ROUTE: the file holds no segments and no supports');

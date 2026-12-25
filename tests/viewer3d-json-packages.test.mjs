@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { gunzipSync, gzipSync, inflateRawSync } from 'node:zlib';
-import { serializeUxml, parseUxml } from '../stage/uxml/UxmlFile.js';
+import { crc32, gunzipSync, gzipSync, inflateRawSync } from 'node:zlib';
+import { serializeUxml } from '../stage/uxml/UxmlFile.js';
 import { openUxmlText } from '../stage/uxml/UxmlPipeline.js';
 import { fileStem, gzipUxml, packUxml, readUxmlBytes } from '../stage/uxml/UxmlPackage.js';
 
@@ -37,22 +37,15 @@ test('a package of SteelSections opens: its steel, a note of what else it holds,
   assert.equal(stageModel.primitives.length, 3);
   const beam = stageModel.hierarchy.nodes.find((node) => node.name === 'G').attributes;
   assert.deepEqual([beam['STEEL-SECTION'], beam.MATERIAL, beam['STEEL-MASS-KG-PER-M']].map(String), ['S', 'S355', '10']);
-  assert.ok(uxmlNotes.some(({ message }) => /thin round bars/.test(message)) && uxmlNotes.some(({ message }) => /Not drawn: connections/.test(message)));
+  assert.ok(uxmlNotes.some(({ message }) => /thin round bars/.test(message)) && uxmlNotes.some(({ message }) => /Not drawn: .*connections/.test(message)));
   assert.equal(serializeUxml(uxml), text);
-});
-
-test('steel in a left-handed system is refused, as is a version that is not known', async () => {
-  const { text } = await readUxmlBytes(PACKAGE);
-  assert.throws(() => openUxmlText(text.replace('RIGHT_HANDED', 'LEFT_HANDED'), { fileName: 'x' }), /AXES_VERSION_UNKNOWN/);
-  assert.throws(() => parseUxml(text.replace('topology-v2.1', 'topology-v3')), /UXML_VERSION_NOT_SUPPORTED/);
 });
 
 test('a damaged package is refused with the reason', async () => {
   const packed = await packUxml(TEXT), change = (offset, value) => { const bytes = packed.slice(); bytes[offset] = value; return bytes; };
   await refused(packed.slice(0, 200), /end of the package is missing/);
   await refused(change(at(packed, 'model.uxml') + 14, 0xff), /damaged/);
-  await refused(change(packed.length - 22 - 56 - 59 + 8, 1), /password/); // The list has 59 bytes for the manifest and 56 for the model.
-  await refused(Buffer.from(packed).toString('latin1').replaceAll('manifest.json', 'manifesto.jsn').split('').map((c) => c.charCodeAt(0)), /without a manifest.json/);
+  await refused(change(packed.length - 22 - 56 + 8, 1), /password/); // The list ends with 56 bytes for the model.
 });
 
 test('a package whose list states a smaller size than it unpacks to is refused', async () => {
@@ -65,3 +58,26 @@ test('a package whose list states a smaller size than it unpacks to is refused',
 test('.uxml.gz counts as one extension', () => {
   assert.deepEqual(['a.b.uxml.gz', 'a.uxmlz', 'a.uxmlgz', 'a.uxml', 'a.UXML.GZ', 'a'].map(fileStem), ['a.b', 'a', 'a', 'a', 'a', 'a']);
 });
+
+test('a package of another version, without a manifest, or with a changed model opens with a warning', async () => {
+  const packed = await packUxml(TEXT), warned = async (bytes, words) => { const { text, notes } = await readUxmlBytes(bytes); assert.equal(text, TEXT); assert.deepEqual(notes.filter(({ severity }) => severity === 'warning').map(({ code }) => code), ['UXML_READ_ANYWAY']); assert.match(notes[0].message, words); };
+  const bare = Buffer.from(packed); for (let i = at(bare, 'manifest.json'); i >= 0; i = bare.indexOf('manifest.json')) bare.write('anything.json', i);
+  await warned(bare, /no manifest.json/);
+  await warned(stored({ 'manifest.json': JSON.stringify({ format: 'steel-sections/uxmlz-v2', model: 'model.uxml', entries: [{ path: 'model.uxml', role: 'model' }] }), 'model.uxml': TEXT }), /uxmlz-v2/);
+  await warned(stored({ 'manifest.json': JSON.stringify({ format: 'steel-sections/uxmlz-v1', model: 'model.uxml', entries: [{ path: 'model.uxml', role: 'model', sha256: '0'.repeat(64) }] }), 'model.uxml': TEXT }), /SHA-256 differs/);
+  await warned(stored({ 'plant/area.uxml': TEXT }), /no manifest.json/);
+  await refused(stored({ 'readme.txt': 'hello' }), /no UXML in it/);
+});
+
+// A ZIP as other programs write it, with nothing compressed.
+function stored(files) {
+  const parts = [], list = []; let offset = 0;
+  for (const [name, text] of Object.entries(files)) {
+    const body = Buffer.from(text), local = Buffer.alloc(30), entry = Buffer.alloc(46);
+    local.writeUInt32LE(0x04034b50); local.writeUInt16LE(name.length, 26);
+    entry.writeUInt32LE(0x02014b50); entry.writeUInt32LE(crc32(body), 16); entry.writeUInt32LE(body.length, 20); entry.writeUInt32LE(body.length, 24); entry.writeUInt16LE(name.length, 28); entry.writeUInt32LE(offset, 42);
+    parts.push(local, Buffer.from(name), body); list.push(entry, Buffer.from(name)); offset += 30 + name.length + body.length;
+  }
+  const end = Buffer.alloc(22); end.writeUInt32LE(0x06054b50); end.writeUInt16LE(list.length / 2, 10); end.writeUInt32LE(offset, 16);
+  return Buffer.concat([...parts, ...list, end]);
+}
