@@ -1,4 +1,5 @@
 import { REVIEW_FILTERS, REVIEW_SEVERITIES, REVIEW_STATUSES, filterReviewItems, reviewByline, reviewCounts, reviewStatus } from '../review/ReviewItems.js';
+import { shownName } from '../review/ReviewPartNames.js';
 
 /**
  * Functionality: the Review panel: saved views and tags with their status and comments.
@@ -96,7 +97,7 @@ function itemRow(item, active, state) {
   return row;
 }
 
-function itemDetails(item, status, { reviewComment }) {
+function itemDetails(item, status, { reviewComment, model }) {
   const history = item.comments.map((comment) => `<li><span>${esc(reviewByline(comment))}</span>${comment.status ? `<em>Status set to ${REVIEW_STATUSES[comment.status]}</em>` : ''}${comment.text ? `<p>${esc(comment.text)}</p>` : ''}</li>`).join('');
   return `
     <div class="json-viewer-review-details">
@@ -105,7 +106,7 @@ function itemDetails(item, status, { reviewComment }) {
         <label>Status<select data-review-status data-review-focus="status">${options(REVIEW_STATUSES, status)}</select></label>
         ${item.kind === 'tag' ? `<label>Severity<select data-review-severity data-review-focus="severity">${options(REVIEW_SEVERITIES, item.severity)}</select></label>` : ''}
       </div>
-      ${item.refName ? `<div class="json-viewer-muted">Part: ${esc(item.refName)}${item.ref ? '' : ' (not in this model)'}</div>` : ''}
+      ${item.refName ? `<div class="json-viewer-muted">Part: ${esc(shownName(model, item.refName))}${item.ref ? '' : ' (not in this model)'}</div>` : ''}
       ${history ? `<ul class="json-viewer-review-history">${history}</ul>` : ''}
       <form data-review-comment-form>
         <label>Comment<textarea rows="2" data-review-comment data-review-focus="comment">${esc(reviewComment)}</textarea></label>

@@ -43,7 +43,7 @@ function describePart({ key, node, component, shapes }, { byId, route, mm, enric
   const size = run.map(sizeOf).find(Boolean) ?? VALUE_MODES.size.read({ sizes: new Map(), node, enriched }), size2 = legs.map((leg) => leg.meta?.sourceOutletBoreMm).find(Boolean) ?? branchLegs.map(sizeOf).find(Boolean) ?? null;
   const box = boxOf(key), point = scaled(sourcePoint(attributes.POS), mm);
   return { key, node, enriched, type, legs, branch, name: component?.name || (single ? legs[0]?.meta?.sourceName || `Shape of ${node?.name || 'the model'}` : node?.name || node?.id || ''),
-    kind: component?.semanticType || (single ? '' : attributes.TYPE || node?.kind || ''), ref: String(attributes.REF || ''),
+    kind: component?.semanticType || (single ? '' : attributes.TYPE || node?.kind || ''), ref: String(attributes.REF || attributes.UXML_NAME || ''),
     lineNo: enriched.lineNo || (branch && lineKeyForBranch(branch, enrichment)) || '', lineName: branch ? lineFor(branchNode || { name: branch }, node) : '',
     size, size2: size2 === size ? null : size2, length: run.length && type !== 'Tee / olet' ? run.reduce((sum, leg) => sum + leg.lengthMm, 0) : null, stated: node ? statedAttributes(node, byId) : {},
     centre: (box && scaled([0, 1, 2].map((axis) => (box[axis] + box[axis + 3]) / 2), mm)) || run[0]?.middle || point, point };
@@ -75,5 +75,5 @@ function routeOf(uxml, model) {
   }
   for (const item of (doc?.sources || []).flatMap((source) => source.items || [])) for (const shape of String(item.attributes?.SOURCE_SHAPE_IDS || '').split(' ')) if (shape) shapes.set(shape, legs.get(item.id) || []);
   for (const support of doc?.supports || []) { supports.set(support.name || support.id, { support }); for (const row of support.meta?.sourceRows || []) supports.set(row.sourceNodeId, { support, row }); }
-  return { legsOfNode: (node) => legs.get(sourceIdOf(node)) || [], legsOfShape: (id) => shapes.get(id) || [], supportOfNode: (node) => supports.get(sourceIdOf(node)) || supports.get(node?.name) || {} };
+  return { legsOfNode: (node) => legs.get(sourceIdOf(node)) || [], legsOfShape: (id) => shapes.get(id) || [], supportOfNode: (node) => supports.get(sourceIdOf(node)) || supports.get(node?.attributes?.UXML_NAME || node?.name) || {} };
 }

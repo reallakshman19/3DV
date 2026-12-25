@@ -1,5 +1,6 @@
 import { certainHost } from '../../vendor/uxml-axes/uxml-axes.mjs';
 import { TYPE_MAP, distance, sourcePoint } from '../export/JsonViewerUxmlGeometry.js';
+import { partNamer } from './PartNames.js';
 import { withElbows } from './PipingElbows.js';
 
 // Rebuilds the staged tree from a UXML document, so the existing shape builder can draw it.
@@ -12,8 +13,8 @@ export function stagedTreeFromUxml(uxml) {
   const items = doc.sources.flatMap((source) => source.items || []);
   const points = routePoints(doc), used = new Set();
   const roots = items.length ? treeOfItems(items.filter(stillThere(doc, points)), points, used, supportKinds(doc)) : [];
-  const added = doc.segments.filter((s) => !used.has(ownerOf(s)));
-  return [...roots, ...treeOfSegments(doc, added, points), ...(items.length ? [] : supportsOf(doc))];
+  const added = doc.segments.filter((s) => !used.has(ownerOf(s))), nameOf = partNamer([...items, ...doc.components, ...doc.supports].map((one) => one.name));
+  return [...roots, ...treeOfSegments(doc, added, points, nameOf), ...(items.length ? [] : supportsOf(doc, nameOf))];
 }
 
 // Puts what the user enriched in the tab into the document before it is saved.
@@ -128,7 +129,7 @@ function unpack(value) {
 }
 
 // Parts without a source item: made by another app, or added there.
-function treeOfSegments(doc, segments, points) {
+function treeOfSegments(doc, segments, points, nameOf) {
   const components = new Map(doc.components.map((c) => [c.id, c])), branches = new Map(), seen = new Set();
   for (const s of segments) {
     const owner = ownerOf(s); if (seen.has(owner)) continue; seen.add(owner);
@@ -139,13 +140,14 @@ function treeOfSegments(doc, segments, points) {
     for (const key of POINT_KEYS) if (row[key]) attributes[key] = row[key];
     putSizes(attributes, row);
     if (!branches.has(line)) branches.set(line, { name: line, type: 'BRANCH', attributes: { NAME: line }, children: [] });
-    branches.get(line).children.push({ name: component.name || `${type} ${s.componentId}`, type, attributes });
+    const { name, attributes: named } = nameOf(component.name || `${type} ${s.componentId}`, type, row.size);
+    branches.get(line).children.push({ name, type, attributes: { ...attributes, ...named } });
   }
   return [...branches.values()];
 }
 
-function supportsOf(doc) {
+function supportsOf(doc, nameOf) {
   const anchor = new Map(doc.anchors.map((a) => [a.id, a.point]));
-  const children = doc.supports.flatMap((s) => { const at = anchor.get(s.supportAnchorId) || s.point; if (!at) return []; let host = null; try { host = certainHost(s); } catch { host = null; } return [{ name: s.name || s.id, type: 'SUPPORT', attributes: { TYPE: 'ATTA', POS: at, SUPPORT_KIND: s.restraint?.kind || '', ...(host ? { HOST: host.componentId } : {}) } }]; });
+  const children = doc.supports.flatMap((s) => { const at = anchor.get(s.supportAnchorId) || s.point; if (!at) return []; let host = null; try { host = certainHost(s); } catch { host = null; } const { name, attributes: named } = nameOf(s.name || s.id, 'SUPPORT'); return [{ name, type: 'SUPPORT', attributes: { ...named, TYPE: 'ATTA', POS: at, SUPPORT_KIND: s.restraint?.kind || '', ...(host ? { HOST: host.componentId } : {}) } }]; });
   return children.length ? [{ name: 'Supports', type: 'BRANCH', attributes: {}, children }] : [];
 }
