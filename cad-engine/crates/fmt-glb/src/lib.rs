@@ -71,13 +71,31 @@ impl SceneImporter for GlbImporter {
             });
         }
 
+        // Do not silently substitute an empty primitive or unindexed geometry for a
+        // missing/truncated buffer. This matters particularly for multi-file glTF.
+        let invalid = |message: String| ImportError::InvalidData { format: "glb", message };
         let mut decoded_uris: Vec<Option<Vec<u8>>> = Vec::new();
         for buffer in doc.buffers() {
-            let data = match buffer.source() {
-                BufferSource::Uri(uri) if uri.starts_with("data:") => decode_data_uri(uri),
+            let decoded = match buffer.source() {
+                BufferSource::Uri(uri) if uri.starts_with("data:") => Some(
+                    decode_data_uri(uri).ok_or_else(|| invalid("invalid base64 buffer URI".into()))?
+                ),
                 _ => None,
             };
-            decoded_uris.push(data);
+            let bytes = match buffer.source() {
+                BufferSource::Bin => gltf.blob.as_deref(),
+                BufferSource::Uri(uri) => decoded.as_deref().or_else(|| input.find_companion_by_name(uri)),
+            }.ok_or_else(|| invalid(format!("missing buffer {}", buffer.index())))?;
+            if bytes.len() < buffer.length() {
+                return Err(invalid(format!("truncated buffer {}", buffer.index())));
+            }
+            decoded_uris.push(decoded);
+        }
+        for view in doc.views() {
+            let end = view.offset().checked_add(view.length());
+            if end.is_none_or(|end| end > view.buffer().length()) {
+                return Err(invalid(format!("buffer view {} exceeds declared buffer length", view.index())));
+            }
         }
 
         let mut total_triangles = 0usize;
@@ -92,9 +110,10 @@ impl SceneImporter for GlbImporter {
                         .or_else(|| input.find_companion_by_name(uri)),
                 });
 
-                let Some(pos_iter) = reader.read_positions() else {
-                    continue;
-                };
+                if !matches!(prim.mode(), PrimMode::Triangles | PrimMode::TriangleStrip | PrimMode::TriangleFan) {
+                    return Err(invalid("non-triangle primitive is unsupported by this CAD importer".into()));
+                }
+                let pos_iter = reader.read_positions().ok_or_else(|| invalid("unreadable POSITION accessor".into()))?;
                 let positions: Vec<[f64; 3]> = pos_iter
                     .map(|p| [p[0] as f64, p[1] as f64, p[2] as f64])
                     .collect();
@@ -109,8 +128,15 @@ impl SceneImporter for GlbImporter {
 
                 let raw_indices: Vec<u32> = match reader.read_indices() {
                     Some(idx) => idx.into_u32().collect(),
+                    None if prim.indices().is_some() => return Err(invalid("unreadable index accessor".into())),
                     None => (0..positions.len() as u32).collect(),
                 };
+                if positions.iter().flatten().any(|v| !v.is_finite())
+                    || raw_indices.iter().any(|&i| i as usize >= positions.len())
+                    || (prim.mode() == PrimMode::Triangles && raw_indices.len() % 3 != 0)
+                {
+                    return Err(invalid("invalid vertex positions or triangle indices".into()));
+                }
 
                 let indices = match prim.mode() {
                     PrimMode::Triangles => raw_indices,
@@ -170,7 +196,9 @@ impl SceneImporter for GlbImporter {
             let parent_idx = node.index() as u32;
             for child in node.children() {
                 if child.index() < node_count {
-                    parent_map[child.index()] = Some(parent_idx);
+                    if parent_map[child.index()].replace(parent_idx).is_some() {
+                        return Err(invalid("node has multiple parents".into()));
+                    }
                 }
             }
         }

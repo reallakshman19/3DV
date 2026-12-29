@@ -1,0 +1,39 @@
+name: Rust CAD engine
+on:
+  pull_request:
+    paths:
+      - 'cad-engine/**'
+      - 'rust-viewer/**'
+      - 'main-rhbg-fitguard.js'
+      - 'stage/ui/JsonViewer*'
+      - 'tabs/viewer3d-json-tab-renderer.js'
+      - 'tests/rust-cad*'
+      - '.github/workflows/rust-cad-check.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  cad-engine:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Native Rust tests and locked WASM compilation
+        working-directory: cad-engine
+        run: |
+          rustup target add wasm32-unknown-unknown
+          cargo test --workspace --locked
+          cargo build --locked -p engine-wasm --profile wasm-release --target wasm32-unknown-unknown
+      - name: Shipped WASM regression and static integration
+        run: npm test
+      - name: Install pinned browser dependencies
+        run: |
+          npm install --prefix "$RUNNER_TEMP/viewer-browser" --no-save playwright@1.56.1 three@0.160.1
+          "$RUNNER_TEMP/viewer-browser/node_modules/.bin/playwright" install --with-deps chromium
+      - name: Rust and Stage shared-canvas regression
+        run: |
+          export NODE_PATH="$RUNNER_TEMP/viewer-browser/node_modules"
+          export THREE_PACKAGE_ROOT="$RUNNER_TEMP/viewer-browser/node_modules/three"
+          node tests/rust-cad-browser.mjs

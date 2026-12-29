@@ -5,7 +5,7 @@ FEATURES="${1:-glb,rvm,fbx,panic-hook}"
 OUT_DIR="${2:-../rust-viewer/wasm}"
 
 echo "Building engine-wasm (features: ${FEATURES})..."
-RUSTFLAGS="-C target-feature=+simd128" cargo build -p engine-wasm \
+RUSTFLAGS="-C target-feature=+simd128" cargo build --locked -p engine-wasm \
   --no-default-features \
   --features "${FEATURES}" \
   --profile wasm-release \
@@ -19,6 +19,11 @@ if [ -z "${WB}" ]; then
   exit 1
 fi
 
+EXPECTED_WB="$(awk '/^name = "wasm-bindgen"$/ { getline; gsub(/"/, "", $3); print $3; exit }' Cargo.lock)"
+if [ "$("$WB" --version)" != "wasm-bindgen ${EXPECTED_WB}" ]; then
+  echo "Error: Cargo.lock requires wasm-bindgen CLI ${EXPECTED_WB}" >&2
+  exit 1
+fi
 echo "Running wasm-bindgen (${WB})..."
 "${WB}" target/wasm32-unknown-unknown/wasm-release/engine_wasm.wasm \
   --out-dir "${OUT_DIR}" \

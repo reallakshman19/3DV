@@ -1,11 +1,24 @@
 import * as THREE from 'three';
 import { RuntimeEvents } from '../contracts/runtime-events.js';
 import { on } from '../core/event-bus.js';
+import { isTyping, shortcutAction } from '../stage/ui/JsonViewerShortcuts.js';
 import { RustThreeRenderer } from './RustThreeRenderer.js';
 
 const attachedShells = new WeakSet();
 const RUST_PRIMARY_EXTS = /\.(glb|gltf|fbx|rvm)$/i;
 const RUST_ONLY_EXTS = /\.(glb|gltf|fbx)$/i;
+const STAGE_OPEN_ACTIONS = new Set(['open-stage-json', 'open-rvm', 'load-sample']);
+const SHARED_ACTIONS = new Set(['toggle-left-panel', 'toggle-right-panel']);
+const RUST_ACTIONS = new Set([
+  'tool-select', 'tool-orbit', 'tool-pan', 'fit', 'reset', 'fit-selection',
+  'view-iso', 'view-top', 'view-front', 'view-side', 'view-ne', 'view-nw', 'view-sw',
+  'view-prev', 'view-next', 'toggle-ortho', 'explode-reset', 'explode-factor',
+  'clear-selection', 'hide-selection', 'unhide-selection', 'show-all', 'isolate-selection',
+  'see-through', 'export-snapshot', 'tree-fold-all', 'tree-unfold-all', 'multi-select-all',
+  'multi-select-clear', 'multi-select-fit', 'multi-select-hide', 'multi-select-show',
+  'show-diagnostics', 'right-diagnostics', 'right-properties',
+]);
+const allowedAction = (a) => STAGE_OPEN_ACTIONS.has(a) || SHARED_ACTIONS.has(a) || RUST_ACTIONS.has(a);
 const COMPANION_EXTS = /\.(att|attr|txt|bin)$/i;
 
 const AXIS_DEFS = [
@@ -35,11 +48,10 @@ export function installRustCadViewerBridge() {
 
 function attachToShell(shell) {
   if (!shell || attachedShells.has(shell)) return;
-  attachedShells.add(shell);
-
   const toolbar = shell.querySelector('.json-viewer-toolbar');
   const canvasHost = shell.querySelector('.json-viewer-canvas-host');
   if (!toolbar || !canvasHost) return;
+  attachedShells.add(shell);
 
   const state = createBridgeState(shell, canvasHost);
   injectToolbarControls(toolbar, state);
@@ -71,7 +83,12 @@ function createBridgeState(shell, canvasHost) {
     renderer: null,
     worker: null,
     reqSeq: 0,
-    activeRequestId: 0,
+    loadGeneration: 0,
+    propertyGeneration: 0,
+    loading: false,
+    pendingRequests: new Set(),
+    disabledControls: new Map(),
+    hiddenStageElements: new Map(),
     packed: null,
     sourceName: '',
     nodeById: new Map(),
@@ -134,7 +151,7 @@ function wireEvents(state) {
         e.preventDefault();
         e.stopImmediatePropagation();
         openRustFiles(state, files);
-      } else if (state.rustActive && files.length) {
+      } else if ((state.rustActive || state.loading) && files.length) {
         deactivateRustMode(state);
       }
     },
@@ -149,10 +166,17 @@ function wireEvents(state) {
       if (!btn) return;
       const action = btn.dataset.action;
       if (action === 'load-sample') {
-        if (state.rustActive) deactivateRustMode(state);
+        if (state.rustActive || state.loading) deactivateRustMode(state);
         return;
       }
       if (!state.rustActive) return;
+      if (STAGE_OPEN_ACTIONS.has(action) || SHARED_ACTIONS.has(action)) return;
+      if (!allowedAction(action)) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        setStatus(state, 'This command requires a Stage/UXML model.');
+        return;
+      }
 
       const handled = handleRustAction(state, action, e);
       if (handled) {
@@ -167,7 +191,7 @@ function wireEvents(state) {
     input.addEventListener(
       'change',
       () => {
-        if (state.rustActive) deactivateRustMode(state);
+        if (state.rustActive || state.loading) deactivateRustMode(state);
       },
       true
     );
@@ -190,7 +214,7 @@ function wireEvents(state) {
         return;
       }
       const filterChip = e.target?.closest?.('[data-component-filter]');
-      if (filterChip) {
+      if (filterChip && filterChip.dataset.componentFilter !== 'tagged') {
         e.preventDefault();
         e.stopImmediatePropagation();
         state.filterMode = filterChip.dataset.componentFilter || 'all';
@@ -218,6 +242,26 @@ function wireEvents(state) {
     true
   );
 
+  const onKeyDown = (event) => {
+    if (!state.rustActive || isTyping(event.target)) return;
+    if (event.key === 'Escape' && !document.querySelector('dialog[open], .json-viewer-modal-dialog')) {
+      handleRustAction(state, 'clear-selection', event);
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      return;
+    }
+    const action = shortcutAction(event);
+    if (action) {
+      if (RUST_ACTIONS.has(action)) handleRustAction(state, action, event);
+      event.preventDefault();
+      event.stopImmediatePropagation();
+    }
+  };
+  document.addEventListener('keydown', onKeyDown, true);
+  shell.addEventListener('rust-cad-dispose', () => {
+    document.removeEventListener('keydown', onKeyDown, true);
+    deactivateRustMode(state, false);
+  }, { once: true });
 }
 
 function wireRustTreeEvents(state, rustHierarchyList) {
@@ -265,7 +309,7 @@ function wireRustTreeEvents(state, rustHierarchyList) {
 }
 
 function handleRustAction(state, action, event) {
-  const r = state.renderer;
+  const { shell, renderer: r } = state;
   if (!r) return false;
 
   if (action === 'tool-select' || action === 'tool-orbit' || action === 'tool-pan') {
@@ -305,6 +349,7 @@ function handleRustAction(state, action, event) {
     state.projectionMode =
       state.projectionMode === 'orthographic' ? 'perspective' : 'orthographic';
     r.setProjection(state.projectionMode);
+    shell.querySelector('[data-action="toggle-ortho"]')?.classList.toggle('is-active', state.projectionMode === 'orthographic');
     setStatus(state, `Projection: ${state.projectionMode}`);
     return true;
   }
@@ -449,70 +494,108 @@ function runWorkerRequest(state, payload, transfer = []) {
       cleanup();
       reject(new Error(e.message || 'CAD engine worker failed'));
     };
+    const cancel = () => { cleanup(); reject(new Error('CAD request cancelled')); };
+    state.pendingRequests.add(cancel);
     const cleanup = () => {
+      state.pendingRequests.delete(cancel);
       worker.removeEventListener('message', onMessage);
       worker.removeEventListener('error', onError);
     };
     worker.addEventListener('message', onMessage);
     worker.addEventListener('error', onError);
-    worker.postMessage({ ...payload, requestId }, transfer);
+    try { worker.postMessage({ ...payload, requestId }, transfer); } catch (err) { cleanup(); reject(err); }
   });
 }
 
+function terminateWorker(state) {
+  for (const cancel of [...state.pendingRequests]) cancel();
+  state.worker?.terminate();
+  state.worker = null;
+}
+
 async function openRustFiles(state, files) {
-  const primary =
-    files.find((f) => RUST_PRIMARY_EXTS.test(f.name)) ||
-    files.find((f) => !COMPANION_EXTS.test(f.name)) ||
-    files[0];
-  if (!primary) return;
-
-  const companions = files.filter((f) => f !== primary);
-  setProgress(state, 20, `Rust WASM: decoding ${primary.name}...`);
-
+  const generation = ++state.loadGeneration;
+  ++state.propertyGeneration;
+  terminateWorker(state);
+  state.loading = true;
+  const primaries = files.filter((f) => RUST_PRIMARY_EXTS.test(f.name));
+  const primary = primaries[0];
+  const current = () => generation === state.loadGeneration && state.shell.isConnected;
   try {
-    const primaryBuffer = await primary.arrayBuffer();
-    const companionBuffers = await Promise.all(
-      companions.map(async (f) => ({ name: f.name, buffer: await f.arrayBuffer() }))
-    );
-
-    const requestId = state.reqSeq + 1;
-    state.activeRequestId = requestId;
-
-    const transfer = [primaryBuffer, ...companionBuffers.map((c) => c.buffer)];
-    const result = await runWorkerRequest(
-      state,
-      {
-        type: 'load',
-        primaryName: primary.name,
-        primaryBuffer,
-        companions: companionBuffers,
-        options: {
-          tessellation_tolerance: 0.005,
-          recenter_to_origin: true,
-          include_obstructions: true,
-          include_insulation: true,
-        },
-      },
-      transfer
-    );
-
-    if (state.activeRequestId > result.requestId) return;
-
+    if (primaries.length !== 1) throw new Error('Select one GLB, glTF, FBX or RVM model with its companion files.');
+    const companions = files.filter((f) => f !== primary);
+    if (companions.some((f) => !COMPANION_EXTS.test(f.name))) throw new Error('Unsupported companion file.');
+    setProgress(state, 20, `Rust WASM: decoding ${primary.name}...`);
+    const [primaryBuffer, companionBuffers] = await Promise.all([
+      primary.arrayBuffer(),
+      Promise.all(companions.map(async (f) => ({ name: f.name, buffer: await f.arrayBuffer() }))),
+    ]);
+    if (!current()) return;
+    const result = await runWorkerRequest(state, {
+      type: 'load', primaryName: primary.name, primaryBuffer, companions: companionBuffers,
+      options: { tessellation_tolerance: 0.005, recenter_to_origin: true, include_obstructions: true, include_insulation: true },
+    }, [primaryBuffer, ...companionBuffers.map((c) => c.buffer)]);
+    if (!current()) return;
     activateRustMode(state, primary.name, result);
   } catch (err) {
-    setProgress(state, 0, '');
-    activateRustError(state, primary.name, err);
+    if (!current()) return;
+    // Never present a failed import (or stale Stage data) as the requested model.
+    deactivateRustMode(state);
+    setStatus(state, `Rust CAD error: ${err?.message || err}`);
+  } finally {
+    if (current()) {
+      state.loading = false;
+      setProgress(state, 0, '');
+    }
+  }
+}
+
+function setRustControls(state, active) {
+  if (active) {
+    for (const control of state.shell.querySelectorAll('button[data-action],select,input[data-action]')) {
+      const action = control.dataset.action;
+      if (allowedAction(action) || control === state.rustInput) continue;
+      if (!state.disabledControls.has(control)) state.disabledControls.set(control, control.disabled);
+      control.disabled = true;
+    }
+    const tagged = state.shell.querySelector('[data-component-filter="tagged"]');
+    if (tagged && !state.disabledControls.has(tagged)) {
+      state.disabledControls.set(tagged, tagged.disabled); tagged.disabled = true;
+    }
+    for (const el of state.shell.querySelectorAll('.json-viewer-hidden-list,.json-viewer-color-legend,.json-viewer-enrichment-panel,.json-viewer-measure-readout,.json-viewer-bottom-drawer,.json-viewer-status-chip')) {
+      if (el.matches('.json-viewer-status-chip') && !/^(clip:|tags:)/.test(el.textContent)) continue;
+      if (!state.hiddenStageElements.has(el)) state.hiddenStageElements.set(el, el.hidden);
+      el.hidden = true;
+    }
+  } else {
+    for (const [control, disabled] of state.disabledControls) control.disabled = disabled;
+    state.disabledControls.clear();
+    for (const [el, hidden] of state.hiddenStageElements) el.hidden = hidden;
+    state.hiddenStageElements.clear();
   }
 }
 
 function activateRustMode(state, sourceName, packed) {
   state.rustActive = true;
+  state.shell.dataset.rustCadActive = 'true';
   state.sourceName = sourceName;
   state.packed = packed;
   state.selectedNodeIds.clear();
   state.hiddenNodeIds.clear();
   state.seeThrough = false;
   state.foldedNodes.clear();
+  state.activeTool = 'select';
+  state.filterMode = 'all';
+  state.projectionMode = 'perspective';
+  state.explodeAxis = 'radial';
+  if (state.explodeSlider) state.explodeSlider.value = '0';
+  if (state.treeFilterInput) state.treeFilterInput.value = '';
+  state.shell.querySelectorAll('[data-component-filter]').forEach(b => b.classList.toggle('is-active', b.dataset.componentFilter === 'all'));
+  state.explodeAxisGroup?.querySelectorAll('button').forEach(b => b.classList.toggle('is-active', b.dataset.explodeAxis === 'radial'));
+  state.shell.querySelector('[data-action="see-through"]')?.classList.remove('is-active');
+  state.shell.querySelector('[data-action="toggle-ortho"]')?.classList.remove('is-active');
+  setRustControls(state, true);
+  activateRightTab(state, 'properties');
 
   buildNodeIndex(state, packed.nodes || []);
   for (const [pid, kids] of state.childrenByParent.entries()) {
@@ -564,6 +647,7 @@ function activateRustMode(state, sourceName, packed) {
     state.canvasMessage.textContent = '';
     state.canvasMessage.hidden = true;
   }
+  state.renderer.setProjection(state.projectionMode);
   state.renderer.setToolMode(state.activeTool);
   state.renderer.loadPackedScene(packed);
   updateToolButtons(state);
@@ -582,29 +666,16 @@ function activateRustMode(state, sourceName, packed) {
   state.rustButton?.classList.add('is-primary');
 }
 
-function activateRustError(state, fileName, err) {
-  state.rustActive = true;
-  state.sourceName = fileName;
-  setStatus(state, `Rust CAD error: ${err?.message || err}`);
-  activateRightTab(state, 'diagnostics');
-  if (state.diagnosticsPanel) {
-    state.diagnosticsPanel.replaceChildren();
-    const h = document.createElement('h2');
-    h.className = 'json-viewer-panel-title';
-    h.textContent = 'Rust CAD Engine Diagnostics';
-    const ul = document.createElement('ul');
-    ul.className = 'json-viewer-diagnostics-list';
-    const li = document.createElement('li');
-    li.className = 'is-error';
-    li.textContent = `${fileName}: ${err?.message || err}`;
-    ul.appendChild(li);
-    state.diagnosticsPanel.append(h, ul);
-  }
-}
-
-function deactivateRustMode(state) {
-  if (!state.rustActive) return;
+function deactivateRustMode(state, restore = true) {
+  const wasActive = state.rustActive;
+  ++state.loadGeneration;
+  ++state.propertyGeneration;
+  state.loading = false;
+  terminateWorker(state);
+  setProgress(state, 0, '');
+  if (!wasActive) return;
   state.rustActive = false;
+  delete state.shell.dataset.rustCadActive;
   state.packed = null;
   state.selectedNodeIds.clear();
   state.hiddenNodeIds.clear();
@@ -618,13 +689,10 @@ function deactivateRustMode(state) {
     state.stageHierarchyList.classList.add('json-viewer-hierarchy-list');
     state.stageHierarchyList.hidden = false;
   }
-  if (state.renderer) {
-    state.renderer.dispose();
-    state.renderer = null;
-  }
-  if (state.worker) {
-    state.worker.postMessage({ type: 'dispose' });
-  }
+  state.renderer?.dispose();
+  state.renderer = null;
+  setRustControls(state, false);
+  if (restore && state.shell.isConnected) state.shell.dispatchEvent(new Event('rust-cad-mode-ended'));
 }
 
 function buildNodeIndex(state, nodes) {
@@ -640,9 +708,12 @@ function buildNodeIndex(state, nodes) {
 
 function collectSubtreeIds(state, rootId) {
   const out = [];
+  const visited = new Set();
   const stack = [rootId];
   while (stack.length) {
     const id = stack.pop();
+    if (visited.has(id)) continue;
+    visited.add(id);
     out.push(id);
     for (const child of state.childrenByParent.get(id) || []) {
       stack.push(child.id);
@@ -676,7 +747,10 @@ function selectNode(state, nid, additive, fit) {
 }
 
 async function applySelectionToScene(state, focusId, fit = false) {
-  state.renderer?.setSelection(state.selectedNodeIds);
+  const generation = ++state.propertyGeneration;
+  const selected = new Set();
+  for (const id of state.selectedNodeIds) for (const child of collectSubtreeIds(state, id)) selected.add(child);
+  state.renderer?.setSelection(selected);
   if (fit && focusId !== null) state.renderer?.fitSelection();
   renderRustTree(state);
   updateStatusChips(state);
@@ -691,15 +765,16 @@ async function applySelectionToScene(state, focusId, fit = false) {
   }
 
   const node = state.nodeById.get(primaryId) || null;
+  if (state.loading) { renderRustProperties(state, node, []); return; }
   try {
     const res = await runWorkerRequest(state, {
       type: 'get-properties',
       nodeId: primaryId,
     });
-    if (!state.rustActive) return;
+    if (!state.rustActive || generation !== state.propertyGeneration) return;
     renderRustProperties(state, node, res.properties || []);
   } catch {
-    renderRustProperties(state, node, []);
+    if (state.rustActive && generation === state.propertyGeneration) renderRustProperties(state, node, []);
   }
 }
 
@@ -723,16 +798,15 @@ function renderRustTree(state) {
       rows.push({ node: n, depth: 0, hasKids: false });
     }
   } else {
-    const walk = (parentId, depth) => {
-      for (const n of state.childrenByParent.get(parentId) || []) {
-        const kids = state.childrenByParent.get(n.id) || [];
-        rows.push({ node: n, depth, hasKids: kids.length > 0 });
-        if (kids.length > 0 && !state.foldedNodes.has(n.id)) {
-          walk(n.id, depth + 1);
-        }
+    const stack = [...(state.childrenByParent.get(null) || [])].reverse().map(node => ({ node, depth: 0 }));
+    while (stack.length) {
+      const { node, depth } = stack.pop();
+      const kids = state.childrenByParent.get(node.id) || [];
+      rows.push({ node, depth, hasKids: kids.length > 0 });
+      if (!state.foldedNodes.has(node.id)) {
+        for (let i = kids.length - 1; i >= 0; i--) stack.push({ node: kids[i], depth: depth + 1 });
       }
-    };
-    walk(null, 0);
+    }
   }
 
   const limit = 2000;
@@ -904,8 +978,8 @@ function renderRustSummaryAndDiagnostics(state) {
     ul.className = 'json-viewer-diagnostics-list';
     for (const line of [
       `Engine formats active: ${formats.join(', ')}`,
-      `Recentering: f64 world origin [${origin.map((v) => Number(v).toFixed(2)).join(', ')}] m`,
-      `GPU chunks transferred zero-copy: ${state.packed?.chunks?.length ?? 0}`,
+      `Recentering: f64 world origin [${Array.from(origin, (v) => Number(v).toFixed(2)).join(', ')}] m`,
+      `GPU chunks transferred from worker: ${state.packed?.chunks?.length ?? 0}`,
     ]) {
       const li = document.createElement('li');
       li.className = 'is-info';
@@ -922,7 +996,7 @@ function renderRustSummaryAndDiagnostics(state) {
     title.textContent = 'Rust Engine Diagnostics';
     const msg = document.createElement('div');
     msg.className = 'json-viewer-empty-state';
-    msg.textContent = `Loaded ${state.sourceName} via WASM (${s.source_format || 'cad'}) with 0 errors.`;
+    msg.textContent = `Loaded ${state.sourceName} via WASM (${s.source_format || 'cad'}) Geometry-only preview; not a Stage/UXML model. Textures, animation and unsupported format features are not certified.`;
     state.diagnosticsPanel.append(title, msg);
   }
 }
@@ -1062,8 +1136,9 @@ function updateHoverChip(state, pt) {
   const chips = [...state.shell.querySelectorAll('.json-viewer-status-strip .json-viewer-status-chip')];
   const xyzChip = chips.find((c) => c.textContent.startsWith('XYZ:'));
   if (!xyzChip) return;
+  const origin = state.packed?.worldOrigin || [0, 0, 0];
   xyzChip.textContent = pt
-    ? `XYZ: ${pt.x.toFixed(2)}, ${pt.y.toFixed(2)}, ${pt.z.toFixed(2)}`
+    ? `XYZ: ${(pt.x + origin[0]).toFixed(2)}, ${(pt.y + origin[1]).toFixed(2)}, ${(pt.z + origin[2]).toFixed(2)}`
     : 'XYZ: —';
 }
 

@@ -32,16 +32,6 @@ export class RustThreeRenderer {
     this.projectionMode = 'perspective';
     this.camera = this.perspCamera;
 
-    const existing = canvasHost.querySelector('.json-viewer-webgl-canvas');
-    if (existing && !existing.dataset.rustCadCanvas) {
-      existing.classList.remove('json-viewer-webgl-canvas');
-      existing.dataset.rustPausedStageCanvas = 'true';
-      existing.style.display = 'none';
-      this.pausedStageCanvas = existing;
-    } else if (existing) {
-      existing.remove();
-    }
-
     this.renderer = new THREE.WebGLRenderer({
       antialias: true,
       alpha: false,
@@ -53,6 +43,16 @@ export class RustThreeRenderer {
     this.renderer.toneMappingExposure = 1.05;
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     this.renderer.setSize(width, height, false);
+    const existing = canvasHost.querySelector('.json-viewer-webgl-canvas');
+    if (existing && !existing.dataset.rustCadCanvas) {
+      existing.classList.remove('json-viewer-webgl-canvas');
+      existing.dataset.rustPausedStageCanvas = 'true';
+      existing.style.display = 'none';
+      this.pausedStageCanvas = existing;
+    } else if (existing) {
+      existing.remove();
+    }
+
     this.renderer.domElement.className = 'json-viewer-webgl-canvas';
     this.renderer.domElement.dataset.rustCadCanvas = 'true';
     canvasHost.appendChild(this.renderer.domElement);
@@ -74,7 +74,7 @@ export class RustThreeRenderer {
     this.chunkGeometries = [];
     this.baseMaterials = [];
     this.faintMaterials = [];
-    this.highlightMaterials = new WeakMap();
+    this.highlightMaterials = new Map();
     this.defaultMaterial = new THREE.MeshStandardMaterial({
       color: 0x94a3b8,
       metalness: 0.15,
@@ -199,7 +199,10 @@ export class RustThreeRenderer {
 
       const mesh = new THREE.Mesh(geo, baseMat);
       mat4.fromArray(inst.world_matrix);
-      mat4.decompose(mesh.position, mesh.quaternion, mesh.scale);
+      // A composed CAD transform may include shear; decomposing into TRS loses it.
+      mesh.matrixAutoUpdate = false;
+      mesh.matrix.copy(mat4);
+      mesh.position.setFromMatrixPosition(mat4);
       mesh.updateMatrixWorld(true);
 
       const meshBox = new THREE.Box3().setFromObject(mesh);
@@ -230,6 +233,8 @@ export class RustThreeRenderer {
     this.hiddenNodeIds.clear();
     this.seeThroughActive = false;
     this.explodeFactor = 0;
+    this.controls.history = [];
+    this.controls.historyIndex = -1;
 
     this.fitAll('iso');
   }
@@ -362,6 +367,7 @@ export class RustThreeRenderer {
             .addScaledVector(dir.normalize(), this.explodeFactor * 0.01 * scale);
         }
       }
+      mesh.matrix.setPosition(mesh.position);
       mesh.updateMatrixWorld(true);
     }
     this._rebuildSelectionBoxes();
@@ -427,6 +433,7 @@ export class RustThreeRenderer {
     this.defaultMaterial.dispose();
     this.faintDefaultMaterial.dispose();
     this.renderer.dispose();
+    this.renderer.forceContextLoss();
     this.renderer.domElement.remove();
     if (this.pausedStageCanvas && this.pausedStageCanvas.isConnected) {
       delete this.pausedStageCanvas.dataset.rustPausedStageCanvas;
@@ -483,13 +490,13 @@ export class RustThreeRenderer {
       if (box.isEmpty()) continue;
       const size = box.getSize(new THREE.Vector3());
       const center = box.getCenter(new THREE.Vector3());
-      const edges = new THREE.EdgesGeometry(
-        new THREE.BoxGeometry(
+      const outlineBox = new THREE.BoxGeometry(
           Math.max(size.x, 1e-4),
           Math.max(size.y, 1e-4),
           Math.max(size.z, 1e-4)
-        )
       );
+      const edges = new THREE.EdgesGeometry(outlineBox);
+      outlineBox.dispose();
       const wire = new THREE.LineSegments(
         edges,
         new THREE.LineBasicMaterial({ color: SELECTED_COLOR, depthTest: false })
@@ -515,7 +522,8 @@ export class RustThreeRenderer {
     this.chunkGeometries = [];
     this.baseMaterials = [];
     this.faintMaterials = [];
-    this.highlightMaterials = new WeakMap();
+    for (const m of this.highlightMaterials.values()) m.dispose();
+    this.highlightMaterials.clear();
     this.meshesByNode.clear();
     this.allMeshes = [];
   }
@@ -671,6 +679,11 @@ export class RustThreeRenderer {
         return;
       }
 
+      if (e.target !== canvas) {
+        if (this._hoverCoords) this.callbacks.onHover?.(null);
+        this._hoverCoords = null;
+        return;
+      }
       this._hoverCoords = { x: e.clientX, y: e.clientY };
       if (!this._hoverRaf) {
         this._hoverRaf = true;
@@ -689,7 +702,7 @@ export class RustThreeRenderer {
         this._recordHistory();
       }
       if (
-        e.button === 0 &&
+        hadPtr && this.controls.action === 'select' && e.type !== 'pointercancel' && e.button === 0 &&
         !this.controls.moved &&
         Math.hypot(e.clientX - this.controls.startX, e.clientY - this.controls.startY) <= 5
       ) {
@@ -697,7 +710,7 @@ export class RustThreeRenderer {
         const nodeId = hit?.object?.userData?.nodeId ?? null;
         this.callbacks.onSelect?.(nodeId, e.ctrlKey || e.metaKey || e.shiftKey);
       }
-      this.controls.moved = false;
+      if (hadPtr) this.controls.moved = false;
     };
 
     this._onWheel = (e) => {

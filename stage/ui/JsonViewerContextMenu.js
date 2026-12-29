@@ -26,6 +26,7 @@ export function attachJsonViewerContextMenu(handles, state, api, runAction) {
     start = event.button === 2 && event.target.matches('.json-viewer-webgl-canvas') ? { x: event.clientX, y: event.clientY } : null;
   };
   const onUp = (event) => {
+    if (handles.shell.dataset.rustCadActive) return;
     if (event.button !== 2 || !start || Math.hypot(event.clientX - start.x, event.clientY - start.y) > DRAG_PIXELS || !state.previewRenderer) return;
     start = null; open(event);
   };
@@ -49,6 +50,7 @@ export function attachJsonViewerContextMenu(handles, state, api, runAction) {
     menu.querySelector('button:not(:disabled)')?.focus();
   }
   function run(action, ref, point) {
+    if (handles.shell.dataset.rustCadActive) return;
     if (action === 'copy-name') return copy(nameOf(state.model, ref));
     if (action === 'copy-point') return copy(pointText(point, state.model?.source?.units));
     if (action === 'right-properties') { api.setPanel('properties'); handles.shell.classList.remove('is-right-collapsed'); return api.renderSidePanels(); }

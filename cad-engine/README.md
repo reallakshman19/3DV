@@ -21,6 +21,19 @@ cargo test --workspace
 cargo run -p engine-cli -- path/to/model.fbx
 cargo run -p engine-cli -- path/to/plant.rvm path/to/plant.att
 
-# Build WebAssembly + TypeScript bindings into web/src/wasm
+# Build WebAssembly + TypeScript bindings into ../rust-viewer/wasm
 ./scripts/build-wasm.sh
 ```
+
+## Viewer integration and scope
+
+The Rust viewer is a geometry-only preview, not a StageModel or engineering
+UXML conversion pipeline. It does not certify texture, animation, unsupported
+primitives or full FBX/glTF feature fidelity. Stage-only tools are disabled
+while the Rust scene owns the canvas. Select **Open UXML / Staged JSON**,
+**Open RVM** (original JavaScript pipeline), or **Load Sample** to return.
+
+Build from this directory with the committed Cargo.lock and the matching
+wasm-bindgen CLI version recorded in the lockfile. Run `cargo test --workspace
+--locked` and from the repository root run `npm test` and
+`node --test tests/rust-cad-engine-wasm.test.mjs`.

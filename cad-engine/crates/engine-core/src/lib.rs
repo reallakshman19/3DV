@@ -53,7 +53,9 @@ impl EngineRegistry {
             .find(|imp| imp.can_parse(head, input.primary_name))
             .ok_or(ImportError::UnsupportedFormat)?;
 
-        importer.import(input, opts)
+        let ir = importer.import(input, opts)?;
+        validate_scene(&ir, &opts.limits)?;
+        Ok(ir)
     }
 
     pub fn load_and_pack(
@@ -68,8 +70,65 @@ impl EngineRegistry {
                 recenter_to_origin: load_opts.recenter_to_origin,
             },
         );
+        if !packed.world_origin.iter().all(|v| v.is_finite())
+            || packed.instances.iter().any(|inst| inst.world_matrix.iter().any(|v| !v.is_finite()))
+        {
+            return Err(ImportError::InvalidData { format: "scene-ir", message: "non-finite packed world transform".into() });
+        }
         Ok((ir, packed))
     }
+}
+
+// All frontends must emit an index-addressable acyclic hierarchy and valid
+// triangle geometry before the shared recursive transform/packing pipeline runs.
+fn validate_scene(ir: &SceneIr, limits: &ParseLimits) -> Result<(), ImportError> {
+    let invalid = |message: &str| ImportError::InvalidData { format: "scene-ir", message: message.into() };
+    let count = ir.nodes.len();
+    if count > limits.max_nodes {
+        return Err(ImportError::LimitExceeded { limit: "max_nodes", actual: count as u64, max: limits.max_nodes as u64 });
+    }
+    let mut depths = vec![None; count];
+    let mut visiting = vec![false; count];
+    for (index, node) in ir.nodes.iter().enumerate() {
+        if node.id as usize != index || !node.local_transform.is_finite()
+            || node.parent.is_some_and(|p| p as usize >= count)
+            || node.mesh.is_some_and(|m| m as usize >= ir.meshes.len()) {
+            return Err(invalid("invalid node identifier, parent, mesh or transform"));
+        }
+    }
+    for start in 0..count {
+        let mut chain = Vec::new();
+        let mut next = Some(start);
+        let mut depth = 0usize;
+        while let Some(i) = next {
+            if let Some(d) = depths[i] { depth = d; break; }
+            if visiting[i] { return Err(invalid("cyclic node hierarchy")); }
+            visiting[i] = true;
+            chain.push(i);
+            if chain.len() > limits.max_depth.saturating_add(1) { return Err(invalid("node hierarchy exceeds depth limit")); }
+            next = ir.nodes[i].parent.map(|p| p as usize);
+        }
+        for i in chain.into_iter().rev() {
+            depth += 1;
+            if depth > limits.max_depth.saturating_add(1) { return Err(invalid("node hierarchy exceeds depth limit")); }
+            depths[i] = Some(depth);
+            visiting[i] = false;
+        }
+    }
+    for mesh in &ir.meshes {
+        for sub in &mesh.submeshes {
+            if sub.positions.iter().flatten().any(|p| !p.is_finite() || !(*p as f32).is_finite())
+                || sub.normals.iter().flatten().any(|p| !p.is_finite())
+                || sub.uvs.iter().flatten().any(|p| !p.is_finite())
+                || (!sub.uvs.is_empty() && sub.uvs.len() != sub.positions.len())
+                || sub.indices.len() % 3 != 0
+                || sub.indices.iter().any(|&i| i as usize >= sub.positions.len())
+                || sub.material.is_some_and(|m| m as usize >= ir.materials.len()) {
+                return Err(invalid("invalid mesh coordinates, attributes, material or indices"));
+            }
+        }
+    }
+    Ok(())
 }
 
 #[cfg(test)]
