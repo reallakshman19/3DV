@@ -1,0 +1,10 @@
+[package]
+name = "scene-ir"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+glam.workspace = true
+io-core.workspace = true
+serde.workspace = true

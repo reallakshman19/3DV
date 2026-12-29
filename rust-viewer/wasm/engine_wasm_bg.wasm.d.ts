@@ -1,0 +1,30 @@
+/* tslint:disable */
+/* eslint-disable */
+export const memory: WebAssembly.Memory;
+export const __wbg_wasmscenehandle_free: (a: number, b: number) => void;
+export const load_model_bundle: (a: number, b: number, c: number, d: number, e: number, f: number, g: any, h: number, i: number) => [number, number, number];
+export const load_single_file: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number, number];
+export const supported_formats_json: () => [number, number];
+export const wasm_init: () => void;
+export const wasmscenehandle_chunk_count: (a: number) => number;
+export const wasmscenehandle_chunk_indices: (a: number, b: number) => [number, number, number];
+export const wasmscenehandle_chunk_normals: (a: number, b: number) => [number, number, number];
+export const wasmscenehandle_chunk_positions: (a: number, b: number) => [number, number, number];
+export const wasmscenehandle_chunk_positions_len: (a: number, b: number) => number;
+export const wasmscenehandle_chunk_positions_ptr: (a: number, b: number) => number;
+export const wasmscenehandle_chunk_uvs: (a: number, b: number) => [number, number, number];
+export const wasmscenehandle_chunks_meta_json: (a: number) => [number, number];
+export const wasmscenehandle_instances_json: (a: number) => [number, number];
+export const wasmscenehandle_materials_json: (a: number) => [number, number];
+export const wasmscenehandle_node_properties_json: (a: number, b: number) => [number, number];
+export const wasmscenehandle_scene_tree_json: (a: number) => [number, number];
+export const wasmscenehandle_stats_json: (a: number) => [number, number];
+export const wasmscenehandle_world_origin: (a: number) => any;
+export const __wbindgen_malloc: (a: number, b: number) => number;
+export const __wbindgen_realloc: (a: number, b: number, c: number, d: number) => number;
+export const __wbindgen_free: (a: number, b: number, c: number) => void;
+export const __wbindgen_externrefs: WebAssembly.Table;
+export const __externref_table_alloc: () => number;
+export const __externref_drop_slice: (a: number, b: number) => void;
+export const __externref_table_dealloc: (a: number) => void;
+export const __wbindgen_start: () => void;

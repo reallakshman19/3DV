@@ -1,0 +1,46 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/io-core",
+    "crates/scene-ir",
+    "crates/geom-kernel",
+    "crates/gpu-packer",
+    "crates/fmt-glb",
+    "crates/fmt-rvm",
+    "crates/fmt-fbx",
+    "crates/engine-core",
+    "crates/engine-wasm",
+    "crates/engine-cli",
+]
+
+[workspace.package]
+version = "0.3.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+
+[workspace.dependencies]
+flate2 = { version = "1.1", default-features = false, features = ["rust_backend"] }
+glam = "0.29"
+gltf = { version = "1.4", default-features = false, features = ["utils", "names", "extras"] }
+js-sys = "0.3"
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+thiserror = "2"
+wasm-bindgen = "0.2"
+console_error_panic_hook = "0.1"
+
+io-core = { path = "crates/io-core" }
+scene-ir = { path = "crates/scene-ir" }
+geom-kernel = { path = "crates/geom-kernel" }
+gpu-packer = { path = "crates/gpu-packer" }
+fmt-glb = { path = "crates/fmt-glb" }
+fmt-rvm = { path = "crates/fmt-rvm" }
+fmt-fbx = { path = "crates/fmt-fbx" }
+engine-core = { path = "crates/engine-core" }
+
+[profile.wasm-release]
+inherits = "release"
+opt-level = "s"
+lto = true
+codegen-units = 1
+panic = "abort"

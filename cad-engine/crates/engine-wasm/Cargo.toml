@@ -1,0 +1,22 @@
+[package]
+name = "engine-wasm"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[features]
+default = ["glb", "rvm", "fbx", "panic-hook"]
+glb = ["engine-core/glb"]
+rvm = ["engine-core/rvm"]
+fbx = ["engine-core/fbx"]
+panic-hook = ["dep:console_error_panic_hook"]
+
+[dependencies]
+engine-core = { path = "../engine-core", default-features = false }
+js-sys.workspace = true
+serde_json.workspace = true
+wasm-bindgen.workspace = true
+console_error_panic_hook = { workspace = true, optional = true }

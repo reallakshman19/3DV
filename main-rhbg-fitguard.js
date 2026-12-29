@@ -13,6 +13,8 @@ function reportStartupError(error) {
 async function startStandaloneApp() {
   const module = await import('./core/app.js?v=standalone-1');
   await module.init(startupMount());
+  const { installRustCadViewerBridge } = await import('./rust-viewer/CadEngineBridge.js');
+  installRustCadViewerBridge();
 }
 
 startStandaloneApp().catch(reportStartupError);
