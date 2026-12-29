@@ -105,36 +105,33 @@ pub fn parse_binary_rvm(bytes: &[u8], limits: &ParseLimits) -> Result<RvmFile, I
         let chunk_start = cur.position();
         let hdr = read_chunk_header(&mut cur)?;
 
-        let next_pos = if hdr.next_offset > chunk_start && hdr.next_offset <= bytes.len() {
-            Some(hdr.next_offset)
-        } else if hdr.next_offset == 0 || hdr.tag == *b"END:" {
-            None
+        let target = if hdr.tag == *b"END:" && hdr.next_offset == 0 {
+            cur.position()
+        } else if hdr.next_offset >= cur.position() && hdr.next_offset <= bytes.len() {
+            hdr.next_offset
         } else {
             return Err(ImportError::InvalidData {
                 format: "rvm",
-                message: format!(
-                    "chunk {:?} at offset {} has invalid next_offset {} (file len {})",
-                    String::from_utf8_lossy(&hdr.tag),
-                    chunk_start,
-                    hdr.next_offset,
-                    bytes.len()
-                ),
+                message: format!("chunk at {chunk_start} has invalid next_offset {}", hdr.next_offset),
             });
         };
-
+        // A malformed record must never consume bytes from the following record.
+        let mut payload = ByteCursor::new(&bytes[cur.position()..target]);
+        let ended = {
+        let cur = &mut payload;
         match &hdr.tag {
             b"HEAD" => {
-                rvm.header.info = read_rvm_string(&mut cur, limits)?;
-                rvm.header.note = read_rvm_string(&mut cur, limits)?;
-                rvm.header.date = read_rvm_string(&mut cur, limits)?;
-                rvm.header.user = read_rvm_string(&mut cur, limits)?;
+                rvm.header.info = read_rvm_string(cur, limits)?;
+                rvm.header.note = read_rvm_string(cur, limits)?;
+                rvm.header.date = read_rvm_string(cur, limits)?;
+                rvm.header.user = read_rvm_string(cur, limits)?;
                 if hdr.version >= 2 {
-                    rvm.header.encoding = read_rvm_string(&mut cur, limits)?;
+                    rvm.header.encoding = read_rvm_string(cur, limits)?;
                 }
             }
             b"MODL" => {
-                rvm.model_project = read_rvm_string(&mut cur, limits)?;
-                rvm.model_name = read_rvm_string(&mut cur, limits)?;
+                rvm.model_project = read_rvm_string(cur, limits)?;
+                rvm.model_name = read_rvm_string(cur, limits)?;
             }
             b"COLR" => {
                 let index = cur.read_u32_be()?;
@@ -164,12 +161,12 @@ pub fn parse_binary_rvm(bytes: &[u8], limits: &ParseLimits) -> Result<RvmFile, I
                     });
                 }
 
-                let name = read_rvm_string(&mut cur, limits)?;
+                let name = read_rvm_string(cur, limits)?;
                 let tx = cur.read_f32_be()? as f64;
                 let ty = cur.read_f32_be()? as f64;
                 let tz = cur.read_f32_be()? as f64;
                 let material_id = cur.read_u32_be()?;
-                if hdr.version >= 3 && next_pos.is_some_and(|e| cur.position() + 4 <= e) {
+                if hdr.version >= 3 && cur.remaining() >= 4 {
                     let _extra = cur.read_u32_be()?;
                 }
 
@@ -186,7 +183,9 @@ pub fn parse_binary_rvm(bytes: &[u8], limits: &ParseLimits) -> Result<RvmFile, I
                 group_stack.push(id);
             }
             b"CNTE" => {
-                group_stack.pop();
+                if group_stack.pop().is_none() {
+                    return Err(ImportError::InvalidData { format: "rvm", message: "unmatched CNTE".into() });
+                }
             }
             b"PRIM" | b"OBST" | b"INSU" => {
                 let role = match &hdr.tag {
@@ -194,7 +193,7 @@ pub fn parse_binary_rvm(bytes: &[u8], limits: &ParseLimits) -> Result<RvmFile, I
                     b"INSU" => RvmGeomRole::Insulation,
                     _ => RvmGeomRole::Solid,
                 };
-                let prim = read_primitive(&mut cur, role, limits)?;
+                let prim = read_primitive(cur, role, limits)?;
                 if let Some(&group_id) = group_stack.last() {
                     rvm.groups[group_id as usize].primitives.push(prim);
                 } else {
@@ -210,19 +209,21 @@ pub fn parse_binary_rvm(bytes: &[u8], limits: &ParseLimits) -> Result<RvmFile, I
                 }
             }
             b"END:" => {
-                break;
+                if !group_stack.is_empty() {
+                    return Err(ImportError::InvalidData { format: "rvm", message: "unclosed CNTB at END".into() });
+                }
             }
             _ => {}
         }
 
-        if let Some(target) = next_pos {
-            cur.seek(target)?;
-        } else if hdr.tag == *b"END:" {
-            break;
+        hdr.tag == *b"END:"
+        };
+        cur.seek(target)?;
+        if ended {
+            return Ok(rvm);
         }
     }
-
-    Ok(rvm)
+    Err(ImportError::InvalidData { format: "rvm", message: "missing END record".into() })
 }
 
 fn read_chunk_header(cur: &mut ByteCursor<'_>) -> Result<ChunkHeader, ImportError> {

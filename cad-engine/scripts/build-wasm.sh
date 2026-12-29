@@ -30,15 +30,16 @@ echo "Running wasm-bindgen (${WB})..."
   --target web \
   --typescript
 
-WO="$(command -v wasm-opt || find "${HOME}/.cache/.wasm-pack" -name wasm-opt -type f 2>/dev/null | head -n 1 || true)"
-if [ -n "${WO}" ]; then
-  echo "Optimizing with wasm-opt (${WO})..."
-  "${WO}" "${OUT_DIR}/engine_wasm_bg.wasm" \
-    -Oz --enable-simd --strip-debug --strip-producers \
-    -o "${OUT_DIR}/engine_wasm_bg.wasm"
-else
-  echo "Note: wasm-opt (Binaryen) not found; skipping post-optimization."
+# Do not silently publish a larger, differently optimized release.
+WO="${WASM_OPT:-$(command -v wasm-opt || true)}"
+if [ -z "${WO}" ] || ! "${WO}" --version | grep -Eq '^wasm-opt version 125( |$)'; then
+  echo "Error: Binaryen wasm-opt 125 required (npm install --prefix /tmp/cad-tools binaryen@125.0.0)." >&2
+  exit 1
 fi
+echo "Optimizing with wasm-opt ($("${WO}" --version))..."
+"${WO}" "${OUT_DIR}/engine_wasm_bg.wasm" \
+  -Oz --all-features --strip-debug --strip-producers \
+  -o "${OUT_DIR}/engine_wasm_bg.wasm"
 
 # Ensure relative './' URL specifier for static ESM import audits
 sed -i "s|new URL('engine_wasm_bg.wasm'|new URL('./engine_wasm_bg.wasm'|g" "${OUT_DIR}/engine_wasm.js"

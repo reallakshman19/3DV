@@ -1,0 +1,449 @@
+{
+  "date": "2026-12-29",
+  "machine": "Linux x86_64, Intel Xeon Platinum 8573C (shared execution host)",
+  "baseline_commit": "18c2e90a2d5d9d1aead3060e94c096099127a583",
+  "baseline_sha256": "6aace034b6cf5d779b0044ca58a6c7826c2e83be9b69a523edf4d7a2897d9fc7",
+  "candidate_sha256": "15c1e424cb212d529772ef338d86e87f6f51f2892da7384266257265f54ceaaa",
+  "methodology_note": "Measurements across separate Node processes; baseline first four cases share one process and baseline FBX geometry case is isolated. Candidate five cases share one process. Warm-up is one small GLB. JIT, allocator growth, shared host load and trial order affect timings; memory values are observed, not peak. Do not infer speedups or capacity guarantees.",
+  "baseline": {
+    "node": "v24.24.0",
+    "platform": "linux",
+    "arch": "x64",
+    "trials": 3,
+    "wasm_bytes": 1165766,
+    "gzip_bytes": 262983,
+    "cases": [
+      {
+        "name": "glb-shared",
+        "input_bytes": 1658784,
+        "packed_bytes": 5527004,
+        "stats": {
+          "source_format": "glb",
+          "node_count": 25000,
+          "mesh_count": 1,
+          "material_count": 1,
+          "instance_count": 25000,
+          "unique_vertices": 64,
+          "unique_triangles": 96,
+          "instanced_triangles": 2400000,
+          "property_count": 0
+        },
+        "median_import_ms": 225.64065299999993,
+        "median_total_ms": 718.613726,
+        "samples": [
+          {
+            "import_ms": 1335.4922840000002,
+            "extraction_ms": 604.7028559999999,
+            "total_ms": 1940.19514,
+            "wasm_linear_bytes": 21430272,
+            "rss_bytes": 96067584
+          },
+          {
+            "import_ms": 225.64065299999993,
+            "extraction_ms": 492.9730730000001,
+            "total_ms": 718.613726,
+            "wasm_linear_bytes": 25690112,
+            "rss_bytes": 109801472
+          },
+          {
+            "import_ms": 170.323985,
+            "extraction_ms": 392.5486780000001,
+            "total_ms": 562.8726630000001,
+            "wasm_linear_bytes": 25690112,
+            "rss_bytes": 117858304
+          }
+        ]
+      },
+      {
+        "name": "glb-geometry",
+        "input_bytes": 705164,
+        "packed_bytes": 55445428,
+        "stats": {
+          "source_format": "glb",
+          "node_count": 5000,
+          "mesh_count": 5000,
+          "material_count": 1,
+          "instance_count": 5000,
+          "unique_vertices": 1280000,
+          "unique_triangles": 1920000,
+          "instanced_triangles": 1920000,
+          "property_count": 0
+        },
+        "median_import_ms": 562.3210469999995,
+        "median_total_ms": 838.5516869999992,
+        "samples": [
+          {
+            "import_ms": 7385.088205,
+            "extraction_ms": 598.0706649999993,
+            "total_ms": 7983.158869999999,
+            "wasm_linear_bytes": 133431296,
+            "rss_bytes": 227737600
+          },
+          {
+            "import_ms": 562.3210469999995,
+            "extraction_ms": 276.23063999999977,
+            "total_ms": 838.5516869999992,
+            "wasm_linear_bytes": 133431296,
+            "rss_bytes": 242933760
+          },
+          {
+            "import_ms": 420.88696000000164,
+            "extraction_ms": 208.47729099999924,
+            "total_ms": 629.3642510000009,
+            "wasm_linear_bytes": 133431296,
+            "rss_bytes": 246865920
+          }
+        ]
+      },
+      {
+        "name": "rvm-cylinders-att",
+        "input_bytes": 5129099,
+        "packed_bytes": 65282943,
+        "stats": {
+          "source_format": "rvm",
+          "node_count": 20001,
+          "mesh_count": 20000,
+          "material_count": 1,
+          "instance_count": 20000,
+          "unique_vertices": 1640000,
+          "unique_triangles": 1600000,
+          "instanced_triangles": 1600000,
+          "property_count": 60004
+        },
+        "median_import_ms": 940.6252330000025,
+        "median_total_ms": 2261.8247450000017,
+        "samples": [
+          {
+            "import_ms": 3487.991179999999,
+            "extraction_ms": 578.0712459999995,
+            "total_ms": 4066.0624259999986,
+            "wasm_linear_bytes": 214433792,
+            "rss_bytes": 368168960
+          },
+          {
+            "import_ms": 709.9308810000002,
+            "extraction_ms": 729.8816969999971,
+            "total_ms": 1439.8125779999973,
+            "wasm_linear_bytes": 214433792,
+            "rss_bytes": 377602048
+          },
+          {
+            "import_ms": 940.6252330000025,
+            "extraction_ms": 1321.1995119999992,
+            "total_ms": 2261.8247450000017,
+            "wasm_linear_bytes": 214433792,
+            "rss_bytes": 389685248
+          }
+        ]
+      },
+      {
+        "name": "fbx-shared-zlib",
+        "input_bytes": 7241104,
+        "packed_bytes": 4418240,
+        "stats": {
+          "source_format": "fbx",
+          "node_count": 20001,
+          "mesh_count": 1,
+          "material_count": 0,
+          "instance_count": 20000,
+          "unique_vertices": 192,
+          "unique_triangles": 96,
+          "instanced_triangles": 1920000,
+          "property_count": 20001
+        },
+        "median_import_ms": 333.7587480000002,
+        "median_total_ms": 504.41957600000023,
+        "samples": [
+          {
+            "import_ms": 500.29125999999815,
+            "extraction_ms": 163.926617000001,
+            "total_ms": 664.2178769999991,
+            "wasm_linear_bytes": 214433792,
+            "rss_bytes": 536203264
+          },
+          {
+            "import_ms": 333.33768899999995,
+            "extraction_ms": 141.18930600000022,
+            "total_ms": 474.52699500000017,
+            "wasm_linear_bytes": 214433792,
+            "rss_bytes": 539217920
+          },
+          {
+            "import_ms": 333.7587480000002,
+            "extraction_ms": 170.66082800000004,
+            "total_ms": 504.41957600000023,
+            "wasm_linear_bytes": 214433792,
+            "rss_bytes": 543936512
+          }
+        ]
+      }
+    ]
+  },
+  "baseline_additional_fbx_geometry": {
+    "node": "v24.24.0",
+    "platform": "linux",
+    "arch": "x64",
+    "trials": 3,
+    "wasm_bytes": 1165766,
+    "gzip_bytes": 262983,
+    "cases": [
+      {
+        "name": "fbx-geometry-zlib",
+        "input_bytes": 2883257,
+        "packed_bytes": 36000630,
+        "stats": {
+          "source_format": "fbx",
+          "node_count": 3,
+          "mesh_count": 1,
+          "material_count": 0,
+          "instance_count": 2,
+          "unique_vertices": 1200000,
+          "unique_triangles": 600000,
+          "instanced_triangles": 1200000,
+          "property_count": 3
+        },
+        "median_import_ms": 1211.2646759999998,
+        "median_total_ms": 1594.971994999999,
+        "samples": [
+          {
+            "import_ms": 1284.769628,
+            "extraction_ms": 509.00781000000006,
+            "total_ms": 1793.777438,
+            "wasm_linear_bytes": 145293312,
+            "rss_bytes": 288452608
+          },
+          {
+            "import_ms": 1049.8318040000004,
+            "extraction_ms": 369.96815700000025,
+            "total_ms": 1419.7999610000006,
+            "wasm_linear_bytes": 145293312,
+            "rss_bytes": 330002432
+          },
+          {
+            "import_ms": 1211.2646759999998,
+            "extraction_ms": 383.7073189999992,
+            "total_ms": 1594.971994999999,
+            "wasm_linear_bytes": 145293312,
+            "rss_bytes": 315584512
+          }
+        ]
+      }
+    ]
+  },
+  "candidate": {
+    "node": "v24.24.0",
+    "platform": "linux",
+    "arch": "x64",
+    "trials": 3,
+    "wasm_bytes": 597675,
+    "gzip_bytes": 241918,
+    "cases": [
+      {
+        "name": "glb-shared",
+        "input_bytes": 1658784,
+        "packed_bytes": 5527004,
+        "stats": {
+          "source_format": "glb",
+          "node_count": 25000,
+          "mesh_count": 1,
+          "material_count": 1,
+          "instance_count": 25000,
+          "unique_vertices": 64,
+          "unique_triangles": 96,
+          "instanced_triangles": 2400000,
+          "property_count": 0
+        },
+        "median_import_ms": 767.2219090000001,
+        "median_total_ms": 1286.3711569999998,
+        "samples": [
+          {
+            "import_ms": 767.2219090000001,
+            "extraction_ms": 519.1492479999997,
+            "total_ms": 1286.3711569999998,
+            "wasm_linear_bytes": 28508160,
+            "rss_bytes": 111259648
+          },
+          {
+            "import_ms": 871.900009,
+            "extraction_ms": 503.6077869999999,
+            "total_ms": 1375.5077959999999,
+            "wasm_linear_bytes": 28508160,
+            "rss_bytes": 121884672
+          },
+          {
+            "import_ms": 175.54969100000017,
+            "extraction_ms": 347.0827870000003,
+            "total_ms": 522.6324780000004,
+            "wasm_linear_bytes": 28508160,
+            "rss_bytes": 129916928
+          }
+        ]
+      },
+      {
+        "name": "glb-geometry",
+        "input_bytes": 705164,
+        "packed_bytes": 55445428,
+        "stats": {
+          "source_format": "glb",
+          "node_count": 5000,
+          "mesh_count": 5000,
+          "material_count": 1,
+          "instance_count": 5000,
+          "unique_vertices": 1280000,
+          "unique_triangles": 1920000,
+          "instanced_triangles": 1920000,
+          "property_count": 0
+        },
+        "median_import_ms": 575.6934559999991,
+        "median_total_ms": 947.8480119999986,
+        "samples": [
+          {
+            "import_ms": 8556.174886,
+            "extraction_ms": 497.9878520000002,
+            "total_ms": 9054.162737999999,
+            "wasm_linear_bytes": 133431296,
+            "rss_bytes": 232542208
+          },
+          {
+            "import_ms": 575.6934559999991,
+            "extraction_ms": 372.1545559999995,
+            "total_ms": 947.8480119999986,
+            "wasm_linear_bytes": 133431296,
+            "rss_bytes": 248774656
+          },
+          {
+            "import_ms": 418.2147669999995,
+            "extraction_ms": 249.9260549999999,
+            "total_ms": 668.1408219999994,
+            "wasm_linear_bytes": 133431296,
+            "rss_bytes": 255303680
+          }
+        ]
+      },
+      {
+        "name": "rvm-cylinders-att",
+        "input_bytes": 5129099,
+        "packed_bytes": 65282943,
+        "stats": {
+          "source_format": "rvm",
+          "node_count": 20001,
+          "mesh_count": 20000,
+          "material_count": 1,
+          "instance_count": 20000,
+          "unique_vertices": 1640000,
+          "unique_triangles": 1600000,
+          "instanced_triangles": 1600000,
+          "property_count": 60004
+        },
+        "median_import_ms": 1632.1576290000012,
+        "median_total_ms": 2462.510560999999,
+        "samples": [
+          {
+            "import_ms": 8297.135039,
+            "extraction_ms": 1159.2931559999997,
+            "total_ms": 9456.428195,
+            "wasm_linear_bytes": 214433792,
+            "rss_bytes": 380760064
+          },
+          {
+            "import_ms": 1632.1576290000012,
+            "extraction_ms": 830.352931999998,
+            "total_ms": 2462.510560999999,
+            "wasm_linear_bytes": 214433792,
+            "rss_bytes": 381116416
+          },
+          {
+            "import_ms": 715.972557000001,
+            "extraction_ms": 447.5261729999984,
+            "total_ms": 1163.4987299999993,
+            "wasm_linear_bytes": 214433792,
+            "rss_bytes": 389742592
+          }
+        ]
+      },
+      {
+        "name": "fbx-shared-zlib",
+        "input_bytes": 7241104,
+        "packed_bytes": 4418240,
+        "stats": {
+          "source_format": "fbx",
+          "node_count": 20001,
+          "mesh_count": 1,
+          "material_count": 0,
+          "instance_count": 20000,
+          "unique_vertices": 192,
+          "unique_triangles": 96,
+          "instanced_triangles": 1920000,
+          "property_count": 20001
+        },
+        "median_import_ms": 467.6950760000036,
+        "median_total_ms": 594.3441910000038,
+        "samples": [
+          {
+            "import_ms": 676.7633700000006,
+            "extraction_ms": 198.47036799999478,
+            "total_ms": 875.2337379999954,
+            "wasm_linear_bytes": 214433792,
+            "rss_bytes": 542384128
+          },
+          {
+            "import_ms": 467.6950760000036,
+            "extraction_ms": 126.64911500000017,
+            "total_ms": 594.3441910000038,
+            "wasm_linear_bytes": 214433792,
+            "rss_bytes": 542646272
+          },
+          {
+            "import_ms": 305.99471600000106,
+            "extraction_ms": 113.47078200000396,
+            "total_ms": 419.465498000005,
+            "wasm_linear_bytes": 214433792,
+            "rss_bytes": 543039488
+          }
+        ]
+      },
+      {
+        "name": "fbx-geometry-zlib",
+        "input_bytes": 2883257,
+        "packed_bytes": 36000630,
+        "stats": {
+          "source_format": "fbx",
+          "node_count": 3,
+          "mesh_count": 1,
+          "material_count": 0,
+          "instance_count": 2,
+          "unique_vertices": 1200000,
+          "unique_triangles": 600000,
+          "instanced_triangles": 1200000,
+          "property_count": 3
+        },
+        "median_import_ms": 664.3505749999968,
+        "median_total_ms": 755.4717999999993,
+        "samples": [
+          {
+            "import_ms": 717.037185000001,
+            "extraction_ms": 307.62580499999603,
+            "total_ms": 1024.662989999997,
+            "wasm_linear_bytes": 214433792,
+            "rss_bytes": 680779776
+          },
+          {
+            "import_ms": 534.0191029999987,
+            "extraction_ms": 221.45269700000063,
+            "total_ms": 755.4717999999993,
+            "wasm_linear_bytes": 214433792,
+            "rss_bytes": 618151936
+          },
+          {
+            "import_ms": 664.3505749999968,
+            "extraction_ms": 48.194539000003715,
+            "total_ms": 712.5451140000005,
+            "wasm_linear_bytes": 214433792,
+            "rss_bytes": 654196736
+          }
+        ]
+      }
+    ]
+  },
+  "all_case_stats_and_packed_byte_counts_match": true
+}
