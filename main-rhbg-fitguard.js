@@ -13,6 +13,13 @@ function reportStartupError(error) {
 async function startStandaloneApp() {
   const module = await import('./core/app.js?v=standalone-1');
   await module.init(startupMount());
+  // The optional Rust viewer must not take down the existing Stage viewer.
+  try {
+    const { installRustCadViewerBridge } = await import('./rust-viewer/CadEngineBridge.js');
+    installRustCadViewerBridge();
+  } catch (error) {
+    console.warn('Optional Rust CAD viewer unavailable', error);
+  }
 }
 
 startStandaloneApp().catch(reportStartupError);

@@ -1,0 +1,20 @@
+[package]
+name = "engine-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[features]
+default = ["glb", "rvm", "fbx"]
+glb = ["dep:fmt-glb"]
+rvm = ["dep:fmt-rvm"]
+fbx = ["dep:fmt-fbx"]
+
+[dependencies]
+io-core.workspace = true
+scene-ir.workspace = true
+gpu-packer.workspace = true
+
+fmt-glb = { workspace = true, optional = true }
+fmt-rvm = { workspace = true, optional = true }
+fmt-fbx = { workspace = true, optional = true }

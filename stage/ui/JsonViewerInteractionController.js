@@ -40,6 +40,8 @@ export function createJsonViewerInteractionController(handles, state, api) {
     const action = event.target?.closest?.('[data-action]')?.dataset?.action; if (action) runAction(action, event);
   };
   const runAction = (action, event = null) => {
+    // Rust has its own geometry and must never invoke Stage exports or tools.
+    if (handles.shell.dataset.rustCadActive && !['open-stage-json', 'open-rvm', 'load-sample', 'toggle-left-panel', 'toggle-right-panel'].includes(action)) return;
     if (action === 'open-stage-json') return handles.fileInput.click();
     if (action === 'open-rvm' || action === 'add-model') return (action === 'add-model' ? handles.addFileInput : handles.rvmFileInput).click();
     if (action === 'download-stage-model' || action === 'export-stage') return api.downloadStageModel();
@@ -207,6 +209,7 @@ export function createJsonViewerInteractionController(handles, state, api) {
   const onDrop = (event) => { event.preventDefault(); openModelFiles(event.dataTransfer?.files, state, api, event.shiftKey); };
   const onDragOver = (event) => event.preventDefault();
   const onKeyDown = (event) => {
+    if (handles.shell.dataset.rustCadActive) return;
     if (event.key === 'Escape' && !closeShortcutList(handles.shell)) api.cancelActiveModes();
     if (isTyping(event.target)) return;
     if (event.ctrlKey && event.key.toLowerCase() === 'z') api.restoreHistory('undo');

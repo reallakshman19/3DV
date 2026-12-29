@@ -121,11 +121,13 @@ function updateHoverCoords(handles, point) {
 }
 
 function syncCanvasHUD(handles, preview, camera) {
+  if (handles.shell.dataset.rustCadActive) return;
   handles.updateAxisHud(camera);
   handles.setActiveView(activeStagePreviewView(preview));
 }
 
 function renderPreview(handles, state) {
+  if (handles.shell.dataset.rustCadActive) return;
   const message = previewText(state.renderPlan, state.model); handles.canvasHost.classList.toggle('has-model', Boolean(state.model)); handles.canvasMessage.textContent = message; handles.canvasMessage.hidden = !message;
   if (!state.model || !state.renderPlan) { disposePreview(state); return syncColors(handles, state); }
   try { const preview = ensurePreviewRenderer(handles, state); preview.selectedRef = state.selectedRef; preview.selectedRefs = state.selectedRefs || []; preview.forceFit = state.previewFitPending || preview.forceFit; renderStagePreview(preview, state.model, state.renderPlan); syncColors(handles, state); syncUxmlOverlay(handles, state); syncPreviewTools(preview, state); applyToolState(handles, state); state.previewFitPending = false; state.previewDiagnostics = []; }
@@ -140,6 +142,7 @@ function syncPreviewTools(preview, state) {
 }
 
 function renderEvidencePanels(handles, state) {
+  if (handles.shell.dataset.rustCadActive) return;
   const summary = deriveRvmStageUiSummary(state.model, state.workerDiagnostics);
   renderSummary(handles.summaryPanel, summary, state.model);
   renderCoverage(handles.coveragePanel, summary.coverage, state.model);
@@ -167,6 +170,7 @@ function renderCoverage(target, rows, model) {
 function addPair(grid, key, value) { const dt = document.createElement('dt'); const dd = document.createElement('dd'); dt.textContent = key; dd.textContent = String(value); grid.append(dt, dd); }
 
 function updateStatus(handles, state) {
+  if (handles.shell.dataset.rustCadActive) return;
   const model = state.model, summary = { counts: countStageModel(model) };
   handles.statusText.textContent = state.statusText; handles.schemaText.textContent = `schema: ${model?.schema || RVM_STAGE_SCHEMA}`; handles.sourceText.textContent = `source: ${model?.files?.map((file) => file.name).join(', ') || state.sourceFileName || model?.source?.fileName || '—'}`;
   handles.nodeText.textContent = `nodes: ${summary.counts.hierarchyNodes}`; handles.componentText.textContent = `components: ${model?.components?.length || 0}`; handles.primitiveText.textContent = `primitives: ${summary.counts.totalPrimitives}`;
@@ -206,6 +210,7 @@ function acceptModel(model, sourceName, state, statusText = `Loaded ${sourceName
 }
 function rejectModel(errors, state) { clearLoadedModel(state); state.validationErrors = errors; state.activePanel = 'diagnostics'; state.statusText = 'Invalid staged model'; return false; }
 function renderSidePanels(handles, state) {
+  if (handles.shell.dataset.rustCadActive) return;
   renderHierarchyTree(handles.hierarchyList, state.model, state.selectedRef, state);
   filterHierarchyRows(handles.hierarchyList, handles.treeFilterInput.value);
   renderProperties(handles.propertiesPanel, state.model, state.selectedRef, state.previewRenderer ? selectionExtentGroups(state.previewRenderer, state.model, selectionRefs(state)) : []);
@@ -461,7 +466,9 @@ export function renderViewer3DJson(root) {
   };
   state.controller = createJsonViewerInteractionController(handles, state, api);
   handles.qualitySelect.value = state.renderQuality; const cleanup = state.controller.wireEvents(); renderAll(handles, state); loadQueryArtifact(handles, state);
-  return () => { cleanup(); handles.disposeToolbarOverflow(); import('../stage/ui/JsonViewerSearchDialog.js').then((m) => m.closeSearch()); disposeWorkerClient(state); disposePreview(state); };
+  const restoreStage = () => { renderAll(handles, state); };
+  handles.shell.addEventListener('rust-cad-mode-ended', restoreStage);
+  return () => { handles.shell.dispatchEvent(new Event('rust-cad-dispose')); handles.shell.removeEventListener('rust-cad-mode-ended', restoreStage); cleanup(); handles.disposeToolbarOverflow(); import('../stage/ui/JsonViewerSearchDialog.js').then((m) => m.closeSearch()); disposeWorkerClient(state); disposePreview(state); };
 }
 
 function applyEnrichment(handles, state, api) {
@@ -485,6 +492,7 @@ function applyEnrichment(handles, state, api) {
 // Enrichment does not change the geometry, so the parts are recoloured rather than rebuilt.
 function showEnrichmentChange(handles, state) { renderEvidencePanels(handles, state); syncColors(handles, state); renderSidePanels(handles, state); }
 function syncColors(handles, state) {
+  if (handles.shell.dataset.rustCadActive) return;
   state.coloring = buildStageColoring(state.model, state.renderPlan, state.colorBy, state.enrichment, state.colorBy === 'size' ? sizesOfFiles(state) : null);
   handles.colorBySelect.value = state.colorBy;
   renderColorLegend(handles.colorLegend, state.coloring);

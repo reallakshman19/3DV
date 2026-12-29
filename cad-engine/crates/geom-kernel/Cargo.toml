@@ -1,0 +1,9 @@
+[package]
+name = "geom-kernel"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+glam.workspace = true
+scene-ir.workspace = true
