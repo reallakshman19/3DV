@@ -141,8 +141,8 @@ pub fn parse_binary_fbx(bytes: &[u8], limits: &ParseLimits) -> Result<FbxDocumen
     let mut node_count = 0usize;
     let mut children = Vec::new();
 
-    while cur.remaining() > 0 {
-        let Some(node) = read_node(&mut cur, is_64bit, 0, &mut node_count, limits)? else {
+    loop {
+        let Some(node) = read_node(&mut cur, is_64bit, 0, bytes.len(), &mut node_count, limits)? else {
             break;
         };
         children.push(node);
@@ -155,6 +155,7 @@ fn read_node(
     cur: &mut ByteCursor<'_>,
     is_64bit: bool,
     depth: usize,
+    parent_end: usize,
     node_count: &mut usize,
     limits: &ParseLimits,
 ) -> Result<Option<FbxNode>, ImportError> {
@@ -167,7 +168,7 @@ fn read_node(
     }
 
     let header_size = if is_64bit { 25 } else { 13 };
-    if cur.remaining() < header_size {
+    if parent_end.saturating_sub(cur.position()) < header_size {
         return Err(ImportError::UnexpectedEof {
             offset: cur.position(),
             needed: header_size,
@@ -177,9 +178,9 @@ fn read_node(
     let node_start = cur.position();
     let (end_offset, num_properties, property_list_len) = if is_64bit {
         (
-            cur.read_u64_le()? as usize,
-            cur.read_u64_le()? as usize,
-            cur.read_u64_le()? as usize,
+            checked_usize(cur.read_u64_le()?)?,
+            checked_usize(cur.read_u64_le()?)?,
+            checked_usize(cur.read_u64_le()?)?,
         )
     } else {
         (
@@ -215,7 +216,7 @@ fn read_node(
             message: format!("property_list_len overflow in node '{name}'"),
         })?;
 
-    if end_offset < prop_end || end_offset > cur.len() {
+    if end_offset < prop_end || end_offset > parent_end {
         return Err(ImportError::InvalidData {
             format: "fbx",
             message: format!(
@@ -234,23 +235,26 @@ fn read_node(
     }
 
     let mut properties = Vec::with_capacity(num_properties.min(64));
+    // Read only the declared property bytes, never sibling or child records.
+    let mut property_cur = ByteCursor::new(cur.read_bytes(property_list_len)?);
     for _ in 0..num_properties {
-        properties.push(read_property(cur, limits)?);
+        properties.push(read_property(&mut property_cur, limits)?);
     }
-
-    if cur.position() != prop_end {
-        cur.seek(prop_end)?;
+    if property_cur.remaining() != 0 {
+        return Err(ImportError::InvalidData { format: "fbx", message: format!("property length mismatch in '{name}'") });
     }
 
     let mut children = Vec::new();
     if cur.position() < end_offset {
         while cur.position() < end_offset {
-            let Some(child) = read_node(cur, is_64bit, depth + 1, node_count, limits)? else {
+            let Some(child) = read_node(cur, is_64bit, depth + 1, end_offset, node_count, limits)? else {
                 break;
             };
             children.push(child);
         }
-        cur.seek(end_offset)?;
+        if cur.position() != end_offset {
+            return Err(ImportError::InvalidData { format: "fbx", message: format!("child list length mismatch in '{name}'") });
+        }
     }
 
     Ok(Some(FbxNode {
@@ -258,6 +262,10 @@ fn read_node(
         properties,
         children,
     }))
+}
+
+fn checked_usize(value: u64) -> Result<usize, ImportError> {
+    usize::try_from(value).map_err(|_| ImportError::InvalidData { format: "fbx", message: format!("record field {value} exceeds addressable size") })
 }
 
 fn read_property(cur: &mut ByteCursor<'_>, limits: &ParseLimits) -> Result<FbxProperty, ImportError> {
@@ -374,6 +382,9 @@ fn read_array_bytes(
 
     match encoding {
         0 => {
+            if compressed_len != expected_bytes {
+                return Err(ImportError::InvalidData { format: "fbx", message: "raw array byte length mismatch".into() });
+            }
             let slice = cur.read_bytes(expected_bytes)?;
             Ok((slice.to_vec(), array_len))
         }

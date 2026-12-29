@@ -1,10 +1,13 @@
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
-import { readFileSync, statSync } from 'node:fs';
+import { readFileSync, statSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildSyntheticGlb, buildSyntheticFbx7500 } from './rust-cad-fixtures.mjs';
+
+import { makeGlb, makeRvm, makeFbx } from './rust-cad-qualification-fixtures.mjs';
+import { performance } from 'node:perf_hooks';
 
 const { chromium } = createRequire(import.meta.url)('playwright');
 const root = path.resolve(fileURLToPath(new URL('..', import.meta.url)));
@@ -85,6 +88,28 @@ try {
   assert.equal(await page.locator('.json-viewer-webgl-canvas').count(), 1);
   await page.waitForTimeout(300);
   assert.doesNotMatch(await status.textContent(), /Rust CAD error|Rust \[/);
+  if (process.argv.includes('--industrial')) {
+    const measurements = [];
+    for (const [format, fixture, triangles] of [
+      ['glb', makeGlb({count:5000, cells:4}), 240000],
+      ['rvm', makeRvm({count:5000}), 60000],
+      ['fbx', makeFbx({count:5000, cells:4}), 240000],
+    ]) {
+      const start = performance.now();
+      await upload('plant.' + format, fixture.bytes);
+      const expected = `Rust [${format}]: ${fixture.expected.nodes} nodes, ${triangles} tris`;
+      await page.waitForFunction(text => document.querySelector('.json-viewer-status-text').textContent.startsWith(text), expected, {timeout:120000});
+      await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+      const elapsed = performance.now() - start;
+      assert.equal(await page.locator('[data-rust-cad-canvas]').count(), 1);
+      assert.equal(await shell.getAttribute('data-rust-cad-active'), 'true');
+      measurements.push({format, nodes:fixture.expected.nodes, instanced_triangles:triangles, upload_to_status_and_two_frames_ms:elapsed});
+      await action('load-sample');
+      await page.waitForFunction(() => !document.querySelector('[data-rust-cad-canvas]') && !document.querySelector('.json-viewer-shell').dataset.rustCadActive);
+      console.log('PASS industrial browser', JSON.stringify(measurements.at(-1)));
+    }
+    if (process.env.CAD_BROWSER_REPORT) writeFileSync(process.env.CAD_BROWSER_REPORT, JSON.stringify(measurements,null,2)+'\n');
+  }
   assert.deepEqual(errors, []);
   console.log('PASS Rust browser: GLB, RVM+ATT, FBX, properties, visibility, Stage-only export isolation, invalid import and pending-load cancellation');
 } finally {

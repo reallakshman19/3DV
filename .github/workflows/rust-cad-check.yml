@@ -20,14 +20,32 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: Native Rust tests and locked WASM compilation
+      - name: Native Rust tests
         working-directory: cad-engine
         run: |
           rustup target add wasm32-unknown-unknown
           cargo test --workspace --locked
-          cargo build --locked -p engine-wasm --profile wasm-release --target wasm32-unknown-unknown
+      - name: Install pinned WASM build tools
+        run: |
+          npm install --prefix "$RUNNER_TEMP/cad-tools" --no-save binaryen@125.0.0
+          WB_VERSION=$(awk '/^name = "wasm-bindgen"$/ { getline; gsub(/"/, "", $3); print $3; exit }' cad-engine/Cargo.lock)
+          if curl -fsSL --retry 3 "https://github.com/wasm-bindgen/wasm-bindgen/releases/download/$WB_VERSION/wasm-bindgen-$WB_VERSION-x86_64-unknown-linux-musl.tar.gz" -o "$RUNNER_TEMP/wasm-bindgen.tar.gz"; then
+            tar -xzf "$RUNNER_TEMP/wasm-bindgen.tar.gz" -C "$RUNNER_TEMP"
+            echo "$RUNNER_TEMP/wasm-bindgen-$WB_VERSION-x86_64-unknown-linux-musl" >> "$GITHUB_PATH"
+          else
+            cargo install --locked wasm-bindgen-cli --version "$WB_VERSION"
+          fi
+      - name: Rebuild optimized release from locked source
+        working-directory: cad-engine
+        run: |
+          export WASM_OPT="$RUNNER_TEMP/cad-tools/node_modules/binaryen/bin/wasm-opt"
+          bash scripts/build-wasm.sh glb,rvm,fbx,panic-hook "$RUNNER_TEMP/cad-release"
+      - name: Test rebuilt release semantics and size
+        run: CAD_WASM_FILE="$RUNNER_TEMP/cad-release/engine_wasm_bg.wasm" node --test tests/rust-cad-qualification.test.mjs
       - name: Shipped WASM regression and static integration
         run: npm test
+      - name: Plant-scale WASM benchmark
+        run: node tests/rust-cad-benchmark.mjs --out "$RUNNER_TEMP/cad-benchmark.json"
       - name: Install pinned browser dependencies
         run: |
           npm install --prefix "$RUNNER_TEMP/viewer-browser" --no-save playwright@1.56.1 three@0.160.1
@@ -36,4 +54,11 @@ jobs:
         run: |
           export NODE_PATH="$RUNNER_TEMP/viewer-browser/node_modules"
           export THREE_PACKAGE_ROOT="$RUNNER_TEMP/viewer-browser/node_modules/three"
-          node tests/rust-cad-browser.mjs
+          export CAD_BROWSER_REPORT="$RUNNER_TEMP/cad-browser.json"
+          node tests/rust-cad-browser.mjs --industrial
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cad-qualification-measurements
+          path: |
+            ${{ runner.temp }}/cad-benchmark.json
+            ${{ runner.temp }}/cad-browser.json

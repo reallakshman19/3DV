@@ -98,17 +98,106 @@ impl SceneImporter for GlbImporter {
             }
         }
 
+        let get_buffer = |buffer: gltf::Buffer<'_>| match buffer.source() {
+            BufferSource::Bin => gltf.blob.as_deref(),
+            BufferSource::Uri(uri) => decoded_uris
+                .get(buffer.index())
+                .and_then(|d| d.as_deref())
+                .or_else(|| input.find_companion_by_name(uri)),
+        };
+
+        let mut parent_map: Vec<Option<u32>> = vec![None; node_count];
+        for node in doc.nodes() {
+            let parent_idx = node.index() as u32;
+            for child in node.children() {
+                if child.index() < node_count {
+                    if parent_map[child.index()].replace(parent_idx).is_some() {
+                        return Err(invalid("node has multiple parents".into()));
+                    }
+                }
+            }
+        }
+
+        // glTF displays its default scene (or first declared scene). Exclude
+        // alternate scene nodes and unused geometry before tessellation/packing.
+        let mut active = vec![true; node_count];
+        if let Some(selected) = doc.default_scene().or_else(|| doc.scenes().next()) {
+            active.fill(false);
+            let mut pending: Vec<_> = selected.nodes().collect();
+            if pending.iter().any(|n| parent_map[n.index()].is_some()) {
+                return Err(invalid("scene root has a parent or cyclic hierarchy".into()));
+            }
+            while let Some(node) = pending.pop() {
+                if std::mem::replace(&mut active[node.index()], true) {
+                    return Err(invalid("invalid repeated or cyclic scene node".into()));
+                }
+                pending.extend(node.children());
+            }
+        }
+        let mut node_remap = vec![None; node_count];
+        let mut mesh_remap = vec![None; doc.meshes().len()];
+        let mut next_node = 0u32;
+        for node in doc.nodes().filter(|n| active[n.index()]) {
+            node_remap[node.index()] = Some(next_node);
+            next_node += 1;
+            if let Some(mesh) = node.mesh() {
+                mesh_remap[mesh.index()] = Some(0);
+            }
+        }
+
+        // Bound every accessor before any reader allocates decoded elements.
+        for accessor in doc.accessors() {
+            if accessor.count() > opts.limits.max_array_elements {
+                return Err(ImportError::LimitExceeded {
+                    limit: "max_array_elements",
+                    actual: accessor.count() as u64,
+                    max: opts.limits.max_array_elements as u64,
+                });
+            }
+            let count = accessor.count();
+            let size = accessor.size();
+            if count == 0 {
+                return Err(invalid("zero-count accessor".into()));
+            }
+            if let Some(view) = accessor.view() {
+                checked_accessor_stride(&view, accessor.offset(), count, size)?;
+            }
+            if let Some(sparse) = accessor.sparse() {
+                let n = sparse.count();
+                if n == 0 || n > count {
+                    return Err(invalid("invalid sparse accessor count".into()));
+                }
+                let ix = sparse.indices();
+                let view = ix.view();
+                let width = ix.index_type().size();
+                let stride = checked_accessor_stride(&view, ix.offset(), n, width)?;
+                let all = get_buffer(view.buffer()).ok_or_else(|| invalid("missing sparse indices buffer".into()))?;
+                let start = view.offset() + ix.offset();
+                let mut previous = None;
+                for j in 0..n {
+                    let at = start + j * stride;
+                    let v = match width {
+                        1 => all[at] as u32,
+                        2 => u16::from_le_bytes(all[at..at + 2].try_into().unwrap()) as u32,
+                        _ => u32::from_le_bytes(all[at..at + 4].try_into().unwrap()),
+                    } as usize;
+                    if v >= count || previous.is_some_and(|p| v <= p) {
+                        return Err(invalid("sparse indices must be strictly increasing and in range".into()));
+                    }
+                    previous = Some(v);
+                }
+                let values = sparse.values();
+                checked_accessor_stride(&values.view(), values.offset(), n, size)?;
+            }
+        }
+
         let mut total_triangles = 0usize;
         for mesh in doc.meshes() {
+            if mesh_remap[mesh.index()].is_none() { continue; }
+            mesh_remap[mesh.index()] = Some(scene.meshes.len() as u32);
             let mut submeshes = Vec::new();
             for prim in mesh.primitives() {
-                let reader = prim.reader(|buffer| match buffer.source() {
-                    BufferSource::Bin => gltf.blob.as_deref(),
-                    BufferSource::Uri(uri) => decoded_uris
-                        .get(buffer.index())
-                        .and_then(|d| d.as_deref())
-                        .or_else(|| input.find_companion_by_name(uri)),
-                });
+                let reader = prim.reader(&get_buffer);
 
                 if !matches!(prim.mode(), PrimMode::Triangles | PrimMode::TriangleStrip | PrimMode::TriangleFan) {
                     return Err(invalid("non-triangle primitive is unsupported by this CAD importer".into()));
@@ -156,6 +245,7 @@ impl SceneImporter for GlbImporter {
 
                 let normals = match reader.read_normals() {
                     Some(iter) => iter.collect(),
+                    None if prim.get(&gltf::Semantic::Normals).is_some() => return Err(invalid("unreadable NORMAL accessor".into())),
                     None => compute_smooth_normals(&positions, &indices),
                 };
 
@@ -170,8 +260,12 @@ impl SceneImporter for GlbImporter {
                             }
                         })
                         .collect(),
+                    None if prim.get(&gltf::Semantic::TexCoords(0)).is_some() => return Err(invalid("unreadable TEXCOORD_0 accessor".into())),
                     None => Vec::new(),
                 };
+                if normals.len() != positions.len() || (!uvs.is_empty() && uvs.len() != positions.len()) {
+                    return Err(invalid("vertex attribute counts differ".into()));
+                }
 
                 submeshes.push(SubMesh {
                     positions,
@@ -191,20 +285,8 @@ impl SceneImporter for GlbImporter {
             });
         }
 
-        let mut parent_map: Vec<Option<u32>> = vec![None; node_count];
-        for node in doc.nodes() {
-            let parent_idx = node.index() as u32;
-            for child in node.children() {
-                if child.index() < node_count {
-                    if parent_map[child.index()].replace(parent_idx).is_some() {
-                        return Err(invalid("node has multiple parents".into()));
-                    }
-                }
-            }
-        }
-
-        for node in doc.nodes() {
-            let id = node.index() as u32;
+        for node in doc.nodes().filter(|n| active[n.index()]) {
+            let id = node_remap[node.index()].unwrap();
             let local_transform = match node.transform() {
                 Transform::Matrix { matrix } => {
                     let cols = [
@@ -265,19 +347,41 @@ impl SceneImporter for GlbImporter {
 
             scene.nodes.push(SceneNode {
                 id,
-                parent: parent_map[node.index()],
+                parent: parent_map[node.index()].and_then(|p| node_remap[p as usize]),
                 name: node
                     .name()
                     .map(ToOwned::to_owned)
                     .unwrap_or_else(|| format!("node_{id}")),
                 local_transform,
-                mesh: node.mesh().map(|m| m.index() as u32),
+                mesh: node.mesh().and_then(|m| mesh_remap[m.index()]),
                 prop_range,
             });
         }
 
         Ok(scene)
     }
+}
+
+// gltf's iterator computes byte offsets using unchecked usize arithmetic.
+// Validate the complete range before constructing it (especially on wasm32).
+fn checked_accessor_stride(
+    view: &gltf::buffer::View<'_>,
+    offset: usize,
+    count: usize,
+    element: usize,
+) -> Result<usize, ImportError> {
+    let stride = view.stride().unwrap_or(element);
+    let end = count.checked_sub(1)
+        .and_then(|n| n.checked_mul(stride))
+        .and_then(|n| n.checked_add(offset))
+        .and_then(|n| n.checked_add(element));
+    if stride < element || end.is_none_or(|n| n > view.length()) {
+        return Err(ImportError::InvalidData {
+            format: "glb",
+            message: format!("invalid accessor layout in buffer view {}", view.index()),
+        });
+    }
+    Ok(stride)
 }
 
 fn flatten_json_props(prefix: &str, value: &serde_json::Value, out: &mut Vec<PropertyEntry>) {

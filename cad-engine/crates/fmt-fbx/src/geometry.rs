@@ -147,6 +147,9 @@ pub fn parse_fbx_geometry(
         });
     }
 
+    if raw_verts.len() % 3 != 0 || raw_verts.iter().any(|v| !v.is_finite()) {
+        return Err(ImportError::InvalidData { format: "fbx", message: "invalid control point array".into() });
+    }
     let control_points: Vec<[f64; 3]> = raw_verts
         .chunks_exact(3)
         .map(|c| [c[0], c[1], c[2]])
@@ -167,10 +170,11 @@ pub fn parse_fbx_geometry(
         let is_end = raw_idx < 0;
         let cp_idx = if is_end { (!raw_idx) as usize } else { raw_idx as usize };
 
-        if cp_idx < control_points.len() {
-            poly_corners.push((cp_idx, pv_idx));
-            poly_positions.push(control_points[cp_idx]);
+        if cp_idx >= control_points.len() {
+            return Err(ImportError::InvalidData { format: "fbx", message: "polygon control point index out of range".into() });
         }
+        poly_corners.push((cp_idx, pv_idx));
+        poly_positions.push(control_points[cp_idx]);
 
         if is_end {
             if poly_corners.len() >= 3 {
@@ -231,6 +235,9 @@ pub fn parse_fbx_geometry(
         }
     }
 
+    if !poly_corners.is_empty() {
+        return Err(ImportError::InvalidData { format: "fbx", message: "unterminated polygon".into() });
+    }
     let mut submeshes: Vec<SubMesh> = buckets
         .into_values()
         .map(|mut sub| {

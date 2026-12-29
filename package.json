@@ -4,7 +4,8 @@
   "private": true,
   "description": "3D Plant Viewer: a static page that opens UXML, RVM and staged JSON.",
   "scripts": {
-    "test": "node tests/standalone-static.test.js && node --test tests/viewer3d-json-uxml-export.test.mjs tests/rust-cad-engine-wasm.test.mjs",
+    "test": "node tests/standalone-static.test.js && node --test tests/viewer3d-json-uxml-export.test.mjs tests/rust-cad-engine-wasm.test.mjs tests/rust-cad-qualification.test.mjs",
+    "benchmark:cad": "node tests/rust-cad-benchmark.mjs",
     "test:static": "node tests/standalone-static.test.js",
     "test:evidence-ui": "node --experimental-default-type=module --test tests/viewer3d-json-rvm-evidence-ui-summary.test.js",
     "serve": "python -m http.server 8081",
